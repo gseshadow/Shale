@@ -18,6 +18,7 @@ set MANDATORY_UPDATE=false
 
 :parse_args
 if "%~1"=="" goto :args_done
+
 if /I "%~1"=="--mac-zip" (
     set "MAC_ZIP_NAME=%~2"
     shift
@@ -32,6 +33,19 @@ if /I "%~1"=="--mac-sha" (
 )
 if /I "%~1"=="mandatory" (
     set MANDATORY_UPDATE=true
+    shift
+    goto :parse_args
+)
+rem cmd.exe separates equals signs in batch arguments; --mandatory=false arrives as two tokens.
+if /I "%~1"=="--mandatory" if /I "%~2"=="false" (
+    set MANDATORY_UPDATE=false
+    shift
+    shift
+    goto :parse_args
+)
+if /I "%~1"=="--mandatory" if /I "%~2"=="true" (
+    set MANDATORY_UPDATE=true
+    shift
     shift
     goto :parse_args
 )
@@ -60,7 +74,12 @@ goto :parse_args
 
 :args_done
 
-for /f %%i in ('powershell -NoProfile -Command "$m = [regex]::Match((Get-Content \"%ROOT%\pom.xml\" -Raw), '<version>([^<]+)</version>'); if ($m.Success) { $m.Groups[1].Value }"') do set VERSION=%%i
+set "MANIFEST_POWERSHELL="
+for /f "delims=" %%P in ('where pwsh.exe 2^>nul') do if not defined MANIFEST_POWERSHELL set "MANIFEST_POWERSHELL=%%P"
+if not defined MANIFEST_POWERSHELL for /f "delims=" %%P in ('where powershell.exe 2^>nul') do if not defined MANIFEST_POWERSHELL set "MANIFEST_POWERSHELL=%%P"
+if not defined MANIFEST_POWERSHELL exit /b 1
+
+for /f %%i in ('call "%MANIFEST_POWERSHELL%" -NoProfile -Command "$m = [regex]::Match((Get-Content \"%ROOT%\pom.xml\" -Raw), '<version>([^<]+)</version>'); if ($m.Success) { $m.Groups[1].Value }"') do set VERSION=%%i
 if "%VERSION%"=="" (
     echo Failed to resolve version from pom.xml
     exit /b 1
@@ -75,7 +94,7 @@ if not exist "%ZIP_FILE%" (
     exit /b 1
 )
 
-for /f %%i in ('powershell -NoProfile -Command "(Get-FileHash -Path \"%ZIP_FILE%\" -Algorithm SHA256).Hash.ToLower()"') do set SHA256=%%i
+for /f %%i in ('call "%MANIFEST_POWERSHELL%" -NoProfile -Command "(Get-FileHash -Path \"%ZIP_FILE%\" -Algorithm SHA256).Hash.ToLower()"') do set SHA256=%%i
 if "%SHA256%"=="" (
     echo Failed to compute Windows SHA256
     exit /b 1
@@ -89,7 +108,7 @@ if not "%MAC_ZIP_NAME%"=="" echo Mac ZIP: %MAC_ZIP_NAME%
 if not "%MAC_SHA256%"=="" echo Mac SHA256: %MAC_SHA256%
 echo ====================================
 
-powershell -NoProfile -Command ^
+call "%MANIFEST_POWERSHELL%" -NoProfile -Command ^
   "$ErrorActionPreference='Stop';" ^
   "$manifestPath='%MANIFEST%';" ^
   "$macZipName='%MAC_ZIP_NAME%';" ^

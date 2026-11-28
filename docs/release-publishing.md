@@ -129,3 +129,8 @@ Verify final MSI and installed Shale/updater/diagnostic signatures and timestamp
 Defender acceptance. Build scripts follow the host's normal PowerShell execution policy.
 This installer delta requires desktop distribution and Windows acceptance, no server/API deployment or SQL migration.
 No production release, Azure change, or SQL action is authorized by the remediation task itself.
+
+
+## Optional manifest flag parsing — 2026-11-28
+
+The manifest writer handles both `--mandatory=false` and `--mandatory false` (and the corresponding true forms). Windows batch argument parsing splits equals signs, so explicit boolean forms must be recognized before the legacy bare `--mandatory` switch. The writer selects an available PowerShell 7 host first, otherwise Windows PowerShell, without changing execution policy. Actual temporary-workspace tests cover all six explicit/legacy forms and verify the resulting boolean and update ZIP hash.
