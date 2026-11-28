@@ -78,9 +78,9 @@ jpackage ^
 python "%ROOT%\build\scripts\windows_msi_payload.py" image "%DIST_APP%\Shale" || goto :fail
 
 rem Sign final executable bytes before ZIP hashing/manifest publication or MSI construction.
-powershell -NoProfile -File "%ROOT%\build\scripts\sign-windows-artifact.ps1" -Path "%DIST_APP%\Shale\Shale.exe" || goto :fail
-powershell -NoProfile -File "%ROOT%\build\scripts\sign-windows-artifact.ps1" -Path "%DIST_APP%\Shale\ShaleRegistrationDiagnostic.exe" || goto :fail
-powershell -NoProfile -File "%ROOT%\build\scripts\sign-windows-artifact.ps1" -Path "%DIST_APP%\Shale\app\updater\ShaleUpdater.exe" || goto :fail
+call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\Shale.exe" || goto :fail
+call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\ShaleRegistrationDiagnostic.exe" || goto :fail
+call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\app\updater\ShaleUpdater.exe" || goto :fail
 
 powershell -NoProfile -Command "Compress-Archive -Path '%DIST_APP%\Shale\*' -DestinationPath '%DIST%\ShaleApp-%VERSION%.zip' -Force" || goto :fail
 

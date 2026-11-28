@@ -209,7 +209,7 @@ echo Final light.exe reconstruction completed.
 echo Windows MSI stage completed: light-reconstruction output="%FINAL_MSI%"
 if not exist "%FINAL_MSI%" goto :missing_final_msi
 echo Windows MSI stage started: Authenticode signing before publication
-powershell -NoProfile -File "%ROOT%\build\scripts\sign-windows-artifact.ps1" -Path "%FINAL_MSI%"
+call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%FINAL_MSI%"
 if errorlevel 1 goto :msi_signing_failed
 echo Compiled final MSI validation started.
 mkdir "%STAGE%\dark"

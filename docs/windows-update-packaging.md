@@ -143,3 +143,8 @@ Build a **new version above 1.0.137**, produce a new MSI and matching desktop ZI
 [current acceptance matrix](testing/windows-installed-registration-phase13f.md#standard-user-remediation-acceptance--2026-10-21).
 Do not republish an existing immutable release or use the ZIP alone to repair MSI registration. This installer-only
 delta requires desktop distribution, no API/server deployment, no SQL migration, and no audit schema change.
+
+
+## Signing helper host selection — 2026-11-28
+
+The batch builders call `sign-windows-artifact.bat` with `call` so control and failure codes return to the packaging script. When signing is disabled, this launcher returns without starting PowerShell. Required signing prefers `pwsh.exe` and otherwise uses `powershell.exe`, with each host's existing execution policy; no policy override or system policy change is made. Final MSI executable-source signing follows the same mode and host rules. Required signing still runs the unchanged signing, timestamp and publisher-verification helper and fails if a host or signing prerequisite is unavailable. The x64 developer prompt supplies compiler tools and does not itself configure PowerShell execution policy.

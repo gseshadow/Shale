@@ -6,6 +6,8 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 import subprocess
+import os
+import shutil
 if __package__:
     from .windows_runtime_input import validate_paths, validate_tree
 else:
@@ -331,12 +333,19 @@ def validate_wix_runtime_paths(root, compiled=False):
 
 def sign_source(wxs):
     root = ET.parse(wxs).getroot()
+    sources = [required_source_file(root, name, directory, "signing input")
+               for name, directory in (("Shale.exe", ()), (DIAGNOSTIC_LAUNCHER, ()),
+                                       ("ShaleUpdater.exe", ("app", "updater")))]
+    if os.environ.get("SHALE_WINDOWS_SIGNING_REQUIRED", "").lower() != "true":
+        return
+    host = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
+    if host is None:
+        raise ValueError("A PowerShell host is required when Windows signing is enabled")
     script = Path(__file__).with_name("sign-windows-artifact.ps1").resolve()
-    # Sign the exact files referenced by Candle/Light, including fresh jpackage launchers.
-    for name, directory in (("Shale.exe", ()), (DIAGNOSTIC_LAUNCHER, ()),
-                            ("ShaleUpdater.exe", ("app", "updater"))):
-        source = required_source_file(root, name, directory, "signing input")
-        subprocess.run(["powershell.exe", "-NoProfile", "-File", str(script), "-Path", str(source.resolve())], check=True)
+    # Sign the exact files referenced by Candle/Light, without overriding host policy.
+    for source in sources:
+        subprocess.run([host, "-NoProfile", "-File", str(script), "-Path", str(source.resolve())], check=True)
+
 
 def validate_compiled(wxs):
     root = ET.parse(wxs).getroot()

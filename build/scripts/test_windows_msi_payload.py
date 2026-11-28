@@ -92,8 +92,7 @@ class CompiledPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "development-only"):
             m.validate_image(directory)
 
-    def test_final_link_inputs_are_signed_with_literal_argument_arrays(self):
-        from unittest.mock import patch
+    def signing_fixture(self):
         directory = Path(tempfile.mkdtemp(prefix="Shale user's files "))
         nodes = []
         for index, (name, relative) in enumerate((("Shale.exe", ()), (m.DIAGNOSTIC_LAUNCHER, ()),
@@ -108,15 +107,43 @@ class CompiledPayloadTest(unittest.TestCase):
             nodes.append('</Directory>' * len(relative) + '</DirectoryRef>')
         wxs = directory / "bundle.wxf"
         wxs.write_text(f'<Wix xmlns="{m.NS}"><Fragment>{"".join(nodes)}</Fragment></Wix>')
-        with patch.object(m.subprocess, "run") as execute:
+        return wxs
+
+    def test_final_link_inputs_are_signed_with_literal_argument_arrays(self):
+        from unittest.mock import patch
+        wxs = self.signing_fixture()
+        with patch.dict(m.os.environ, {"SHALE_WINDOWS_SIGNING_REQUIRED": "true"}), \
+                patch.object(m.shutil, "which", return_value="pwsh.exe"), \
+                patch.object(m.subprocess, "run") as execute:
             m.sign_source(wxs)
         self.assertEqual(3, execute.call_count)
         for call in execute.call_args_list:
             argv = call.args[0]
-            self.assertEqual(["powershell.exe", "-NoProfile", "-File"], argv[:3])
+            self.assertEqual(["pwsh.exe", "-NoProfile", "-File"], argv[:3])
             self.assertEqual("-Path", argv[4])
             self.assertIn("user's files", argv[5])
+            self.assertNotIn("-ExecutionPolicy", argv)
             self.assertEqual({"check": True}, call.kwargs)
+
+    def test_unsigned_final_link_needs_no_powershell(self):
+        from unittest.mock import patch
+        wxs = self.signing_fixture()
+        with patch.dict(m.os.environ, {"SHALE_WINDOWS_SIGNING_REQUIRED": "false"}), \
+                patch.object(m.subprocess, "run") as execute, \
+                patch.object(m.shutil, "which") as lookup:
+            m.sign_source(wxs)
+        execute.assert_not_called()
+        lookup.assert_not_called()
+
+    def test_required_final_link_without_host_fails_closed(self):
+        from unittest.mock import patch
+        wxs = self.signing_fixture()
+        with patch.dict(m.os.environ, {"SHALE_WINDOWS_SIGNING_REQUIRED": "true"}), \
+                patch.object(m.shutil, "which", return_value=None), \
+                patch.object(m.subprocess, "run") as execute:
+            with self.assertRaisesRegex(ValueError, "PowerShell host is required"):
+                m.sign_source(wxs)
+        execute.assert_not_called()
 
     def test_opaque_dark_sources_and_installed_names_pass(self):
         m.validate_compiled(self.fixture())
