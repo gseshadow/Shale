@@ -73,6 +73,8 @@ arbitrary source changes. A clean retry creates no empty duplicate commit.
 The release scripts do not upload or push during automated tests. The Git synchronization tests use temporary local
 repositories and bare remotes.
 
+Retention sorts Azure blobs by `properties.lastModified`, retains the newest two per platform, and explicitly protects the version being published. Inventory/deletion failures stop publication. If a feed points to missing packages, reconcile against the approved local hashes and restore only those missing versioned files; do not rerun pruning blindly.
+
 ## Preparing and authoring What's New content
 
 Run the normal `release-all.bat <version> <true|false>` command. If the matching notes file is absent,

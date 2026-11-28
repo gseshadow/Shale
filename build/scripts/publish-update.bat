@@ -80,13 +80,13 @@ powershell -NoProfile -Command ^
   "$ErrorActionPreference='Stop';" ^
   "$acct='%STORAGE_ACCOUNT%';" ^
   "$container='%CONTAINER%';" ^
-  "$blobs = az storage blob list --account-name $acct --container-name $container --auth-mode login | ConvertFrom-Json;" ^
-  "$installers = $blobs | Where-Object { $_.name -match '^Shale-\d+\.\d+\.\d+\.msi$' } | Sort-Object lastModified -Descending;" ^
-  "$winZips    = $blobs | Where-Object { $_.name -match '^ShaleApp-\d+\.\d+\.\d+\.zip$' } | Sort-Object lastModified -Descending;" ^
-  "$macZips    = $blobs | Where-Object { $_.name -match '^ShaleApp-\d+\.\d+\.\d+-mac\.zip$' } | Sort-Object lastModified -Descending;" ^
-  "$installers | Select-Object -Skip 2 | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null };" ^
-  "$winZips | Select-Object -Skip 2 | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null };" ^
-  "$macZips | Select-Object -Skip 2 | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null }" || exit /b 1
+  "$blobs = az storage blob list --account-name $acct --container-name $container --auth-mode login | ConvertFrom-Json; if ($LASTEXITCODE -ne 0) { throw 'Release inventory failed' };" ^
+  "$installers = $blobs | Where-Object { $_.name -match '^Shale-\d+\.\d+\.\d+\.msi$' } | Sort-Object { [DateTimeOffset]$_.properties.lastModified } -Descending;" ^
+  "$winZips    = $blobs | Where-Object { $_.name -match '^ShaleApp-\d+\.\d+\.\d+\.zip$' } | Sort-Object { [DateTimeOffset]$_.properties.lastModified } -Descending;" ^
+  "$macZips    = $blobs | Where-Object { $_.name -match '^ShaleApp-\d+\.\d+\.\d+-mac\.zip$' } | Sort-Object { [DateTimeOffset]$_.properties.lastModified } -Descending;" ^
+  "$installers | Select-Object -Skip 2 | Where-Object { $_.name -ne 'Shale-%VERSION%.msi' } | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Release artifact deletion failed' } };" ^
+  "$winZips | Select-Object -Skip 2 | Where-Object { $_.name -ne 'ShaleApp-%VERSION%.zip' } | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Release artifact deletion failed' } };" ^
+  "$macZips | Select-Object -Skip 2 | Where-Object { $_.name -ne 'ShaleApp-%VERSION%-mac.zip' } | ForEach-Object { Write-Host ('Deleting ' + $_.name); az storage blob delete --account-name $acct --container-name $container --name $_.name --auth-mode login --only-show-errors --output none | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Release artifact deletion failed' } }" || exit /b 1
 echo Prune complete.
 echo.
 
