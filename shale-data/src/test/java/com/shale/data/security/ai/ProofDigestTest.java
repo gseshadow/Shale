@@ -33,11 +33,16 @@ class ProofDigestTest {
     }
     @Test void transportCancellationCannotClearProofBeforeInvocationCleanupCompletes()throws Exception {
         var proof=new ProofDigest(new byte[32]);
-        var request=new AiCaseDataRequest(IntegrationCaseReadTest.context(7,72),proof);
-        var use=request.retain();request.close();
+        var authority=IntegrationCaseReadTest.context(7,72);
+        var reports=new ArrayList<AiCaseRequestTiming.Report>();
+        var timing=new AiCaseRequestTiming(authority.correlationId(),()->0,reports::add);
+        var request=new AiCaseDataRequest(authority,proof,AiCaseDataAccess.Namespace.REMEMBERED_V1,timing);
+        var use=request.retain();
+        timing.begin(AiCaseRequestTiming.Operation.OVERVIEW).close();
+        request.close();assertTrue(reports.isEmpty(),"Cancellation must wait for retained JDBC cleanup before timing output");
         var bound=new AtomicReference<byte[]>();var clears=new AtomicInteger();
         proof.withBinding(statement(bound,clears,false),1,()->null);
-        use.close();use.close();
+        use.close();use.close();request.close();assertEquals(1,reports.size(),"Emit timing exactly once after retained use and owner close");
         assertThrows(IllegalStateException.class,()->proof.withBinding(statement(bound,clears,false),1,()->null));
         assertThrows(SecurityException.class,request::retain);
     }

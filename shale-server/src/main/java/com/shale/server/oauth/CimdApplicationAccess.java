@@ -71,20 +71,28 @@ final class CimdApplicationAccess {
         if(selected==AiTenantApplicationService.Decision.APPROVE &&
                 (!Arrays.equals(state.digest(),HexFormat.of().parseHex(snapshot.revision()))||state.application().disabled()))
             throw new SecurityException("Current publication review required.");
-        services.approvals().apply(owner()).decide(approval,new AiIntegrationSecurityService.RowVersion(expected),selected,scopes,
-                selected==AiTenantApplicationService.Decision.APPROVE?1:0);
+        boolean persistent=services.metadata().contract().untilRevokedApproval();
+        var approvals=services.approvals().apply(owner());
+        if(persistent&&selected==AiTenantApplicationService.Decision.APPROVE&&"APPROVED".equals(state.approval().state())&&!state.untilRevoked()) {
+            if(!state.approval().ceiling().equals(scopes))throw new SecurityException("Fresh review of the exact approved scopes required.");
+            approvals.grantUntilRevoked(approval,new AiIntegrationSecurityService.RowVersion(expected));
+        }
+        else approvals.decide(approval,new AiIntegrationSecurityService.RowVersion(expected),selected,scopes,
+                selected==AiTenantApplicationService.Decision.APPROVE&&!persistent?1:0);
         state=projection.find(external,ShaleOAuthHuman.current().session());
         return view(snapshot,state,status(state));
     }
-    private static String status(AiCimdOnboardingStore.State state) {
+    private String status(AiCimdOnboardingStore.State state) {
         var approval=state.approval();
         if(approval==null)return "UNAPPROVED";
-        if(approval.applicationRevision()!=state.application().revision()||!approval.expiresAt().isAfter(Instant.now()))return "APPROVAL_REVIEW_REQUIRED";
+        if(approval.applicationRevision()!=state.application().revision()||!state.untilRevoked()&&!approval.expiresAt().isAfter(Instant.now()))return "APPROVAL_REVIEW_REQUIRED";
+        if(services.metadata().contract().untilRevokedApproval()&&"APPROVED".equals(approval.state())&&!state.untilRevoked())return "PENDING";
         return approval.state();
     }
-    private static Map<String,Object> view(OAuthApplicationMetadata metadata,AiCimdOnboardingStore.State state,String status) {
+    private Map<String,Object> view(OAuthApplicationMetadata metadata,AiCimdOnboardingStore.State state,String status) {
         var human=ShaleOAuthHuman.current();var result=new LinkedHashMap<String,Object>();
         result.put("client_id",metadata.identifier().value());result.put("client_name",metadata.name());
+        result.put("approval_lifetime",services.metadata().contract().untilRevokedApproval()?"UNTIL_REVOKED":"TIMED");
         result.put("state",status);result.put("admin",state.admin());result.put("tenant",human.tenant());result.put("user",human.user());
         if(state.approval()!=null) {
             result.put("approval_state",state.approval().state());

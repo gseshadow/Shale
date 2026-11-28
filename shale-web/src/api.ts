@@ -1102,3 +1102,32 @@ export async function listPracticeAreaSettings(accessToken: string): Promise<Pra
 
   return response.json() as Promise<PracticeAreaSetting[]>;
 }
+export interface RememberedConnection {
+  connectionId: string; clientName: string; scopeMask: number; consentedAt: string;
+  lastUsedAt: string | null; idleExpiresAt: string; state: 'CONNECTED' | 'DISCONNECTED' | 'EXPIRED';
+}
+export async function listRememberedConnections(token: string, signal: AbortSignal): Promise<RememberedConnection[]> {
+  const response = await sessionFetch(token, `${apiBaseUrl()}/api/mcp/connections`, {
+    method: 'GET', signal, headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }, cache: 'no-store',
+  });
+  try {
+    if (!response.ok) throw new ApiError('Connected apps could not be loaded.', response.status);
+    const body: unknown = await response.json();
+    if (!Array.isArray(body) || body.length > 100 || body.some(row => !row || typeof row !== 'object'
+      || typeof row.connectionId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(row.connectionId)
+      || typeof row.clientName !== 'string' || ![1,2,3].includes(row.scopeMask)
+      || !['CONNECTED','DISCONNECTED','EXPIRED'].includes(row.state)
+      || ![row.consentedAt,row.idleExpiresAt].every(v => typeof v === 'string' && Number.isFinite(Date.parse(v)))
+      || (row.lastUsedAt !== null && (typeof row.lastUsedAt !== 'string' || !Number.isFinite(Date.parse(row.lastUsedAt))))))
+      throw new ApiError('Shale returned unusable connection information.', response.status);
+    return body as RememberedConnection[];
+  } finally { response.dispose(); }
+}
+export async function disconnectRememberedConnection(token: string, id: string, signal: AbortSignal): Promise<void> {
+  if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw new Error('A valid connection is required.');
+  const response = await sessionFetch(token, `${apiBaseUrl()}/api/mcp/connections/${encodeURIComponent(id)}/disconnect`, {
+    method: 'POST', signal, headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+  });
+  try { if (response.status !== 204) throw new ApiError('Disconnect could not be confirmed. Reload connections to check its status.', response.status); }
+  finally { response.dispose(); }
+}

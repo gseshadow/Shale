@@ -34,7 +34,7 @@ public final class CimdRuntimeEligibility {
             if (!env.getProperty("shale.ai.mcp.case-data-composition-enabled", Boolean.class, false)
                     || !"PRODUCTION".equals(env.getProperty("shale.ai.oauth.identity", "PRODUCTION"))
                     || !"V2".equals(env.getProperty("shale.ai.data.contract-version"))
-                    || contract(env) != AiExternalContract.DCR_V3) throw refused();
+                    || !contract(env).supportsDcrEndpoint()) throw refused();
             var identity = new McpOAuthProperties(env.getRequiredProperty("shale.ai.oauth.public-origin"),
                     McpOAuthProperties.Identity.PRODUCTION, true);
             new McpOAuthProperties(env.getRequiredProperty("shale.ai.oauth.browser-origin"), identity.identity(), false);

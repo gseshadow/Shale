@@ -11,6 +11,49 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Adapter/namespace checks supplement the required hash-gated SQL acceptance. */
 class AiDcrApplicationStoreTest {
     static final String ID="dcr."+"a".repeat(64),ISSUER="https://shale.test/oauth/mcp",RESOURCE="https://shale.test/mcp";
+    @Test void rememberedContractUsesOnlyItsVersionedTokenAndCaseRoots() {
+        var jdbc=new Jdbc();var store=new AiCimdOAuthStore(jdbc,ISSUER,RESOURCE,AiExternalContract.REMEMBERED_V1);
+        store.resolve("a".repeat(43),ID,"REFRESH");
+        assertEquals("{call dbo.AiRememberedResolveRefreshV1(?,?,?,?)}",jdbc.procedure);
+        assertEquals("AiRememberedRefreshTokensV1",AiExternalContract.REMEMBERED_V1.procedure("AiCimdRefreshV1"));
+        assertEquals("AiExternalRefreshV2",AiExternalContract.DCR_V3.procedure("AiCimdRefreshV1"));
+        assertEquals("AiExternalBeginOAuthV2",AiExternalContract.REMEMBERED_V1.procedure("AiCimdBeginOAuthV1"));
+        assertEquals("AiRememberedDataAuthorizeCaseHandoffV1",AiCaseDataAccess.Namespace.REMEMBERED_V1.procedure("AiDataAuthorizeCaseHandoffV1"));
+        assertTrue(store.browser(UUID::randomUUID).rememberedConnection());
+        assertFalse(new AiCimdOAuthStore(jdbc,ISSUER,RESOURCE,AiExternalContract.DCR_V3).rememberedConnection());
+        assertThrows(IllegalArgumentException.class,()->AiExternalContract.REMEMBERED_V1.procedure("AiRememberedMintLeafV1"));
+    }
+    @Test void untilRevokedContractSelectsEveryPublicSuccessorWithoutFallback() {
+        var contract=AiExternalContract.UNTIL_REVOKED_V1;var jdbc=new Jdbc();
+        assertTrue(contract.remembersConnections());assertTrue(contract.untilRevokedApproval());assertTrue(contract.supportsDcrEndpoint());
+        for(String operation:List.of("LoadClient","BeginOAuth","FindOAuthIntent","ApproveOAuth","CompleteOAuth","DenyOAuth","GetOnboarding"))
+            assertEquals("AiPersistent"+operation+"V1",contract.procedure("AiCimd"+operation+"V1"));
+        assertEquals("AiPersistentRememberedLoadClientProofV1",contract.procedure("AiCimdLoadClientProofV1"));
+        assertEquals("AiPersistentRememberedRefreshTokensV1",contract.procedure("AiCimdRefreshV1"));
+        assertEquals("AiPersistentRememberedResolveRefreshV1",contract.procedure("AiCimdResolveRefreshV1"));
+        assertEquals("AiPersistentRememberedDataGetCaseOverviewV1",AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1.procedure("AiDataGetCaseOverviewV1"));
+        assertEquals("/ai/registry-until-revoked-v1-catalog.sql",contract.registryResource());
+        assertEquals("/ai/authorization-until-revoked-v1-catalog.sql",contract.authorizationResource());
+        assertEquals(List.of(AiExternalContract.REMEMBERED_V1.registryResource(),contract.registryResource()),contract.registryResources());
+        assertEquals(List.of(AiExternalContract.REMEMBERED_V1.authorizationResource(),contract.authorizationResource()),contract.authorizationResources());
+        assertEquals(List.of(AiExternalContract.REMEMBERED_V1.registryResource()),AiExternalContract.REMEMBERED_V1.registryResources());
+        new AiCimdOAuthStore(jdbc,ISSUER,RESOURCE,contract).resolve("a".repeat(43),ID,"REFRESH");
+        assertEquals("{call dbo.AiPersistentRememberedResolveRefreshV1(?,?,?,?)}",jdbc.procedure);
+        new AiRememberedConnectionStore(jdbc,contract).disconnect(UUID.randomUUID(),UUID.randomUUID());
+        assertEquals("{call dbo.AiPersistentRememberedDisconnectV1(?,?,?)}",jdbc.procedure);
+        assertEquals("AiExternalPublishMetadataV2",contract.procedure("AiCimdPublishMetadataV1"),"Unchanged neutral metadata capability stays confined");
+    }
+    @Test void rememberedAccountManagementBindsOnlyTheCurrentWebAndConnection() {
+        var jdbc=new Jdbc();UUID web=UUID.randomUUID(),connection=UUID.randomUUID();Instant now=Instant.now();
+        jdbc.values.put("ConnectionId",connection.toString());jdbc.values.put("ConnectionState","CONNECTED");
+        jdbc.values.put("ConsentedAt",Timestamp.from(now));jdbc.values.put("LastUsedAt",null);
+        jdbc.values.put("IdleExpiresAt",Timestamp.from(now.plusSeconds(30L*86400)));
+        var store=new AiRememberedConnectionStore(jdbc);var rows=store.list(web);
+        assertEquals("{call dbo.AiRememberedListConnectionsV1(?)}",jdbc.procedure);assertEquals(web,jdbc.bindings.get(1));
+        assertEquals(connection,rows.getFirst().connectionId());assertNull(rows.getFirst().lastUsedAt());
+        store.disconnect(web,connection);assertEquals("{call dbo.AiRememberedDisconnectV1(?,?,?)}",jdbc.procedure);
+        assertEquals(web,jdbc.bindings.get(1));assertEquals(connection,jdbc.bindings.get(2));assertInstanceOf(UUID.class,jdbc.bindings.get(3));
+    }
     @Test void generatedNamespaceCannotEnterManualOrCimdAdapters() {
         assertEquals(ID,new DcrClientIdentifier(ID).value());
         assertFalse(ID.matches("[A-Za-z0-9_-]{1,64}"));

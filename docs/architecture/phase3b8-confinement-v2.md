@@ -77,3 +77,11 @@ selected explicitly; neither Java nor the cumulative verifier catches V2 failure
 The live Azure read-only test requires SHALE_AZURE_CONTRACT_VERSION=V2 in addition to the existing
 independent identity settings. No native Azure execution or disposable Azure mutation/fault result
 is inferred from local EngineEdition routing or SQL Server fixtures.
+
+## Optional audit lookup index runtime compatibility — 2026-11-23
+
+A separate generated `confinement-v2-audit-lookup-catalog.sql` accepts absence or the exact reviewed `dbo.auditLog.IX_AuditLog_McpOverviewLookup` nonunique, enabled, unfiltered nonclustered index with precisely five ascending keys (ShaleClientId, UserId, ObjectTypeId, ObjectId, FieldCode), no includes, and no hypothetical/constraint/duplicate-key mode. It validates the full declared shape before excluding only that object/index ID from the original Case index serialization. Unknown indexes, changed keys/order/includes/filter/uniqueness/disabled state, other schema changes and all original module/permission/RLS changes remain subject to the unchanged original fingerprint. The NULL/no-index path retains every baseline index.
+
+V2 runtime explicitly selects this separate verifier; V1 does not change or fall back. Historical V2 installer, standalone verifier, packaged baseline catalog, module/source manifest, expected Case hash and database receipts stay unchanged. No current catalog digest is adopted. Generator `build/sql-confinement/generate-audit-lookup-catalog.py --check` verifies exact derivation from the frozen baseline plus the reviewed guard.
+
+Audit compatibility: metadata reads only; no application data access, domain mutation, audit append or schema/receipt modification. Deploying the compatible server remains a separately approved dormant server operation. Native read-only verification must pass against the index before deployment; local fixtures alone do not prove production readiness.

@@ -8,6 +8,35 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 final class EntityActionAuditEventTest {
+    @Test void untilRevokedApprovalLifetimeIsClosedAndRoundTripsThroughAuditReview() {
+        var event=EntityActionAuditEvent.now(7,71,EntityActionAuditEvent.EntityType.AI_APPLICATION_APPROVAL,1,
+                EntityActionAuditEvent.Action.UPDATED,null,null,Map.of(EntityActionAuditEvent.MetadataKey.AI_APPROVAL_LIFETIME,"UNTIL_REVOKED"));
+        assertEquals("UNTIL_REVOKED",event.metadata().get(EntityActionAuditEvent.MetadataKey.AI_APPROVAL_LIFETIME));
+        assertEquals(Map.of("AI_APPROVAL_LIFETIME","UNTIL_REVOKED"),EntityActionAuditDao.parseSafeMetadata("{\"AI_APPROVAL_LIFETIME\":\"UNTIL_REVOKED\"}"));
+        assertThrows(IllegalArgumentException.class,()->EntityActionAuditEvent.now(7,71,EntityActionAuditEvent.EntityType.AI_APPLICATION_APPROVAL,1,
+                EntityActionAuditEvent.Action.UPDATED,null,null,Map.of(EntityActionAuditEvent.MetadataKey.AI_APPROVAL_LIFETIME,"PRIVATE_VALUE")));
+        assertTrue(EntityActionAuditDao.parseSafeMetadata("{\"AI_APPROVAL_LIFETIME\":\"PRIVATE_VALUE\"}").isEmpty());
+    }
+    @Test void rememberedConsentLifecycleUsesActualGrantAndClosedMetadata() {
+        for (String event : java.util.List.of("CONNECTED","REFRESHED","DISCONNECTED","REFRESH_REUSE")) {
+            var action=event.equals("CONNECTED") || event.equals("REFRESHED")
+                    ? EntityActionAuditEvent.Action.UPDATED : EntityActionAuditEvent.Action.DEACTIVATED;
+            var row=EntityActionAuditEvent.now(7,71,EntityActionAuditEvent.EntityType.AI_DELEGATION_GRANT,9,
+                    action,null,null,Map.of(EntityActionAuditEvent.MetadataKey.AI_CONNECTION_EVENT,event,
+                            EntityActionAuditEvent.MetadataKey.AI_IDLE_DAYS,30));
+            assertEquals(Map.of("AI_CONNECTION_EVENT",event,"AI_IDLE_DAYS","30"),
+                    EntityActionAuditDao.parseSafeMetadata(EntityActionAuditDao.metadataJson(row.metadata())));
+        }
+        for (String unsafe : java.util.List.of("https://private.test", "token-value", "REFRESHED ")) {
+            assertThrows(IllegalArgumentException.class, () -> EntityActionAuditEvent.now(7,71,
+                    EntityActionAuditEvent.EntityType.AI_DELEGATION_GRANT,9,EntityActionAuditEvent.Action.UPDATED,
+                    null,null,Map.of(EntityActionAuditEvent.MetadataKey.AI_CONNECTION_EVENT,unsafe)));
+        }
+        assertThrows(IllegalArgumentException.class, () -> EntityActionAuditEvent.now(7,71,
+                EntityActionAuditEvent.EntityType.AI_DELEGATION_GRANT,9,EntityActionAuditEvent.Action.UPDATED,
+                null,null,Map.of(EntityActionAuditEvent.MetadataKey.AI_IDLE_DAYS,31)));
+        assertTrue(EntityActionAuditDao.parseSafeMetadata("{\"AI_CONNECTION_EVENT\":\"secret\",\"AI_IDLE_DAYS\":31}").isEmpty());
+    }
     @Test void applicationApprovalLifecycleUsesClosedSafeAuditState() {
         for (String state : java.util.List.of("PENDING","APPROVED","DENIED","REVOKED")) {
             var event=EntityActionAuditEvent.now(7,71,EntityActionAuditEvent.EntityType.AI_APPLICATION_APPROVAL,1,

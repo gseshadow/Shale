@@ -39,17 +39,41 @@ class AiCaseDataAccessTest {
             assertFalse(f.events.contains("encode"));
         }
     }
+    @Test void requestTimingWaitsForTransportCloseAndRecordsReadEncodingAndHandoffWithoutReplay() {
+        var f=new Fixture(AiCaseDataAccess.Namespace.REMEMBERED_V1);
+        f.run();assertTrue(f.reports.isEmpty(),"No logging may run inside the handoff delivery window");
+        f.request.close();f.request.close();assertEquals(1,f.reports.size());
+        var report=f.reports.getFirst();
+        assertEquals(List.of(AiCaseRequestTiming.Operation.OVERVIEW,AiCaseRequestTiming.Operation.ENCODE,AiCaseRequestTiming.Operation.HANDOFF),
+                report.samples().stream().map(AiCaseRequestTiming.Sample::operation).toList());
+        assertEquals(AiCaseRequestTiming.Failure.NONE,report.failure());
+        assertEquals(2,f.procedures.size(),"Timing must not add any SQL or replay");
+        assertFalse(report.toString().contains("Synthetic Case"));
+    }
+    @Test void timingRetainsFailedJdbcStageAndTerminalDeadlineWithoutChangingCleanup() {
+        for(String fault:List.of("uncertain","close")) {
+            var f=new Fixture();f.fault=fault;
+            assertThrows(IntegrationReadException.class,f::run);assertTrue(f.reports.isEmpty());f.request.close();
+            var sample=f.reports.getFirst().samples().getFirst();
+            assertEquals(fault.equals("uncertain")?AiCaseRequestTiming.Stage.EXECUTE:AiCaseRequestTiming.Stage.CLOSE,sample.failedStage());
+            assertEquals(2,f.cleanups.get());assertEquals(3,f.procedures.size());
+        }
+        var f=new Fixture();f.elapsedOnGateClose=5_000_000L;f.remaining=5;
+        assertEquals(IntegrationAccessAudit.Reason.DEADLINE,assertThrows(IntegrationReadException.class,f::run).reason());
+        f.request.close();assertEquals(AiCaseRequestTiming.Failure.DEADLINE,f.reports.getFirst().failure());
+    }
     private static final class Fixture {
         final DataSource data,cleanup;
         final AtomicLong clock=new AtomicLong();final AtomicInteger cleanups=new AtomicInteger();
         final List<String> events=new ArrayList<>();final AiCaseDataRequest request;
         final List<String> procedures=new ArrayList<>();
+        final List<AiCaseRequestTiming.Report> reports=new ArrayList<>();
         String fault="";long remaining=500,elapsedOnGateClose=0;
         Fixture() { this(AiCaseDataAccess.Namespace.LEGACY_V1); }
         Fixture(AiCaseDataAccess.Namespace namespace) {
             var c=IntegrationCaseReadTest.context(7,72);
             var authority=new VerifiedIntegrationContext(7,72,c.integrationId(),c.grantId(),c.delegatedSessionId(),c.effectiveScopes(),null,c.oauthClientId(),null,c.credentialId(),c.issuer(),c.resource(),1,1,1,1,Instant.now().plusSeconds(30),UUID.randomUUID(),UUID.randomUUID());
-            byte[] proof=new byte[32];Arrays.fill(proof,(byte)19);request=new AiCaseDataRequest(authority,new ProofDigest(proof),namespace);
+            byte[] proof=new byte[32];Arrays.fill(proof,(byte)19);request=new AiCaseDataRequest(authority,new ProofDigest(proof),namespace,new AiCaseRequestTiming(authority.correlationId(),clock::get,reports::add));
             AtomicInteger sequence=new AtomicInteger();
             data=proxy(DataSource.class,(p,m,a)->m.getName().equals("getConnection")?lease(sequence.getAndIncrement()==0?"read":"gate"):zero(m));
             cleanup=proxy(DataSource.class,(p,m,a)->m.getName().equals("getConnection")?lease("cleanup"):zero(m));

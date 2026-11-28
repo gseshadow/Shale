@@ -4,7 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.*;
 
-/** DCR stays OFF by default; enabled composition requires verified DCR_V3 capabilities. */
+/** DCR stays OFF by default; enabled composition requires consistent reviewed DCR successor capabilities. */
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="shale.ai.dcr.enabled",havingValue="true")
 public class DcrConnectionConfiguration {
@@ -15,10 +15,9 @@ public class DcrConnectionConfiguration {
     }
     @Bean Object dcrVerifiedComposition(DcrCapabilities capabilities,CimdServices services,
             com.shale.data.security.ai.AiCimdCaseData cases,McpOAuthProperties identity) {
-        if(services.metadata().contract()!=com.shale.data.security.ai.AiExternalContract.DCR_V3
-                ||services.resolver().contract()!=com.shale.data.security.ai.AiExternalContract.DCR_V3
-                ||services.neutral().contract()!=com.shale.data.security.ai.AiExternalContract.DCR_V3)
-            throw new IllegalStateException("Explicit DCR_V3 composition required.");
+        var contract=services.metadata().contract();
+        if(!contract.supportsDcrEndpoint() || capabilities.registrar().contract()!=contract || services.resolver().contract()!=contract || services.neutral().contract()!=contract || cases.contract()!=contract)
+            throw new IllegalStateException("Explicit consistent DCR successor composition required.");
         cases.requireInstallationReady();
         if(!capabilities.admission().enabled())throw new IllegalStateException("Verified SQL DCR control required.");
         return new Object();

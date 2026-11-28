@@ -19,7 +19,8 @@ public final class AiCimdOnboardingStore {
         AiIntegrationSecurityService.configuredHttps(issuer);AiIntegrationSecurityService.configuredHttps(resource);
     }
     public record State(boolean admin,AiApplicationRegistryService.Application application,
-                        byte[] digest,int methods,AiTenantApplicationService.Approval approval) {
+                        byte[] digest,int methods,AiTenantApplicationService.Approval approval,boolean untilRevoked) {
+        public State(boolean admin,AiApplicationRegistryService.Application application,byte[] digest,int methods,AiTenantApplicationService.Approval approval) {this(admin,application,digest,methods,approval,false);}
         public State { digest=digest==null?null:digest.clone(); }
         @Override public byte[] digest(){return digest==null?null:digest.clone();}
         @Override public String toString(){return "CimdOnboardingState[redacted]";}
@@ -33,7 +34,7 @@ public final class AiCimdOnboardingStore {
                     r.getBytes("MetadataDigest"),r.getInt("MethodMask"),approval==null?null:new AiTenantApplicationService.Approval(
                     UUID.fromString(approval),UUID.fromString(application),r.getLong("ApplicationRevision"),
                     r.getString("IntegrationId")==null?null:UUID.fromString(r.getString("IntegrationId")),r.getString("State"),
-                    AiScope.fromMask(r.getInt("ScopeMask")),AiSql.instant(r,"ExpiresAt"),new RowVersion(r.getBytes("ApprovalVersion"))));
+                    AiScope.fromMask(r.getInt("ScopeMask")),AiSql.instant(r,"ExpiresAt"),new RowVersion(r.getBytes("ApprovalVersion"))),contract.untilRevokedApproval()&&r.getBoolean("UntilRevoked"));
         },external,issuer,resource,Objects.requireNonNull(originalWeb)));
     }
 }

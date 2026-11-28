@@ -8,17 +8,18 @@ const permissions: Record<string, string> = {
   'cases.overview.read': 'Read minimized case overviews',
 };
 type Consent = { client_id: string; client_name: string; scopes: string[]; state: string; tenant: number; user: number;
-  expires_at: string; intent_expires_at: string; notice: string };
+  expires_at: string; intent_expires_at: string; notice: string; remembered_connection?: boolean };
 type Onboarding = { client_id: string; client_name: string; tenant: number; user: number; admin: boolean;
   state: 'PENDING' | 'APPROVED' | 'UNAPPROVED' | 'APPROVAL_REVIEW_REQUIRED' | 'PUBLICATION_REVIEW_REQUIRED';
-  approval_id?: string; approval_version?: string; approval_state?: 'PENDING' | 'APPROVED' };
+  approval_id?: string; approval_version?: string; approval_state?: 'PENDING' | 'APPROVED'; approval_lifetime?: 'TIMED' | 'UNTIL_REVOKED' };
 type OAuthStage = 'REQUEST' | 'ONBOARDING' | 'APPROVAL' | 'AUTHORIZE' | 'CONSENT' | 'DECISION';
 class OAuthRequestFailure extends Error {
   constructor(readonly reference: string) { super('Authorization request failed.'); }
 }
+export const OAUTH_REQUEST_TIMEOUT_MS = 60_000;
 export function oauthRequestDeadline(): number {
   return apiBaseUrl() === 'https://shale-mcp-acceptance.azurewebsites.net' &&
-    import.meta.env.VITE_SHALE_MCP_ACCEPTANCE_BROWSER === 'true' ? 600000 : 8000;
+    import.meta.env.VITE_SHALE_MCP_ACCEPTANCE_BROWSER === 'true' ? 600000 : OAUTH_REQUEST_TIMEOUT_MS;
 }
 function failureMessage(error: unknown, stage: OAuthStage): string {
   const reference = error instanceof OAuthRequestFailure ? error.reference : `${stage}_INVALID_RESPONSE`;
@@ -87,7 +88,7 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
         const approval = await oauthRequest(token, '/oauth/mcp/onboarding', body, stage) as Onboarding;
         if (!active || !current()) return;
         if (approval.client_id !== params.get('client_id') || approval.tenant !== user.shaleClientId || approval.user !== user.userId
-            || typeof approval.admin !== 'boolean' || !['PENDING', 'APPROVED', 'UNAPPROVED', 'APPROVAL_REVIEW_REQUIRED', 'PUBLICATION_REVIEW_REQUIRED'].includes(approval.state)) throw new Error(failed);
+            || typeof approval.admin !== 'boolean' || (approval.approval_lifetime !== undefined && !['TIMED', 'UNTIL_REVOKED'].includes(approval.approval_lifetime)) || !['PENDING', 'APPROVED', 'UNAPPROVED', 'APPROVAL_REVIEW_REQUIRED', 'PUBLICATION_REVIEW_REQUIRED'].includes(approval.state)) throw new Error(failed);
         if (approval.state !== 'APPROVED') { setOnboarding(approval); return; }
       }
       stage = 'AUTHORIZE';
@@ -101,6 +102,7 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
       if (!active || !current()) return;
       if (details.user !== user.userId || details.tenant !== user.shaleClientId || details.client_id !== params.get('client_id')
           || !details.state || !Array.isArray(details.scopes) || !details.scopes.length || details.scopes.some(scope => !permissions[scope])
+          || (details.remembered_connection !== undefined && typeof details.remembered_connection !== 'boolean')
           || !Number.isFinite(Date.parse(details.intent_expires_at))) throw new Error(failed);
       setConsent(details);
       window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -140,13 +142,16 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
   }
   return <main className="login-page"><section className="login-panel settings-page">
     <PageHeader eyebrow="Shale" title="Authorize integration" lede="Review this request before allowing access to your Shale account." />
-    {oauthRequestDeadline() > 8000 && <p>Acceptance verification can take several minutes. Keep this window open.</p>}
+    <p>{oauthRequestDeadline() > OAUTH_REQUEST_TIMEOUT_MS
+      ? 'Acceptance verification can take several minutes. Keep this window open.'
+      : 'Verifying access can take up to a minute. Keep this window open.'}</p>
     {error ? <Feedback kind="error">{error}</Feedback> : onboarding ? <section>
       <h2>Tenant application approval required</h2>
       <p>{onboarding.client_name}</p><p>Application: {onboarding.client_id}</p>
       <p>This application needs administrator approval for your Shale tenant. Approval alone does not authorize access to your account.</p>
+      {onboarding.approval_lifetime === 'UNTIL_REVOKED' && <p>Tenant approval stays valid until an administrator revokes it. Each user separately consents, and their connection expires after 30 days without successful tool use. There is no scheduled 90-day approval renewal.</p>}
       <ul>{(new URLSearchParams(request).get('scope') ?? '').split(/\s+/).filter(Boolean).map(scope => <li key={scope}>{permissions[scope]}</li>)}</ul>
-      {onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <Feedback kind="info">The application or its approval changed. An administrator must review and replace the previous approval.</Feedback>}
+      {onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <Feedback kind="info">The application or its approval changed. An administrator must review and replace the previous approval. Replacing it disconnects existing connections; new approval and personal consent are required.</Feedback>}
       <div className="toolbar-actions">
         {onboarding.admin && onboarding.state === 'PENDING' && <ActionButton disabled={busy} onClick={() => void decideApplication('APPROVE')}>Approve tenant application</ActionButton>}
         {onboarding.admin && onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <SecondaryButton disabled={busy} onClick={() => void decideApplication(onboarding.approval_state === 'PENDING' ? 'DENY' : 'REVOKE')}>Replace previous approval</SecondaryButton>}
@@ -158,7 +163,7 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
         <h2>{consent.client_name}</h2><p>Integration ID: {consent.client_id}</p>
         <p>Approving as {user.displayName || user.email || `User ${user.userId}`} Ã‚Â· User {consent.user} Ã‚Â· Tenant {consent.tenant}</p>
         <h3>Requested permissions</h3><ul>{consent.scopes.map(scope => <li key={scope}>{permissions[scope]}</li>)}</ul>
-        <p>{consent.notice}</p><p>Access ends: {new Date(consent.expires_at).toLocaleString()}</p>
+        <p>{consent.notice}</p>{!consent.remembered_connection && <p>Access ends: {new Date(consent.expires_at).toLocaleString()}</p>}
         <p>Decide before: {new Date(consent.intent_expires_at).toLocaleString()}</p>
         {expired && <Feedback kind="error">This request has expired. Start again from your integration.</Feedback>}
         <div className="toolbar-actions">

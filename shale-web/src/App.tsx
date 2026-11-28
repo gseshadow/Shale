@@ -1,3 +1,4 @@
+import { RememberedConnections } from './RememberedConnections';
 import { OAuthConsent } from './OAuthConsent';
 import { startTransition, FormEvent, useEffect, useMemo, useState, useRef, createContext, useContext } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -299,7 +300,7 @@ function SettingsPage({ accessToken, user }: { accessToken: string | null; user:
       <PageHeader
         eyebrow="Settings"
         title="Settings"
-        lede="Read-only account and tenant settings for the signed-in Shale session."
+        lede="Account, connected apps and tenant settings for the signed-in Shale session."
         action={<span className="inline-beta-badge">BETA</span>}
       />
 
@@ -319,6 +320,8 @@ function SettingsPage({ accessToken, user }: { accessToken: string | null; user:
             <p className="status">No current user profile was loaded.</p>
           )}
         </section>
+
+        <RememberedConnections accessToken={accessToken} />
 
         <section className="settings-card">
           <h2>Organization / Tenant Info</h2>

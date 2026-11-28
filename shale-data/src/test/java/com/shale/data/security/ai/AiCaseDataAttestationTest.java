@@ -247,11 +247,16 @@ class AiCaseDataAttestationTest {
         }
         paths.add(java.nio.file.Path.of("src/main/resources/ai/confinement-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/confinement-v2-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/confinement-v2-audit-lookup-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-confinement-v1-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-external-v2-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/external-authorization-v2-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-dcr-v3-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-dcr-v3-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-remembered-v1-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-remembered-v1-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-until-revoked-v1-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-until-revoked-v1-catalog.sql"));
         assertTrue(paths.size()>10,"The Azure migration/verification inventory must not be empty");
         for(var path:paths) {
             String sql=java.nio.file.Files.readString(path).toLowerCase(Locale.ROOT);
@@ -277,10 +282,80 @@ class AiCaseDataAttestationTest {
                 assertTrue(dynamic.group(1).contains("sys.server_principals"));
                 sql=dynamic.replaceFirst("");
             }
+            if(Set.of("registry-remembered-v1-catalog.sql","authorization-remembered-v1-catalog.sql","remembered-mcp-v1.sql","remembered-mcp-v1-verify.sql").contains(path.getFileName().toString())) {
+                assertTrue(sql.contains("if @rememberededition=5 begin"),"Remembered identities retain explicit platform dispatch");
+                var remembered=java.util.regex.Pattern.compile("declare @rememberedservercheck nvarchar\\(max\\)=n'((?:[^']|'')*+)';\\s*exec\\(@rememberedservercheck\\);",java.util.regex.Pattern.DOTALL).matcher(sql);
+                assertTrue(remembered.find(),"Remembered boxed checks require a guarded dynamic batch");
+                assertTrue(remembered.group(1).contains("sys.server_principals"));sql=remembered.replaceFirst("");
+            }
+            if(Set.of("registry-until-revoked-v1-catalog.sql","authorization-until-revoked-v1-catalog.sql","until-revoked-mcp-v1.sql","until-revoked-mcp-v1-verify.sql").contains(path.getFileName().toString())) {
+                assertTrue(sql.contains("if @persistentedition=5 begin"),"Persistent identities retain explicit contained/boxed platform dispatch");
+                assertTrue(sql.contains("end else begin"));
+                var persistent=java.util.regex.Pattern.compile("declare @persistentservercheck nvarchar\\(max\\)=n'((?:[^']|'')*+)';\\s*exec\\(@persistentservercheck\\);",java.util.regex.Pattern.DOTALL).matcher(sql);
+                assertTrue(persistent.find(),"Persistent boxed checks require a guarded dynamic batch");
+                assertTrue(persistent.group(1).contains("sys.server_principals"));sql=persistent.replaceFirst("");
+            }
             for(String unsupported:List.of("sys.database_recovery_status","sys.server_permissions","sys.server_principals",
                     "sys.endpoints","sys.login_token","sys.master_files","sys.configurations","sys.linked_logins",
                     "sys.servers","sys.dm_xe_sessions","sys.dm_xe_session_targets","msdb.","master."))
                 assertFalse(sql.contains(unsupported),path+": unsupported Azure catalog "+unsupported);
+        }
+    }
+
+    @Test void azureForbiddenSourceUsesCurrentPrincipalTokenWhenItsCatalogRowIsHidden() {
+        var observed=new ArrayList<String>();var ordinaryQueries=new ArrayList<String>();
+        Connection ordinary=connection(q->{
+            ordinaryQueries.add(q);
+            if(q.contains("EngineEdition"))return rows(5);
+            assertTrue(q.startsWith("SELECT sid,ORIGINAL_LOGIN") && q.contains("FROM sys.user_token")
+                    && q.contains("principal_id=USER_ID()"),"Forbidden comparison reads only current-principal token");
+            assertFalse(q.contains("sys.database_principals"),"Do not demand metadata rights from ordinary auth");
+            return List.<Object[]>of(new Object[]{new byte[]{12},"ordinary","db","ordinary",12,"logical-server"});
+        });
+        var failure=assertThrows(IllegalStateException.class,()->new AiCaseDataAttestation(
+                source(azure("ai",10,observed)),source(azure("catalog",11,observed)),List.of(source(ordinary)),
+                "db","issuer","resource").verify());
+        assertTrue(failure.getMessage().contains("CATALOG_RECEIPT"),
+                "Identity must pass before the fixture's deliberate later catalog stop: "+failure.getMessage());
+        assertEquals(2,ordinaryQueries.size(),"One platform and one self-identity query, no permission repair");
+        assertTrue(observed.stream().anyMatch(q->q.startsWith("SELECT sid,ORIGINAL_LOGIN")
+                && q.contains("sys.database_principals")),"Caller/verifier remain catalog-attested");
+    }
+
+    @Test void azureForbiddenTokenRejectsMissingEmptyAmbiguousReusedOrWrongDestinationIdentity() {
+        List<List<Object[]>> failures=new ArrayList<>();
+        failures.add(List.of());
+        Object[] valid={new byte[]{12},"ordinary","db","ordinary",12,"logical-server"};
+        failures.add(List.of(valid,valid));
+        for(byte[] sid:Arrays.asList(null,new byte[0],new byte[]{10},new byte[]{11}))
+            failures.add(List.<Object[]>of(new Object[]{sid,"ordinary","db","ordinary",12,"logical-server"}));
+        failures.add(List.<Object[]>of(new Object[]{new byte[]{12},"ordinary","other","ordinary",12,"logical-server"}));
+        failures.add(List.<Object[]>of(new Object[]{new byte[]{12},"ordinary","db","ordinary",12,"other-server"}));
+        for(var result:failures){
+            var observed=new ArrayList<String>();
+            Connection ordinary=connection(q->q.contains("EngineEdition")?rows(5):result);
+            var failure=assertThrows(IllegalStateException.class,()->new AiCaseDataAttestation(
+                    source(azure("ai",10,observed)),source(azure("catalog",11,observed)),List.of(source(ordinary)),
+                    "db","issuer","resource",true).verify());
+            assertTrue(failure.getMessage().contains("step=AUTH_IDENTITY"),failure.getMessage());
+            assertFalse(observed.stream().anyMatch(q->q.contains("sys.external_data_sources")),
+                    "Invalid source separation must fail before authority checks");
+        }
+    }
+
+    @Test void azureCallerAndVerifierNeverFallBackToTokensWhenCatalogIdentityIsHidden() {
+        for(boolean hiddenCaller:List.of(true,false)){
+            var observed=new ArrayList<String>();
+            Connection hidden=connection(q->{
+                if(q.contains("EngineEdition"))return rows(5);
+                assertTrue(q.startsWith("SELECT sid,ORIGINAL_LOGIN") && q.contains("sys.database_principals"),
+                        "Strict caller/verifier cannot use ordinary-source token lookup");
+                return List.of();
+            });
+            var failure=assertThrows(IllegalStateException.class,()->new AiCaseDataAttestation(
+                    source(hiddenCaller?hidden:azure("ai",10,observed)),
+                    source(hiddenCaller?azure("catalog",11,observed):hidden),List.of(),"db","issuer","resource").verify());
+            assertTrue(failure.getMessage().contains(hiddenCaller?"step=CALLER_IDENTITY":"step=VERIFIER_IDENTITY"),failure.getMessage());
         }
     }
     private static Connection azure(String name,int id,List<String> observed) {return azure(name,id,observed,2,"S");}

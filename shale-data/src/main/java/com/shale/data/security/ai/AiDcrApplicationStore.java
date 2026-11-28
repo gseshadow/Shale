@@ -34,7 +34,7 @@ public final class AiDcrApplicationStore {
         if (name == null || name.isBlank() || name.length() > 200 || validatedRedirects == null || validatedRedirects.length() > 16384 ||
                 validatedPublicKeys == null || validatedPublicKeys.length() > 8192 || (methods != 1 && methods != 2) || scopes < 1 || scopes > 3)
             throw new IllegalArgumentException("Bounded validated DCR metadata required.");
-        return AiSql.one(AiSql.call(db, contract==AiExternalContract.DCR_V3?"AiDcrRegisterApplicationV3":"AiDcrRegisterApplicationV2", r -> new Registration(
+        return AiSql.one(AiSql.call(db, contract.supportsDcrEndpoint()?"AiDcrRegisterApplicationV3":"AiDcrRegisterApplicationV2", r -> new Registration(
                 new DcrClientIdentifier(r.getString("ClientId")), AiSql.instant(r, "IssuedAt"), application(r)),
                 issuer, resource, name, validatedRedirects, validatedPublicKeys, methods, scopes, UUID.randomUUID()));
     }

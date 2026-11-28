@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CimdBrowserBindingTest {
     static final String CLIENT="https://vendor.test/Exact%2Fclient.json",CALLBACK="https://client.test/callback";
     String clientId=CLIENT;
+    boolean remembered;
     final UUID integration=UUID.randomUUID(),tx=UUID.randomUUID(),web=UUID.randomUUID();
     final ShaleOAuthHuman.Identity human=new ShaleOAuthHuman.Identity(7,72,web);
     final Set<AiScope> scopes=AiScope.fromMask(3);
@@ -30,6 +31,7 @@ class CimdBrowserBindingTest {
         var client=new AiOAuthTransactionStore.Client(7,integration,clientId,"External application","PUBLIC",scopes,Instant.now().plusSeconds(3600),new AiIntegrationSecurityService.RowVersion(new byte[8]),"https://shale.test/oauth/mcp","https://shale.test/mcp",Set.of(CALLBACK),List.of());
         AiOAuthBrowserStore store=new AiOAuthBrowserStore(){
             @Override public boolean externalIdentity(){return true;}
+            @Override public boolean rememberedConnection(){return remembered;}
             @Override public Optional<AiOAuthTransactionStore.Client> loadClient(String id){return clientId.equals(id)?Optional.of(client):Optional.empty();}
             @Override public void begin(UUID id,UUID session,String external,String redirect,String s256,String state,Set<AiScope> requested,String pending){
                 assertEquals(tx,id);assertEquals(web,session);assertEquals(clientId,external);assertEquals(CALLBACK,redirect);assertEquals(challenge,s256);assertEquals("exact state",state);assertEquals(nonce,pending);events.add("begin");
@@ -44,6 +46,12 @@ class CimdBrowserBindingTest {
         durable=new DurableOAuthAuthorization(store,new McpOAuthProperties("https://shale.test",McpOAuthProperties.Identity.TEST,true),()->request);
     }
     @AfterEach void clear(){SecurityContextHolder.clearContext();}
+    @Test void rememberedPolicyComesFromTheTrustedStore() {
+        remembered=true;externalIdentitySurvivesFrameworkMappingIntentConsentAndCodeIssuance();
+    }
+    @Test void requestCannotUpgradeLegacyConsentToRememberedPolicy() {
+        request.setParameter("remembered_connection","true");externalIdentitySurvivesFrameworkMappingIntentConsentAndCodeIssuance();
+    }
     @Test void externalIdentitySurvivesFrameworkMappingIntentConsentAndCodeIssuance(){
         var registered=durable.findByClientId(clientId);assertEquals(clientId,registered.getClientId());assertTrue(registered.getId().startsWith((clientId.startsWith("dcr.")?"dcr":"cimd")+":7:"));
         assertTrue(registered.getClientSettings().isRequireProofKey());assertTrue(registered.getClientSettings().isRequireAuthorizationConsent());
@@ -54,6 +62,7 @@ class CimdBrowserBindingTest {
         durable.save(pending);assertEquals(List.of("begin"),events,"Loading and beginning must not create consent/code.");
         var restored=durable.findByToken(nonce,new OAuth2TokenType("state"));
         assertEquals(consentDeadline.toString(),restored.getAttribute("consentExpiresAt"),"The browser must show the SQL-clipped deadline.");
+        assertEquals(remembered,Boolean.TRUE.equals(restored.getAttribute("rememberedConnection")));
         OAuth2AuthorizationRequest restoredRequest=restored.getAttribute(OAuth2AuthorizationRequest.class.getName());assertEquals(clientId,restoredRequest.getClientId());
         assertNull(durable.consents().findById(registered.getId(),human.getName()),"Prior consent never bypasses this explicit decision.");
         var consent=OAuth2AuthorizationConsent.withId(registered.getId(),human.getName());DurableOAuthAuthorization.wire(scopes).forEach(consent::scope);durable.consents().save(consent.build());

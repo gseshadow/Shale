@@ -12,6 +12,26 @@ import static org.mockito.Mockito.*;
 
 /** Scripted transport only: fresh SQL credential resolution, never a claim of native catalog validity. */
 class McpCimdAdmissionVerificationTest {
+    @Test void lifecycleUsesSeparateInspectionProvidersWhileAdmissionKeepsRequestSource()throws Exception {
+        var queries=new AtomicInteger();var drift=new AtomicBoolean();
+        var requestSource=mock(DataSource.class);var requestCatalog=mock(DataSource.class);
+        var installSource=source(false,queries,drift);var installCatalog=source(true,queries,drift);
+        var predecessor=mock(AiCaseDataAttestation.class);
+        try(var access=mockStatic(AiCaseDataAccess.class);
+            var data=new AiCimdCaseData(d->predecessor,d->requestSource,d->requestCatalog,"db",
+                "https://shale.test/oauth/mcp","https://shale.test/mcp",AiExternalContract.DCR_V3,
+                d->installSource,d->installCatalog)) {
+            assertTrue(queries.get()>0);verifyNoInteractions(requestSource,requestCatalog);
+            long deadline=System.nanoTime()+10_000_000_000L;
+            var proof=mock(AiCaseDataRequest.class);
+            access.when(()->AiCaseDataAccess.authenticate(requestSource,"token","https://shale.test/oauth/mcp",
+                "https://shale.test/mcp",deadline,AiCaseDataAccess.Namespace.EXTERNAL_V2)).thenReturn(proof);
+            assertSame(proof,data.authenticate("token",deadline));
+            int before=queries.get();data.ready(com.shale.data.config.InstallationVerificationBudget.deadline());
+            assertTrue(queries.get()>before);verifyNoInteractions(requestSource,requestCatalog);
+        }
+    }
+
     @Test void externalAdmissionUsesLiveCredentialResolutionWithoutRepeatingCatalogInspection()throws Exception {
         var queries=new AtomicInteger();var drift=new AtomicBoolean();
         var caller=source(false,queries,drift);var reviewer=source(true,queries,drift);

@@ -19,7 +19,7 @@ public final class AiCaseDataAttestation {
     private final boolean productionInfrastructure;
     private final Properties definitions=new Properties();
     private final String catalog;
-    private final String registryCatalog;
+    private final List<String> registryCatalog;
     private final Contract contract;
     private final AiExternalContract registryContract;
     public enum Contract { V1, V2 }
@@ -41,13 +41,16 @@ public final class AiCaseDataAttestation {
         this.productionInfrastructure=productionInfrastructure;
         this.database=Objects.requireNonNull(database);this.issuer=Objects.requireNonNull(issuer);this.resource=Objects.requireNonNull(resource);
         String prefix=contract==Contract.V2?"/ai/confinement-v2":"/ai/confinement";
-        try(var manifest=getClass().getResourceAsStream(prefix+"-modules.properties");var sql=getClass().getResourceAsStream(prefix+"-catalog.sql")) {
+        String catalogResource=contract==Contract.V2?"/ai/confinement-v2-audit-lookup-catalog.sql":prefix+"-catalog.sql";
+        try(var manifest=getClass().getResourceAsStream(prefix+"-modules.properties");var sql=getClass().getResourceAsStream(catalogResource)) {
             if(manifest==null||sql==null)throw new IllegalStateException();definitions.load(manifest);catalog=new String(sql.readAllBytes(),StandardCharsets.UTF_8);
         } catch(Exception missing) { throw refused(); }
-        try(var extension=getClass().getResourceAsStream(registryContract.registryResource())) {
+        var catalogs=new ArrayList<String>();
+        for(String catalogPath:registryContract.registryResources())try(var extension=getClass().getResourceAsStream(catalogPath)) {
             if(extension==null)throw new IllegalStateException();
-            registryCatalog=new String(extension.readAllBytes(),StandardCharsets.UTF_8);
+            catalogs.add(new String(extension.readAllBytes(),StandardCharsets.UTF_8));
         } catch(Exception missing) { throw refused(); }
+        registryCatalog=List.copyOf(catalogs);
     }
     void requireRegistryContract(AiExternalContract expected) {
         if(registryContract!=expected)throw refused();
@@ -79,7 +82,7 @@ public final class AiCaseDataAttestation {
                     identityStep=role+"_PLATFORM";
                     if(platform(other)!=platform)throw refused();
                     identityStep=role+"_IDENTITY";
-                    Identity otherIdentity=identity(other,platform);
+                    Identity otherIdentity=identity(other,platform,false);
                     if(platform==Platform.AZURE_SQL_DATABASE&&(!database.equals(otherIdentity.database())||!identity.server().equals(otherIdentity.server())))throw refused();
                     if(Arrays.equals(identity.sid(),otherIdentity.sid()))throw refused();
                     if(productionInfrastructure&&Arrays.equals(catalogIdentity.sid(),otherIdentity.sid()))throw refused();
@@ -180,7 +183,7 @@ public final class AiCaseDataAttestation {
             try(var s=statement(review);var r=s.executeQuery("SELECT (SELECT COUNT(*) FROM sys.objects WHERE schema_id=SCHEMA_ID('dbo') AND name IN('AiExternalApplication','AiExternalApplicationRevision','AiTenantApplicationApproval','AiPublishApplicationV1','AiRequestApplicationV1','AiDecideApplicationV1','AiRegistryConfinementV1'))+(SELECT COUNT(*) FROM sys.database_principals WHERE name IN('AiApplicationPublisher','AiApplicationTenant'))+(SELECT COUNT(*) FROM sys.extended_properties WHERE class=1 AND major_id=OBJECT_ID('dbo.AiCaseDataInvocation') AND name='Shale.RegistryConfinementV1.Required')")) {
                 if(!r.next())throw refused();registryPresent=r.getInt(1)>0;
             }
-            if(registryPresent)try(var s=statement(review)) { boolean more=s.execute(registryCatalog);while(true){if(more)try(var r=s.getResultSet()){while(r.next()){} }else if(s.getUpdateCount()==-1)break;more=s.getMoreResults(Statement.CLOSE_CURRENT_RESULT);} }
+            if(registryPresent)for(String registryBatch:registryCatalog)try(var s=statement(review)) { boolean more=s.execute(registryBatch);while(true){if(more)try(var r=s.getResultSet()){while(r.next()){} }else if(s.getUpdateCount()==-1)break;more=s.getMoreResults(Statement.CLOSE_CURRENT_RESULT);} }
             stage="SOURCE_RECEIPT";
             try(var p=review.prepareStatement("SELECT CONVERT(varchar(64),CONVERT(varbinary(32),value),2) FROM sys.extended_properties WHERE class=1 AND major_id=OBJECT_ID(N'dbo.AiCaseDataInvocation') AND name=N'Shale.AiCaseData"+contract+".Source'")) {
                 p.setQueryTimeout(AcceptanceVerificationBudget.querySeconds(3));try(var r=p.executeQuery()){if(!r.next()||!definitions.getProperty("Source").equalsIgnoreCase(r.getString(1))||r.next())throw refused();}
@@ -216,11 +219,12 @@ public final class AiCaseDataAttestation {
                     : failure instanceof SQLException ? "SQL" : failure instanceof IllegalStateException ? "REFUSED" : "UNEXPECTED";
             long elapsedMillis=Math.min(600_000L,Math.max(0L,(System.nanoTime()-started)/1_000_000L));
             // Closed operational metadata only. Do not retain driver messages, SQL, identity values or causes.
-            throw new IllegalStateException("AI Case datasource attestation failed closed: "+stage
+            throw new AiInstallationVerificationFailure("AI Case datasource attestation failed closed: "+stage
                     +(failure instanceof SQLException sql?" (SQL "+sql.getErrorCode()+")":"")
                     +" [step="+((stage.equals("IDENTITY")||stage.equals("PLATFORM"))?identityStep:"NONE")+" kind="+kind
                     +" origin="+failureOrigin(failure)
-                    +" elapsedMillis="+elapsedMillis+" interrupted="+Thread.currentThread().isInterrupted()+"]");
+                    +" elapsedMillis="+elapsedMillis+" interrupted="+Thread.currentThread().isInterrupted()+"]",
+                    AiInstallationVerificationFailure.diagnostic(stage,(stage.equals("IDENTITY")||stage.equals("PLATFORM"))?identityStep:"NONE",kind,failureOrigin(failure),failure instanceof SQLException sql?sql.getErrorCode():0,elapsedMillis),null);
         }
     }
     /** Same independently visible bodies and execution/ownership checks, with bounded transport. */
@@ -280,7 +284,7 @@ public final class AiCaseDataAttestation {
         }
     }
     // Inspect a bounded cause/next-exception graph without emitting messages, states or class names.
-    private static String failureOrigin(Throwable failure) {
+    static String failureOrigin(Throwable failure) {
         var pending=new java.util.ArrayDeque<Throwable>();
         var seen=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable,Boolean>());
         pending.add(failure);
@@ -306,8 +310,14 @@ public final class AiCaseDataAttestation {
         }
     }
     private static Identity identity(Connection c,Platform platform)throws SQLException {
+        return identity(c,platform,true);
+    }
+    private static Identity identity(Connection c,Platform platform,boolean requireCatalogIdentity)throws SQLException {
         if(platform==Platform.AZURE_SQL_DATABASE) {
-            try(var s=statement(c);var r=s.executeQuery("SELECT sid,ORIGINAL_LOGIN(),DB_NAME(),USER_NAME(),USER_ID(),CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')) FROM sys.database_principals WHERE principal_id=USER_ID()")) {
+            // Only existing forbidden-source SID comparisons may avoid catalog visibility.
+            // Caller/verifier identity and contained-auth checks remain independently catalogued.
+            String identityView=requireCatalogIdentity?"sys.database_principals":"sys.user_token";
+            try(var s=statement(c);var r=s.executeQuery("SELECT sid,ORIGINAL_LOGIN(),DB_NAME(),USER_NAME(),USER_ID(),CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')) FROM "+identityView+" WHERE principal_id=USER_ID()")) {
                 if(!r.next())throw refused();var result=new Identity(r.getBytes(1),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),0,r.getString(6));
                 if(result.sid()==null||result.sid().length==0||result.user()==null||result.login()==null||result.server()==null||result.server().isBlank()||r.next())throw refused();return result;
             }

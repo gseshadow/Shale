@@ -1,0 +1,19 @@
+{
+  "version": "1.0.139",
+  "title": "What's New in Shale 1.0.139",
+  "releaseDate": "2026-11-27",
+  "summary": "Approved AI connections can search cases and read limited case overviews while respecting Shale tenant and user access.",
+  "groups": {
+    "New": [
+      "Support for approved MCP clients to search case names and read minimized case overviews.",
+      "Connected-app controls to review and disconnect remembered AI connections."
+    ],
+    "Improvements": [
+      "Tenant application approvals can remain valid until revoked by an administrator.",
+      "Remembered AI connections expire after 30 days without successful tool use; signing out of the website leaves those connections intact."
+    ],
+    "Fixes": [
+      "Improved OAuth connection handling and case-overview audit lookup performance."
+    ]
+  }
+}

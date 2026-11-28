@@ -142,7 +142,7 @@ public class McpTransportConfiguration {
             ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> externalProvider) {
         var external=externalProvider.getIfAvailable();
         return new McpInstallationMonitor(()->{
-            long deadline=System.nanoTime()+AcceptanceVerificationBudget.operationNanos(10_000_000_000L);
+            long deadline=com.shale.data.config.InstallationVerificationBudget.deadline();
             if(external==null)predecessor.ready(deadline);
             else { external.ready(deadline);predecessor.verifiedByExternalRefresh(); }
         },()->{predecessor.close();if(external!=null)external.close();});

@@ -1,0 +1,41 @@
+{
+  "AiPersistentCaseRuntimeV1": [
+    "AiPersistentRememberedDataAuthenticateV1",
+    "AiPersistentRememberedDataSearchCasesV1",
+    "AiPersistentRememberedDataGetCaseOverviewV1",
+    "AiPersistentRememberedDataFinishCaseQuotaV1",
+    "AiPersistentRememberedDataAuthorizeCaseHandoffV1",
+    "AiPersistentRememberedDataRecordCaseFailureV1"
+  ],
+  "AiPersistentOAuthIssuerV1": [
+    "AiPersistentRememberedLoadClientProofV1",
+    "AiPersistentRememberedRedeemV1",
+    "AiPersistentRememberedRefreshTokensV1",
+    "AiPersistentRememberedRevokeCredentialV1"
+  ],
+  "AiPersistentOAuthResolverV1": [
+    "AiPersistentRememberedResolveCodeV1",
+    "AiPersistentRememberedResolveRefreshV1",
+    "AiPersistentRememberedResolveRevocationV1"
+  ],
+  "AiPersistentConnectionUserV1": [
+    "AiPersistentRememberedListConnectionsV1",
+    "AiPersistentRememberedDisconnectV1"
+  ],
+  "AiPersistentOAuthBrowserV1": [
+    "AiPersistentLoadClientV1",
+    "AiPersistentBeginOAuthV1",
+    "AiPersistentFindOAuthIntentV1",
+    "AiPersistentApproveOAuthV1",
+    "AiPersistentCompleteOAuthV1",
+    "AiPersistentDenyOAuthV1"
+  ],
+  "AiPersistentOnboardingV1": [
+    "AiPersistentGetOnboardingV1"
+  ],
+  "AiPersistentApplicationTenantV1": [
+    "AiPersistentRequestApplicationV1",
+    "AiPersistentDecideApplicationV1",
+    "AiGrantUntilRevokedApprovalV1"
+  ]
+}

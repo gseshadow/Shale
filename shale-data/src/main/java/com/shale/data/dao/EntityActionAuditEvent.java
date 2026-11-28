@@ -90,7 +90,10 @@ public record EntityActionAuditEvent(
 		PREVIOUS_POLICY,
 		RESULTING_POLICY,
         AI_SCOPE_MASK,
-        AI_APPROVAL_STATE
+        AI_APPROVAL_STATE,
+        AI_APPROVAL_LIFETIME,
+        AI_CONNECTION_EVENT,
+        AI_IDLE_DAYS
 	}
 
 	private static final Set<String> PROHIBITED_KEY_FRAGMENTS = Set.of(
@@ -120,6 +123,12 @@ public record EntityActionAuditEvent(
 			validateSafeKey(entry.getKey());
 			if (entry.getKey() == MetadataKey.AI_APPROVAL_STATE && !Set.of("PENDING","APPROVED","DENIED","REVOKED").contains(entry.getValue()))
 				throw new IllegalArgumentException("Invalid approval audit state.");
+            if (entry.getKey() == MetadataKey.AI_APPROVAL_LIFETIME && !"UNTIL_REVOKED".equals(entry.getValue()))
+                throw new IllegalArgumentException("Invalid approval lifetime.");
+            if (entry.getKey() == MetadataKey.AI_CONNECTION_EVENT && !Set.of("CONNECTED","REFRESHED","DISCONNECTED","REFRESH_REUSE").contains(entry.getValue()))
+                throw new IllegalArgumentException("Invalid connection audit event.");
+            if (entry.getKey() == MetadataKey.AI_IDLE_DAYS && !"30".equals(entry.getValue()))
+                throw new IllegalArgumentException("Invalid connection idle policy.");
 			if (entry.getValue().length() > 128) throw new IllegalArgumentException("metadata value is too long");
 			copy.put(entry.getKey(), entry.getValue());
 		}
@@ -168,7 +177,8 @@ public record EntityActionAuditEvent(
 			case ORGANIZATION_ORGANIZATION_TYPE -> action == Action.ADDED || action == Action.REMOVED || action == Action.RESTORED || action == Action.PRIMARY_SET || action == Action.REORDERED;
 			case TENANT_AI_POLICY -> action == Action.UPDATED;
 			case AI_APPLICATION_APPROVAL, AI_INTEGRATION -> action == Action.CREATED || action == Action.UPDATED;
-			case AI_CLIENT_KEY, AI_DELEGATION_GRANT -> action == Action.CREATED || action == Action.DEACTIVATED;
+			case AI_CLIENT_KEY -> action == Action.CREATED || action == Action.DEACTIVATED;
+            case AI_DELEGATION_GRANT -> action == Action.CREATED || action == Action.UPDATED || action == Action.DEACTIVATED;
 			case AI_DELEGATED_SESSION -> action == Action.DEACTIVATED;
 			case TASK_POLICY_CONFIGURATION -> action == Action.UPDATED;
 		};

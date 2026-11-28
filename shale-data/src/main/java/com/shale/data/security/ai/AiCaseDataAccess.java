@@ -18,7 +18,7 @@ import static com.shale.data.security.ai.IntegrationAccessAudit.*;
 public final class AiCaseDataAccess implements IntegrationCaseReader {
     /** Trusted composition selects once at authentication; requests retain it through cleanup. */
     public enum Namespace {
-        LEGACY_V1, CIMD_V1, EXTERNAL_V2;
+        LEGACY_V1, CIMD_V1, EXTERNAL_V2, REMEMBERED_V1, UNTIL_REVOKED_V1;
         String procedure(String root) {
             if (!Set.of("AiDataAuthenticateV1", "AiDataSearchCasesV1", "AiDataGetCaseOverviewV1",
                     "AiDataAuthorizeCaseHandoffV1", "AiDataRecordCaseFailureV1", "AiDataFinishCaseQuotaV1").contains(root))
@@ -26,6 +26,8 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
             return switch(this) {
                 case LEGACY_V1 -> root;
                 case CIMD_V1 -> "AiCimdData" + root.substring("AiData".length());
+                case UNTIL_REVOKED_V1 -> "AiPersistentRememberedData"+root.substring("AiData".length());
+                case REMEMBERED_V1 -> "AiRememberedData"+root.substring("AiData".length());
                 case EXTERNAL_V2 -> "AiExternalData" + root.substring("AiData".length()).replaceFirst("V1$","V2");
             };
         }
@@ -60,12 +62,13 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
         ProofDigest proof=new ProofDigest(digest);
         Arrays.fill(digest,(byte)0);
         boolean retained=false;
+        UUID invocation=UUID.randomUUID(),correlation=UUID.randomUUID();
+        var timing=new AiCaseRequestTiming(correlation);
         try {
             long remaining=admissionDeadline-System.nanoTime();
             if(remaining<=0 || Thread.currentThread().isInterrupted()) throw denied();
-            UUID invocation=UUID.randomUUID(),correlation=UUID.randomUUID();
             var contexts=new ArrayList<VerifiedIntegrationContext>();
-            rpc(data,proof,invocation,correlation,namespace.procedure("AiDataAuthenticateV1"),5,(index,rows)-> {
+            rpc(timing,AiCaseRequestTiming.Operation.AUTHENTICATE,data,proof,invocation,correlation,namespace.procedure("AiDataAuthenticateV1"),5,(index,rows)-> {
                 while(rows.next()) {
                     if(!invocation.equals(AiSql.uuid(rows,"InvocationId")) || !correlation.equals(AiSql.uuid(rows,"CorrelationId"))
                             || !issuer.equals(rows.getString("Issuer")) || !resource.equals(rows.getString("Resource"))) throw denied();
@@ -75,9 +78,9 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                 }
             },Instant.now().plusNanos(Math.min(10_000_000_000L,remaining)));
             if(contexts.size()!=1 || System.nanoTime()>=admissionDeadline || Thread.currentThread().isInterrupted()) throw denied();
-            var result=new AiCaseDataRequest(contexts.getFirst(),proof,namespace);retained=true;return result;
-        } catch(Exception unavailable) { throw denied(); }
-        finally { if(!retained)proof.close(); }
+            var result=new AiCaseDataRequest(contexts.getFirst(),proof,namespace,timing);retained=true;return result;
+        } catch(Exception unavailable) { timing.failed(unavailable);throw denied(); }
+        finally { if(!retained){proof.close();timing.emit();} }
     }
     @Override public DisclosureBuffer search(IntegrationInvocation i,String query,Integer page,ToIntFunction<DisclosureBuffer> bytes) {
         return execute(i,query,page,null,bytes);
@@ -107,7 +110,7 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
             var rows=new ArrayList<MinimizedCaseOverview>();
             var receipts=new ArrayList<Receipt>();
             phase=Reason.READ;
-            rpc(data,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure(i.operation()==IntegrationInvocation.Operation.SEARCH?"AiDataSearchCasesV1":"AiDataGetCaseOverviewV1"),i.timeoutSeconds(),(index,r)-> {
+            rpc(request.timing(),i.operation()==IntegrationInvocation.Operation.SEARCH?AiCaseRequestTiming.Operation.SEARCH:AiCaseRequestTiming.Operation.OVERVIEW,data,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure(i.operation()==IntegrationInvocation.Operation.SEARCH?"AiDataSearchCasesV1":"AiDataGetCaseOverviewV1"),i.timeoutSeconds(),(index,r)-> {
                 if(index==0) while(r.next()) { if(rows.size()>=10)throw failure(Outcome.UNAVAILABLE,Reason.READ);rows.add(map(r)); }
                 else if(index==1) while(r.next()) receipts.add(receipt(i,r));
                 else throw failure(Outcome.UNAVAILABLE,Reason.READ);
@@ -116,15 +119,20 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
             Receipt receipt=receipts.getFirst();
             if(i.operation()==IntegrationInvocation.Operation.SEARCH && (receipt.page()!=page || receipt.size()!=10 || receipt.windowExhausted()!=(page==9&&receipt.hasMore()))) throw failure(Outcome.UNAVAILABLE,Reason.READ);
             i.check(); phase=Reason.SERIALIZATION;
+            DisclosureBuffer buffer;
+            var encoding=request.timing().begin(AiCaseRequestTiming.Operation.ENCODE);
+            try {
             Object value=i.operation()==IntegrationInvocation.Operation.SEARCH?new MinimizedCasePage(rows,page,10,receipt.hasMore()):rows.getFirst();
             var output=new LimitedOutput(i.operation().maximumBytes());new MinimizedCaseEncoder().encode(value,i.correlationId(),output);
-            var buffer=new DisclosureBuffer(output.toByteArray(),i);
+            buffer=new DisclosureBuffer(output.toByteArray(),i);
             if(buffer.size()==0)throw failure(Outcome.UNAVAILABLE,Reason.SERIALIZATION);
             int full=envelope.applyAsInt(buffer);
             if(full<0 || full>(i.operation()==IntegrationInvocation.Operation.SEARCH?65536:32768))throw failure(Outcome.UNAVAILABLE,Reason.OVERSIZED);
+            } catch(Exception fault){encoding.failed(fault);throw fault;}
+            finally {encoding.close();}
             i.check();phase=Reason.AUTHORITY;
             long started=monotonic.getAsLong();var permits=new ArrayList<Long>();
-            rpc(data,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataAuthorizeCaseHandoffV1"),i.timeoutSeconds(),(index,r)-> {
+            rpc(request.timing(),AiCaseRequestTiming.Operation.HANDOFF,data,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataAuthorizeCaseHandoffV1"),i.timeoutSeconds(),(index,r)-> {
                 if(index!=0)throw failure(Outcome.DENIED,Reason.AUTHORITY);
                 while(r.next()) {
                     verifyIds(i,r);
@@ -137,7 +145,7 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                     || monotonic.getAsLong()-started>=permits.getFirst()*1_000_000L)throw failure(Outcome.UNAVAILABLE,Reason.DEADLINE);
             i.check();return buffer;
         } catch(Exception fault) {
-            var safe=classify(fault,phase);
+            var safe=classify(fault,phase);request.timing().failed(safe);
             cleanup(i,safePage,requested,safe);throw safe;
         } finally {
             // Successful handoff already released quota atomically; no SQL may consume its permit here.
@@ -148,10 +156,10 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
         boolean interrupted=Thread.interrupted();long until=System.nanoTime()+3_000_000_000L;
         try {
             DataSource bounded=cleanup.apply(until);
-            try { rpc(bounded,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataRecordCaseFailureV1"),3,(n,r)->{while(r.next()){}},
+            try { rpc(request.timing(),AiCaseRequestTiming.Operation.FAILURE_AUDIT,bounded,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataRecordCaseFailureV1"),3,(n,r)->{while(r.next()){}},
                     i.operation().tool(),fault.outcome().name(),fault.reason().name(),nullable(page,Types.INTEGER),nullable(requested,Types.BIGINT)); }
             catch(Exception unavailable) { LOG.error("INTEGRATION_ACCESS_AUDIT_OUTAGE"); }
-            if(System.nanoTime()<until) try { rpc(bounded,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataFinishCaseQuotaV1"),Math.max(1,(int)((until-System.nanoTime())/1_000_000_000L)),(n,r)->{while(r.next()){} }); }
+            if(System.nanoTime()<until) try { rpc(request.timing(),AiCaseRequestTiming.Operation.QUOTA_RELEASE,bounded,request.proof(),i.invocationId(),i.correlationId(),request.namespace().procedure("AiDataFinishCaseQuotaV1"),Math.max(1,(int)((until-System.nanoTime())/1_000_000_000L)),(n,r)->{while(r.next()){} }); }
             catch(Exception unavailable) { LOG.warn("INTEGRATION_QUOTA_RELEASE_UNAVAILABLE"); }
         } finally { if(interrupted)Thread.currentThread().interrupt(); }
     }
@@ -174,10 +182,14 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                 assistant==null?null:new MinimizedCaseOverview.CaseReadUser(assistant,r.getString("PrimaryLegalAssistantName")),updated==null?null:updated.toLocalDateTime().toString());
     }
     @FunctionalInterface private interface Rows { void read(int index,ResultSet result)throws SQLException; }
-    private static void rpc(DataSource source,ProofDigest proof,UUID invocation,UUID correlation,String procedure,int timeout,Rows reader,Object... args)throws SQLException {
-        Connection c=source.getConnection();
+    private static void rpc(AiCaseRequestTiming trace,AiCaseRequestTiming.Operation operation,DataSource source,ProofDigest proof,UUID invocation,UUID correlation,String procedure,int timeout,Rows reader,Object... args)throws SQLException {
+        var timing=trace.begin(operation);
+        Connection c;
+        try {c=source.getConnection();}
+        catch(SQLException|RuntimeException failure){timing.failed(failure);timing.close();throw failure;}
         Throwable primary=null;
         try {
+                timing.stage(AiCaseRequestTiming.Stage.SETUP);
                 if(!c.getAutoCommit())throw new SQLException("Fresh AI lease required.");
                 String markers=String.join(",",Collections.nCopies(args.length+3,"?"));
                 try(CallableStatement p=c.prepareCall("{call dbo."+procedure+"("+markers+")}")) {
@@ -189,7 +201,9 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                         else p.setObject(index,value);
                     }
                     proof.withBinding(p,1,()-> {
-                        boolean result=p.execute();int index=0;
+                        timing.stage(AiCaseRequestTiming.Stage.EXECUTE);
+                        boolean result=p.execute();
+                        timing.stage(AiCaseRequestTiming.Stage.DRAIN);int index=0;
                         while(true) {
                             if(result)try(ResultSet r=p.getResultSet()){reader.read(index++,r);}
                             else if(p.getUpdateCount()==-1)break;
@@ -199,18 +213,20 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                     });
                 }
         } catch(SQLException|RuntimeException fault) {
-            primary=fault;
+            primary=fault;timing.failed(fault);
             // Failed restoration, uncertain completion and poisoned context never reenter the pool.
             try { c.abort(Runnable::run); } catch(SQLException discard) { fault.addSuppressed(discard); }
             if(fault instanceof SQLException sql && sql.getSQLState()!=null && sql.getSQLState().startsWith("08"))
                 throw failure(Outcome.UNAVAILABLE,Reason.COMMIT);
             throw fault;
         } finally {
+            timing.stage(AiCaseRequestTiming.Stage.CLOSE);
             try { c.close(); }
             catch(SQLException close) {
+                timing.failed(close);
                 try { c.abort(Runnable::run); } catch(SQLException discard) { close.addSuppressed(discard); }
                 if(primary!=null)primary.addSuppressed(close);else throw failure(Outcome.UNAVAILABLE,Reason.CLOSE);
-            }
+            } finally {timing.close();}
         }
     }
     private static Object nullable(Object value,int type){return AiSql.nullable(value,type);}

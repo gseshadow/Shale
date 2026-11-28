@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { OAuthConsent, callbackTarget, oauthRequest, oauthRequestDeadline } from './OAuthConsent';
+import { OAuthConsent, callbackTarget, oauthRequest, oauthRequestDeadline, OAUTH_REQUEST_TIMEOUT_MS } from './OAuthConsent';
 import { bindSessionRequests } from './sessionRequests';
 import { apiBaseUrl } from './api';
 const user = { authenticated: true as const, userId: 72, shaleClientId: 7, email: 'synthetic@example.invalid', displayName: 'Synthetic User',
@@ -144,16 +144,16 @@ it('DCR uses the existing administrator approval, then a separate explicit conse
 });
 
 
-it('extends the browser deadline only for the explicitly bound acceptance package', () => {
+it('uses a bounded OAuth wait and reserves the longer deadline for the exact acceptance package', () => {
   vi.stubEnv('VITE_SHALE_MCP_ACCEPTANCE_BROWSER', 'true');
   vi.stubEnv('VITE_SHALE_API_BASE_URL', 'https://production.invalid');
-  expect(oauthRequestDeadline()).toBe(8000);
+  expect(oauthRequestDeadline()).toBe(60_000);
   vi.stubEnv('VITE_SHALE_API_BASE_URL', 'https://shale-mcp-acceptance.azurewebsites.net.evil.invalid');
-  expect(oauthRequestDeadline()).toBe(8000);
+  expect(oauthRequestDeadline()).toBe(60_000);
   vi.stubEnv('VITE_SHALE_API_BASE_URL', 'https://shale-mcp-acceptance.azurewebsites.net');
   expect(oauthRequestDeadline()).toBe(600000);
   vi.stubEnv('VITE_SHALE_MCP_ACCEPTANCE_BROWSER', 'false');
-  expect(oauthRequestDeadline()).toBe(8000);
+  expect(oauthRequestDeadline()).toBe(60_000);
 });
 it('shows a closed onboarding status without echoing response bodies, URLs or tokens', async () => {
   fetchMock.mockResolvedValueOnce(response({error:'SENSITIVE_RESPONSE_SENTINEL'}, 503));
@@ -187,8 +187,70 @@ it('labels deadline cancellation and never retries an uncertain approval', async
     init?.signal?.addEventListener('abort', () => reject(new Error('SENSITIVE_TRANSPORT_SENTINEL')));
   }));
   const outcome = oauthRequest('web-token', '/oauth/mcp/approval', new URLSearchParams({decision:'APPROVE'}), 'APPROVAL').catch(error => error);
-  await vi.advanceTimersByTimeAsync(8001);
+  await vi.advanceTimersByTimeAsync(OAUTH_REQUEST_TIMEOUT_MS + 1);
   const error = await outcome;
   expect(error).toMatchObject({reference:'APPROVAL_TIMEOUT', message:expect.not.stringContaining('SENSITIVE_TRANSPORT_SENTINEL')});
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+
+it.each(['ONBOARDING', 'AUTHORIZE'] as const)('lets a legitimate %s request finish after the former eight-second cutoff', async stage => {
+  vi.useFakeTimers();
+  let signal: AbortSignal | undefined;
+  fetchMock.mockImplementation((_input, init) => {
+    signal = init?.signal as AbortSignal;
+    return new Promise(resolve => window.setTimeout(() => resolve(response({result: 'complete'})), 12_000));
+  });
+  const outcome = oauthRequest('web-token', '/oauth/mcp/' + stage.toLowerCase(), new URLSearchParams({client_id: external}), stage);
+  await vi.advanceTimersByTimeAsync(8_001);
+  expect(signal?.aborted).toBe(false);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(4_000);
+  await expect(outcome).resolves.toEqual({result: 'complete'});
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+it('explains the bounded authorization wait without changing normal case/login screens', async () => {
+  setup();
+  await screen.findByRole('heading', {name: 'Hermes'});
+  expect(screen.getByText('Verifying access can take up to a minute. Keep this window open.')).toBeTruthy();
+  expect(screen.queryByText(/Acceptance verification/)).toBeNull();
+});
+
+it('discloses remembered policy without presenting the short delegation as the connection expiry',async()=>{
+  setup({remembered_connection:true,notice:'Remember until 30 days without use. Website logout does not disconnect; use Disconnect.'});
+  await screen.findByRole('heading',{name:'Hermes'});
+  expect(screen.getByText(/30 days without use/)).toBeTruthy();
+  expect(screen.queryByText(/^Access ends:/)).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+it('rejects malformed remembered policy instead of displaying an approval',async()=>{
+  setup({remembered_connection:'true'});
+  await screen.findByText(/CONSENT_INVALID_RESPONSE/);
+  expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
+});
+
+
+it('discloses until-revoked tenant trust separately from user inactivity before an explicit admin decision', async () => {
+  fetchMock.mockResolvedValueOnce(response({...pending(true), approval_lifetime:'UNTIL_REVOKED'}));
+  render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);
+  await screen.findByRole('button',{name:'Approve tenant application'});
+  expect(screen.getByText(/Tenant approval stays valid until an administrator revokes it/)).toBeTruthy();
+  expect(screen.getByText(/30 days without successful tool use/)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
+});
+it('rejects an unknown tenant approval lifetime', async () => {
+  fetchMock.mockResolvedValueOnce(response({...pending(true), approval_lifetime:'UNREVIEWED'}));
+  render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button',{name:'Approve tenant application'})).toBeNull();
+});
+it('requires explicit replacement of an expired approval and explains that old connections disconnect', async () => {
+  fetchMock.mockResolvedValueOnce(response({...pending(true),state:'APPROVAL_REVIEW_REQUIRED',approval_state:'APPROVED',approval_lifetime:'UNTIL_REVOKED'}));
+  render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);
+  await screen.findByRole('button',{name:'Replace previous approval'});
+  expect(screen.getByText(/Replacing it disconnects existing connections/)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
 });

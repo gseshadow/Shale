@@ -9,6 +9,34 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class McpJdbcDeadlineTest {
+    @Test void installationLeaseAllowsSlowCatalogWithoutExtendingRequests()throws Exception {
+        var source=mock(DataSource.class);var raw=mock(Connection.class);var statement=mock(PreparedStatement.class);
+        when(source.getConnection()).thenReturn(raw);when(raw.prepareStatement(anyString())).thenReturn(statement);
+        try(var lease=McpJdbcDeadline.installation(source,com.shale.data.config.InstallationVerificationBudget.deadline()).getConnection();
+            var query=lease.prepareStatement("catalog")) {
+            lease.setNetworkTimeout(Runnable::run,5000);query.setQueryTimeout(3);
+            verify(statement).setQueryTimeout(180);
+            verify(raw,atLeastOnce()).setNetworkTimeout(any(),eq(180000));
+            verify(raw,never()).setNetworkTimeout(any(),eq(5000));
+        }
+        clearInvocations(raw,statement);
+        try(var lease=new McpJdbcDeadline(source,System.nanoTime()+10_000_000_000L).getConnection();
+            var query=lease.prepareStatement("request")) {
+            query.setQueryTimeout(3);verify(statement).setQueryTimeout(3);
+            verify(raw,never()).setNetworkTimeout(any(),eq(180000));
+        }
+    }
+    @Test void installationStillHonorsCallerDeadlineAndRefusesExpiredLease()throws Exception {
+        var source=mock(DataSource.class);var raw=mock(Connection.class);var statement=mock(PreparedStatement.class);
+        when(source.getConnection()).thenReturn(raw);when(raw.prepareStatement(anyString())).thenReturn(statement);
+        assertThrows(SQLTimeoutException.class,()->McpJdbcDeadline.installation(source,System.nanoTime()-1).getConnection());
+        verify(source,never()).getConnection();
+        try(var lease=McpJdbcDeadline.installation(source,System.nanoTime()+2_000_000_000L).getConnection();
+            var query=lease.prepareStatement("catalog")) {
+            query.setQueryTimeout(3);verify(statement).setQueryTimeout(intThat(t->t>0&&t<=2));
+        }
+    }
+
     @Test void failureAccountingRetainsItsIndependentShortLeaseAfterRequestExpiry()throws Exception {
         var source=mock(DataSource.class);var raw=mock(Connection.class);when(source.getConnection()).thenReturn(raw);
         when(raw.getNetworkTimeout()).thenReturn(12000);

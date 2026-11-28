@@ -13,6 +13,7 @@ public class AiCaseDataAzureSqlDriverTimeoutTest {
     private static final ThreadLocal<MemorySocket> LAST=new ThreadLocal<>();
 
     @Test void actualDatasourceConnectClampsInitialReadsToLoginBudget()throws Exception {
+        assertInitialReadBound(2,5000,2000); // OAuth runtime: login must not become its post-login read budget.
         assertInitialReadBound(15,120_000,15_000);
         assertInitialReadBound(30,120_000,30_000);
     }

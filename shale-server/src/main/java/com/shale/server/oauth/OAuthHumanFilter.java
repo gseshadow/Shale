@@ -19,6 +19,7 @@ final class OAuthHumanFilter extends OncePerRequestFilter {
         if(request.getRequestURI().substring(request.getContextPath().length()).equals("/oauth/mcp/token") || OAuthRevocation.matches(request)) {
             chain.doFilter(request,response); return;
         }
+        var stage=OAuthFailureDiagnostics.Stage.HUMAN_AUTH;
         try {
             if(request.getContentLengthLong()>16384 || (request.getQueryString()!=null && request.getQueryString().length()>16384)) {
                 response.setStatus(400); return;
@@ -26,6 +27,12 @@ final class OAuthHumanFilter extends OncePerRequestFilter {
             var identity=humans.authenticate(request);
             SecurityContextHolder.getContext().setAuthentication(ShaleOAuthHuman.authentication(identity));
             String path=request.getRequestURI().substring(request.getContextPath().length());
+            stage=switch(path) {
+                case "/oauth/mcp/onboarding" -> OAuthFailureDiagnostics.Stage.ONBOARDING;
+                case "/oauth/mcp/approval" -> OAuthFailureDiagnostics.Stage.APPROVAL;
+                case "/oauth/mcp/consent" -> OAuthFailureDiagnostics.Stage.CONSENT_VIEW;
+                default -> OAuthFailureDiagnostics.Stage.AUTHORIZE;
+            };
             boolean onboarding=applications!=null&&path.equals("/oauth/mcp/onboarding"),decision=applications!=null&&path.equals("/oauth/mcp/approval");
             Set<String> allowed= onboarding?Set.of("client_id","scope"):decision?Set.of("client_id","scope","approval_id","approval_version","decision"):
                     "POST".equals(request.getMethod()) ? Set.of("client_id","state","scope") :
@@ -65,12 +72,15 @@ final class OAuthHumanFilter extends OncePerRequestFilter {
                         "client_name",authorizations.findByClientId(original.getClientId()).getClientName(),"expires_at",pending.getAttribute("consentExpiresAt"),
                         "scopes",original.getScopes(),"state",request.getParameter("state"),"tenant",identity.tenant(),
                         "user",identity.user(),"intent_expires_at",pending.getAttribute("intentExpiresAt"),
-                        "notice","Approval delegates these Case read scopes to this client for one hour. Minimized Case names, numbers and staff identities may leave Shale."),
+                        "remembered_connection",Boolean.TRUE.equals(pending.getAttribute("rememberedConnection")),
+                        "notice",Boolean.TRUE.equals(pending.getAttribute("rememberedConnection"))
+                            ? "Remember this connection until 30 days without successful Shale tool use. Signing out of the website does not disconnect it; use Disconnect to revoke access. Minimized Case names, numbers and staff identities may leave Shale."
+                            : "Approval delegates these Case read scopes to this client for one hour. Minimized Case names, numbers and staff identities may leave Shale."),
                         org.springframework.http.MediaType.APPLICATION_JSON,new org.springframework.http.server.ServletServerHttpResponse(response));
             } else chain.doFilter(request,response);
         } catch(SecurityException denied) { if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(401); } }
         catch(IllegalArgumentException invalid) { if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(400); } }
-        catch(IllegalStateException unavailable) { if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(503); } }
+        catch(IllegalStateException unavailable) { OAuthFailureDiagnostics.rejected(stage,unavailable); if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(503); } }
         finally { SecurityContextHolder.clearContext(); }
     }
 }

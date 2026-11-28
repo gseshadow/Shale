@@ -13,15 +13,20 @@ final class McpJdbcDeadline implements DataSource {
     private final DataSource source;
     private final long deadline;
     private final boolean independentAudit;
+    private final boolean installation;
     McpJdbcDeadline(DataSource source,long deadline) { this(source,deadline,false); }
     private McpJdbcDeadline(DataSource source,long deadline,boolean independentAudit) {
-        this.source=source;this.deadline=deadline;this.independentAudit=independentAudit;
+        this(source,deadline,independentAudit,false);
     }
+    private McpJdbcDeadline(DataSource source,long deadline,boolean independentAudit,boolean installation) {
+        this.source=source;this.deadline=deadline;this.independentAudit=independentAudit;this.installation=installation;
+    }
+    static DataSource installation(DataSource source,long deadline) { return new McpJdbcDeadline(source,deadline,false,true); }
     static DataSource failureAudit(DataSource source) { return new McpJdbcDeadline(source,0,true); }
     private int remaining() throws SQLException {
         long nanos=deadline-System.nanoTime();
         if(nanos<=0 || Thread.currentThread().isInterrupted())throw new SQLTimeoutException("MCP deadline.");
-        return (int)Math.max(1,Math.min(AcceptanceVerificationBudget.networkMillis(10000),nanos/1_000_000));
+        return (int)Math.max(1,Math.min(installation?com.shale.data.config.InstallationVerificationBudget.NETWORK_MILLIS:AcceptanceVerificationBudget.networkMillis(10000),nanos/1_000_000));
     }
     @Override public Connection getConnection()throws SQLException {
         if(independentAudit)return new McpJdbcDeadline(source,System.nanoTime()+3_000_000_000L).getConnection();
@@ -46,6 +51,7 @@ final class McpJdbcDeadline implements DataSource {
                 }
                 if(method.getDeclaringClass()==Object.class)return objectMethod(proxy,method,args);
                 connection.setNetworkTimeout(Runnable::run,remaining());
+                if(installation && method.getName().equals("setNetworkTimeout"))args=new Object[]{args[0],remaining()};
                 Object result=invoke(connection,method,args);
                 if(result instanceof Statement statement) return statement(connection,statement);
                 return result;
@@ -58,7 +64,10 @@ final class McpJdbcDeadline implements DataSource {
             if(method.getName().equals("close"))return invoke(statement,method,args);
             if(method.getDeclaringClass()==Object.class)return objectMethod(proxy,method,args);
             int budget=remaining();connection.setNetworkTimeout(Runnable::run,budget);
-            if(method.getName().equals("setQueryTimeout"))args=new Object[]{Math.min((Integer)args[0],Math.max(1,Math.min(AcceptanceVerificationBudget.querySeconds(5),budget/1000)))};
+            if(method.getName().equals("setQueryTimeout")) {
+                int cap=Math.max(1,Math.min(installation?com.shale.data.config.InstallationVerificationBudget.QUERY_SECONDS:AcceptanceVerificationBudget.querySeconds(5),budget/1000));
+                args=new Object[]{installation?cap:Math.min((Integer)args[0],cap)};
+            }
             Object result=invoke(statement,method,args);
             if(result instanceof ResultSet rows) return Proxy.newProxyInstance(ResultSet.class.getClassLoader(),new Class<?>[]{ResultSet.class},(p,m,a)->{
                 if(m.getDeclaringClass()==Object.class)return objectMethod(p,m,a);

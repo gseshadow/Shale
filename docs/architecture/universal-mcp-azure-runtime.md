@@ -45,6 +45,31 @@ installation faults are still tested against the complete verifier; HTTP withdra
 explicit failed refresh and remains unavailable after repair until reconstruction. Native fault tests
 require their original disposable-SQL opt-in and are not authorized against ShaleMcpAcceptance.
 
+## Production lifecycle verification budget — 2026-11-19
+
+Full installation inspection now has an explicit 600-second operation deadline in production as
+well as acceptance. Its dedicated JDBC decorators allow at most 180 seconds per catalog statement
+and network operation, clipped to the original remaining lifecycle deadline. These decorators are
+used only by predecessor attestation and the external composition's separate installation providers.
+Actual sources, identities, verifier SQL, receipts, source checks and permission checks are unchanged.
+Connection login remains governed by the configured source; no credential or pool setting is changed.
+
+`CimdCaseConnections` carries separate request and installation factories. Production wiring builds
+both from the same restricted identities, using distinct explicit deadline policies. Admission and
+Case reads still use the request factories, live SQL credential resolution, ten-second normal MCP
+operation deadline and existing SQL tool transaction limits. Failure cleanup keeps its independent
+short lease. No thread-local mode, positive authorization cache or wider request budget is introduced.
+The older two-factory constructor remains for compatibility with independently supplied fixtures.
+
+Startup still requires full successful verification. Background refresh remains serialized five
+minutes after completion; the installation proof still expires after fifteen minutes. A failed,
+expired or closed state remains withdrawn until reconstruction. Budget changes do not permit retry
+or serving while unverified. Native production timing and actual deployment remain unverified.
+
+Audit compatibility: this only changes data-free installation-inspection deadlines. Existing SQL
+transaction-owned consent, disclosure/denial, PHI, quota and handoff auditing is unchanged. No domain
+audit event, SQL migration, receipt update, new privilege or application data read is introduced.
+
 ## Wiring and eligibility
 
 `CimdRuntimeConfiguration` is conditional on `shale.ai.cimd.enabled=true` and `azure`/`prod`.
@@ -536,3 +561,92 @@ interpolated and multiline assignments fail closed. Existing finally cleanup rem
 with the private profile; the client summary never reads `.env` or includes key material. This is
 local model authentication, separate from memory-only SQL owner credentials. No Shale domain,
 PHI/entity audit, SQL schema/permission, app activation or production resource changes occur.
+
+
+## Current-principal SID comparison for existing pools â€” 2026-11-20
+
+Production read-only diagnosis found the ordinary authentication pool can identify its current user,
+login and token while its own `sys.database_principals` row is invisible. Native SQL login succeeds;
+requiring that catalog row merely for source separation falsely rejects the installed boundary.
+For predecessor/catalog/bootstrap/ordinary sources used only as forbidden-SID comparisons, inspect
+`sys.user_token` restricted to `principal_id=USER_ID()` and require one nonempty SID. This is the
+current database security principal, rather than a caller-supplied tenant/session-context value.
+Missing, empty or multiple rows fail closed; server/database and SID-separation comparisons remain.
+No metadata grant, account alteration, source/receipt rewrite or owner impersonation is added.
+
+The twelve capability sources retain their complete original database-principal/type/authentication,
+own authenticated-session, engine, neutral-context and exact-role-token checks. They never use this
+ordinary-source comparison path. Full predecessor/external catalog and live authorization remain
+unchanged, including tenant boundaries and all disclosure/audit/handoff owners.
+
+Audit compatibility: these are current-connection identity reads without business records or domain
+mutation. No PHI/entity-action row or new schema is appropriate. Safe operator diagnosis records only
+fixed fact labels; SID/name/login/credential values are not logged. Existing sensitive-read/consent
+transactions retain their authoritative audit behavior. This source correction is not deployed or
+native-accepted merely because local tests pass; the exact corrected artifact still requires native
+read-only verification and a separate deployment approval.
+
+System-token contract: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-user-token-transact-sql
+
+The predecessor `AiCaseDataAttestation` uses the same current-principal token lookup only for Azure
+forbidden-source comparisons. Its caller and independent catalog verifier still require their
+original catalog identity and contained-session proof; boxed SQL Server/MI identity behavior is
+unchanged. Both stages reject missing/empty/ambiguous SIDs, SID reuse and wrong destinations.
+
+
+## Startup identity admission deadline and diagnostics — 2026-11-23
+
+The initial `CimdRuntimeConnections.verifyIsolation` pass also uses the explicit installation
+budget: one shared 600-second monotonic deadline, with existing installation JDBC decoration
+capping each statement/network operation at 180 seconds and clipping to the remaining deadline.
+It uses the same supplied ordinary/predecessor pools with bounded Hikari acquisition, without
+changing their global pool settings. Dedicated capability, verifier and bootstrap inspection
+sources are separate unpooled sources with the identical configured destination/identity/TLS,
+30-second login and 180-second socket limits. These startup-only sources never serve requests.
+This supersedes the earlier short source-construction identity limits for installation only.
+Runtime unpooled sources retain two-second login/five-second sockets and existing request,
+transaction, quota, authentication and authorization limits. No identity/catalog check is removed,
+no automatic verifier retry is added and startup cannot publish unverified capabilities.
+
+Startup failures distinguish predecessor Case, ordinary auth/runtime, predecessor catalog,
+bootstrap and each closed capability key. Diagnostics retain only a fixed failure category,
+numeric SQL error code and validated five-character SQLState (or NONE). They do not retain a
+JDBC cause, driver text, SQL, usernames, SIDs, credentials, binding values or business payloads.
+The preserved Azure failure labelled only `predecessor` did not retain its underlying SQL error;
+the deadline correction addresses a confirmed verification-policy gap, not a proven explanation
+of that historical failure. Native validation of this successor remains a separate rollout gate.
+
+Audit compatibility: these checks read only existing installation/principal metadata. There is
+no business/PHI read, domain mutation, schema/receipt/permission change or new audit event;
+existing transaction-owned authentication, policy, consent and Case audits stay unchanged.
+
+
+## Interactive browser authorization deadline — 2026-11-23
+
+The OAuth authorization page gives each onboarding, tenant approval, authorization/consent
+request a bounded 60-second client wait. Its previous eight-second browser cancellation could
+abort a multi-step first connection even after server installation readiness succeeded. The
+browser presents the bounded wait and retains stage-specific closed error codes, cancellation,
+session guards, single submissions and no automatic retry of uncertain decisions. A timed-out
+mutation may have committed; a fresh connection must read its current state rather than replay it.
+Only the explicitly bound dedicated acceptance package retains its 600-second diagnostic wait.
+Normal login, case screens, server SQL/request limits, stock-client discovery and MCP tool
+limits are unchanged. No authorization/approval check is removed and no result is cached.
+
+Audit compatibility: browser waiting introduces no mutation or new event. The existing SQL
+transaction owners continue to audit tenant application approval and individual consent.
+This deadline change does not itself prove native authorization performance or end-to-end success.
+
+### OAuth operational rejection diagnostics
+
+Browser unavailability and external OAuth provider failures emit closed stage/category and numeric SQL error/state metadata. Request URLs, client/user/tenant identifiers, code/token/verifier/hash values, SQL text, exception messages and throwable stacks are excluded. Expected invalid grant requests are debug-only; unavailable operations are warnings. Cause/SQL-next traversal is bounded and identity checked. Responses retain their existing 401/400/503 and OAuth error contracts; no retries, deadline changes or relaxed validation are introduced.
+
+Audit review: these operational messages add no sensitive access or domain/administrative mutation. Existing transactional OAuth consent/grant/token audits remain authoritative; operational failures do not create separate business audit rows.
+
+### Final read audit and overview lookup correction â€” 2026-11-23
+
+Run reconciliation counts zero-result searches as valid successes only with the same durable invocation, consumed handoff and released quota; the returned-resource count must equal ReturnedCount, including zero. A committed READ may precede a terminal failure. An unconsumed handoff is accounted as withheld only with complete read/resource/quota proof and exactly one matching TERMINAL failure for the same tenant, user, invocation, integration, grant, session, exact client, tool and operation. Unresolved cases fail verification. Consumed handoff means authorized internal disclosure, not proof of network delivery. Original run reports remain unchanged.
+
+The proposed narrow AuditLog lookup index keys tenant, actor, object type, object and field code. No case text or audit payload is duplicated in includes, and no procedure, authorization, audit append, timeout, grant or business record changes. Production metadata preflight validates key types and OFF controls before a separate exact index approval. Online creation uses a low-priority wait that aborts itself, not blocking sessions; there is no automatic drop or retry. Index maintenance adds storage and audit-write work; performance benefit on production remains unproven until deployment and measured follow-up.
+
+Audit review: reconciliation reads only existing audit metadata. Physical index creation is recorded in the operator schema journal/catalog receipt; it is not represented as a fabricated PHI or tenant entity action. Existing transactional access and PHI audits are unchanged.

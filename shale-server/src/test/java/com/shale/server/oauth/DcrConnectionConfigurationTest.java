@@ -31,6 +31,7 @@ class DcrConnectionConfigurationTest {
         org.mockito.Mockito.when(registrar.contract()).thenReturn(com.shale.data.security.ai.AiExternalContract.DCR_V3);
         var capabilities=new DcrCapabilities(registrar,registrar,admission);
         var cases=org.mockito.Mockito.mock(com.shale.data.security.ai.AiCimdCaseData.class);
+        org.mockito.Mockito.when(cases.contract()).thenReturn(com.shale.data.security.ai.AiExternalContract.DCR_V3);
         var identity=new McpOAuthProperties("https://shale.example",McpOAuthProperties.Identity.PRODUCTION,true);
         var config=new DcrConnectionConfiguration();
         assertThrows(IllegalStateException.class,()->config.dcrVerifiedComposition(capabilities,services,cases,identity));
@@ -42,4 +43,45 @@ class DcrConnectionConfigurationTest {
         org.mockito.Mockito.when(metadata.contract()).thenReturn(com.shale.data.security.ai.AiExternalContract.CIMD_V1);
         assertThrows(IllegalStateException.class,()->config.dcrVerifiedComposition(capabilities,services,cases,identity));
     }
+    @Test void unsupportedOrMixedRegistrationContractsFailBeforeSql() {
+        var admission=org.mockito.Mockito.mock(com.shale.data.security.ai.AiDcrAdmissionStore.class);
+        for(var registrarContract:com.shale.data.security.ai.AiExternalContract.values()) {
+            for(var metadataContract:com.shale.data.security.ai.AiExternalContract.values()) {
+                var registrar=org.mockito.Mockito.mock(com.shale.data.security.ai.AiDcrApplicationStore.class);
+                var metadata=org.mockito.Mockito.mock(com.shale.data.security.ai.AiDcrApplicationStore.class);
+                org.mockito.Mockito.when(registrar.contract()).thenReturn(registrarContract);
+                org.mockito.Mockito.when(metadata.contract()).thenReturn(metadataContract);
+                if(registrarContract.supportsDcrEndpoint() && registrarContract==metadataContract)
+                    assertNotNull(new DcrCapabilities(registrar,metadata,admission));
+                else assertThrows(IllegalArgumentException.class,()->new DcrCapabilities(registrar,metadata,admission));
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(admission);
+    }
+
+    @Test void rememberedCompositionRequiresMatchingCapabilitiesAndLiveReadiness() {
+        var contract=com.shale.data.security.ai.AiExternalContract.REMEMBERED_V1;
+        var metadata=org.mockito.Mockito.mock(com.shale.data.security.ai.AiCimdOAuthStore.class);
+        org.mockito.Mockito.when(metadata.contract()).thenReturn(contract);
+        var services=org.mockito.Mockito.mock(CimdServices.class);
+        org.mockito.Mockito.when(services.metadata()).thenReturn(metadata);
+        org.mockito.Mockito.when(services.resolver()).thenReturn(metadata);
+        org.mockito.Mockito.when(services.neutral()).thenReturn(metadata);
+        var cases=org.mockito.Mockito.mock(com.shale.data.security.ai.AiCimdCaseData.class);
+        org.mockito.Mockito.when(cases.contract()).thenReturn(contract);
+        var registrar=org.mockito.Mockito.mock(com.shale.data.security.ai.AiDcrApplicationStore.class);
+        var admission=org.mockito.Mockito.mock(com.shale.data.security.ai.AiDcrAdmissionStore.class);
+        org.mockito.Mockito.when(admission.enabled()).thenReturn(true);
+        org.mockito.Mockito.when(registrar.contract()).thenReturn(com.shale.data.security.ai.AiExternalContract.DCR_V3);
+        var identity=new McpOAuthProperties("https://shale.example",McpOAuthProperties.Identity.PRODUCTION,true);
+        var config=new DcrConnectionConfiguration();
+        assertThrows(IllegalStateException.class,()->config.dcrVerifiedComposition(new DcrCapabilities(registrar,registrar,admission),services,cases,identity));
+        org.mockito.Mockito.verify(cases,org.mockito.Mockito.never()).requireInstallationReady();
+        org.mockito.Mockito.verifyNoInteractions(admission);
+        org.mockito.Mockito.when(registrar.contract()).thenReturn(contract);
+        assertNotNull(config.dcrVerifiedComposition(new DcrCapabilities(registrar,registrar,admission),services,cases,identity));
+        org.mockito.Mockito.verify(cases).requireInstallationReady();
+        org.mockito.Mockito.verify(admission).enabled();
+    }
+
 }

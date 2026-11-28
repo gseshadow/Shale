@@ -14,8 +14,9 @@ import java.util.function.LongFunction;
  * All providers are trusted composition dependencies, never request-selected identities. */
 public final class AiCimdCaseData implements AutoCloseable {
     private final LongFunction<AiCaseDataAttestation> predecessor;
-    private final LongFunction<DataSource> data, catalog;
-    private final String database, issuer, resource, verification;
+    private final LongFunction<DataSource> data, catalog, installationData, installationCatalog;
+    private final String database, issuer, resource;
+    private final List<String> verification;
     private boolean closed;
     private final AiInstallationReadiness installation=new AiInstallationReadiness();
     private final AiExternalContract contract;
@@ -29,19 +30,29 @@ public final class AiCimdCaseData implements AutoCloseable {
     public AiCimdCaseData(LongFunction<AiCaseDataAttestation> predecessor,
                           LongFunction<DataSource> data, LongFunction<DataSource> catalog,
                           String database, String issuer, String resource,AiExternalContract contract) {
+        this(predecessor,data,catalog,database,issuer,resource,contract,data,catalog);
+    }
+    public AiCimdCaseData(LongFunction<AiCaseDataAttestation> predecessor,
+                          LongFunction<DataSource> data, LongFunction<DataSource> catalog,
+                          String database, String issuer, String resource,AiExternalContract contract,
+                          LongFunction<DataSource> installationData,LongFunction<DataSource> installationCatalog) {
+        this.installationData=Objects.requireNonNull(installationData);
+        this.installationCatalog=Objects.requireNonNull(installationCatalog);
         this.contract=Objects.requireNonNull(contract);
-        this.namespace=contract==AiExternalContract.CIMD_V1?AiCaseDataAccess.Namespace.CIMD_V1:AiCaseDataAccess.Namespace.EXTERNAL_V2;
+        this.namespace=contract.untilRevokedApproval()?AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1:contract==AiExternalContract.REMEMBERED_V1?AiCaseDataAccess.Namespace.REMEMBERED_V1:contract==AiExternalContract.CIMD_V1?AiCaseDataAccess.Namespace.CIMD_V1:AiCaseDataAccess.Namespace.EXTERNAL_V2;
         this.predecessor=Objects.requireNonNull(predecessor);
         this.data=Objects.requireNonNull(data); this.catalog=Objects.requireNonNull(catalog);
         this.database=Objects.requireNonNull(database);
         this.issuer=issuer; this.resource=resource;
         AiIntegrationSecurityService.configuredHttps(issuer);
         AiIntegrationSecurityService.configuredHttps(resource);
-        try(var stream=getClass().getResourceAsStream(contract.authorizationResource())) {
+        var batches=new ArrayList<String>();
+        for(String path:contract.authorizationResources())try(var stream=getClass().getResourceAsStream(path)) {
             if(stream==null)throw unavailable();
-            verification=new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            batches.add(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch(Exception failure) { throw unavailable(); }
-        ready(System.nanoTime()+AcceptanceVerificationBudget.operationNanos(10_000_000_000L));
+        verification=List.copyOf(batches);
+        ready(com.shale.data.config.InstallationVerificationBudget.deadline());
     }
 
     /** Unchanged predecessor verification followed by the complete additive checks. */
@@ -49,15 +60,16 @@ public final class AiCimdCaseData implements AutoCloseable {
         synchronized(this) { if(closed)throw unavailable(); }
         installation.requireOpen();
         String stage="PREDECESSOR";
+        long verificationStarted=System.nanoTime();
         try {
             checkDeadline(deadline);
             var previous=predecessor.apply(deadline);
             previous.requireRegistryContract(contract);previous.verify();
             checkDeadline(deadline);
             stage="IDENTITY";
-            try(Connection review=catalog.apply(deadline).getConnection();
-                Connection caller=data.apply(deadline).getConnection()) {
-                identity(caller,contract==AiExternalContract.CIMD_V1?"AiCimdCaseRuntimeV1":"AiExternalCaseRuntimeV2",deadline);
+            try(Connection review=installationCatalog.apply(deadline).getConnection();
+                Connection caller=installationData.apply(deadline).getConnection()) {
+                identity(caller,contract.untilRevokedApproval()?"AiPersistentCaseRuntimeV1":contract==AiExternalContract.REMEMBERED_V1?"AiRememberedCaseRuntimeV1":contract==AiExternalContract.CIMD_V1?"AiCimdCaseRuntimeV1":"AiExternalCaseRuntimeV2",deadline);
                 identity(review,"AiCimdAuthorizationCatalogV1",deadline);
                 if(AiCaseDataAttestation.platform(caller)!=AiCaseDataAttestation.platform(review))throw unavailable();
                 if(!server(caller).equals(server(review)))throw unavailable();
@@ -68,9 +80,10 @@ public final class AiCimdCaseData implements AutoCloseable {
                 stage="CATALOG";
                 // Catalog checks include exact new role/member permissions and source/receipt/RLS
                 // facts. There is no owner-context gate, signing certificate or receipt refresh.
-                try(var statement=review.createStatement()) {
+                for(String batch:verification)try(var statement=review.createStatement()) {
+                    checkDeadline(deadline);
                     statement.setQueryTimeout(seconds(deadline));
-                    boolean result=statement.execute(verification);
+                    boolean result=statement.execute(batch);
                     while(true) {
                         if(result)try(var rows=statement.getResultSet()){while(rows.next())checkDeadline(deadline);}
                         else if(statement.getUpdateCount()==-1)break;
@@ -85,11 +98,17 @@ public final class AiCimdCaseData implements AutoCloseable {
             synchronized(this) { if(closed)throw unavailable();installation.verified(); }
         } catch(Exception failure) {
             synchronized(this) { closed=true;installation.close(); }
-            int code=failure instanceof SQLException sql?sql.getErrorCode():0;
-            throw new IllegalStateException("CIMD verification failed closed; stage="+stage+"; sqlCode="+code);
+            var predecessorFailure=failure instanceof AiInstallationVerificationFailure typed?typed.diagnostic():null;
+            int code=failure instanceof SQLException sql?sql.getErrorCode():predecessorFailure==null?0:predecessorFailure.sqlCode();
+            String kind=predecessorFailure!=null?"DEPENDENCY":failure instanceof SQLTimeoutException?"QUERY_TIMEOUT":failure instanceof SQLException?"SQL":failure instanceof IllegalStateException?"REFUSED":"UNEXPECTED";
+            var diagnostic=AiInstallationVerificationFailure.diagnostic(stage,"NONE",kind,
+                    predecessorFailure==null?AiCaseDataAttestation.failureOrigin(failure):predecessorFailure.origin().name(),
+                    code,(System.nanoTime()-verificationStarted)/1_000_000L);
+            throw new AiInstallationVerificationFailure("CIMD verification failed closed; stage="+stage+"; sqlCode="+code,diagnostic,predecessorFailure);
         }
     }
 
+    public AiExternalContract contract() { return contract; }
     public void requireInstallationReady() {
         installation.requireReady();
         synchronized(this) { if(closed)throw new AiInstallationReadiness.Unavailable(); }

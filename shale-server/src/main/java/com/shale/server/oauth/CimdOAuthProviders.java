@@ -46,7 +46,7 @@ final class CimdOAuthProviders {
                 }
                 return new OAuth2ClientAuthenticationToken(registered.build(),new ClientAuthenticationMethod(method),null);
             } catch(SecurityException|IllegalArgumentException denied){throw OAuthCodeExchange.error("invalid_client");}
-            catch(IllegalStateException unavailable){throw OAuthCodeExchange.error("server_error");}
+            catch(IllegalStateException unavailable){OAuthFailureDiagnostics.rejected(OAuthFailureDiagnostics.Stage.CLIENT_AUTH,unavailable);throw OAuthCodeExchange.error("server_error");}
         }
     }; }
     AuthenticationProvider grants() { return new AuthenticationProvider() {
@@ -62,7 +62,11 @@ final class CimdOAuthProviders {
                 return new OAuth2AccessTokenAuthenticationToken(principal.getRegisteredClient(),principal,
                         new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,result.accessToken(),result.issuedAt(),result.accessExpiresAt(),scopes),
                         new OAuth2RefreshToken(result.refreshToken(),result.issuedAt()));
-            } catch(SecurityException|IllegalArgumentException|IllegalStateException denied){throw OAuthCodeExchange.error("invalid_grant");}
+            } catch(SecurityException|IllegalArgumentException|IllegalStateException denied){
+                OAuthFailureDiagnostics.rejected("refresh_token".equals(req.getParameter("grant_type"))?
+                        OAuthFailureDiagnostics.Stage.REFRESH:OAuthFailureDiagnostics.Stage.CODE_EXCHANGE,denied);
+                throw OAuthCodeExchange.error("invalid_grant");
+            }
             finally {req.removeAttribute(EXCHANGE);}
         }
     }; }
@@ -74,7 +78,7 @@ final class CimdOAuthProviders {
                 var state=(CimdOAuthLifecycle.Revocation)req.getAttribute(REVOKE);if(state==null)throw new SecurityException();
                 lifecycle.revoke(state,req.getParameter("token"));input.setAuthenticated(true);return input;
             } catch(SecurityException|IllegalArgumentException denied){throw OAuthCodeExchange.error("invalid_client");}
-            catch(IllegalStateException unavailable){throw OAuthCodeExchange.error("server_error");}
+            catch(IllegalStateException unavailable){OAuthFailureDiagnostics.rejected(OAuthFailureDiagnostics.Stage.REVOCATION,unavailable);throw OAuthCodeExchange.error("server_error");}
             finally {req.removeAttribute(REVOKE);}
         }
     }; }

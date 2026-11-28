@@ -1,4 +1,15 @@
 # Production MCP integration readiness — 2026-11-06
+## Current offline review — 2026-11-19
+
+The [production-readiness review](testing/mcp-production-readiness-review-2026-11-19.md) reconciles
+saved November 9 binding-install/postcheck evidence with the completed November 19 stock-Hermes
+trial and its read-only audit PASS. It supersedes historical “binding/V2 not established” statements
+below at that saved-evidence scope only. It does not establish current production DCR_V3 state or
+activation readiness. The requested pilot supports multiple users and tenants with the two existing
+tools, subject to tenant approval and individual consent. Lifecycle verification budgets, production
+browser packaging and current production inventory/routing remain outstanding. No production access,
+SQL execution, deployment or activation occurred during that review; do not replay completed steps.
+
 
 ## Immutable binding phase — 2026-11-09
 
