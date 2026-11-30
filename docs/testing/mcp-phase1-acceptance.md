@@ -22,6 +22,74 @@ It was absent from the checkout and attached file locations at execution.
 The current C2 fixture refuses to start without the disposable opt-in. No shared remote database or
 substitute schema was used. Docker could fetch SQL Server, but no SQL container was started without the approved export.
 
+## Fixture recovery and operator handoff
+
+**Phase 1 remains blocked before SQL.** The recovery review used `codex/latest` at
+`855e4691ac3b6cd2e0f472ede34c93a3db24fb58`, the merge of [PR #2009](https://github.com/gseshadow/Shale/pull/2009).
+It checked both prior attachment locations, available workspace and scratch files by name, size and hash, and the available Git history for the two artifact names. Neither approved file was accessible. The Windows location below is a recorded operator path and has not been checked from this environment. No Azure or SQL connection or new acceptance run occurred. Previously recorded test results above retain their original scope.
+Offline validation confirmed that the PowerShell block rejects a wrong-hash file and stops without a verified file, and that the existing preparer rejects a wrong source before writing derived SQL.
+
+### Identify the approved bytes
+
+| File | Identity and provenance |
+| --- | --- |
+| `authoritative-candidate.sql` | **Input consumed by the harness**, UTF-8, SHA-256 `4b64b50da531ebc6a2eb9dc26c6555ef555621df371fe9d8a5cf994fb6e8417f`. The operator runbook names `C:\ShalePrivateEvidence\authoritative-fixture-20261028\authoritative-candidate.sql`. PR A and PR B verified an unchanged owner reattachment. [Windows operator record](../sql/ai-integration/azure-acceptance/README.md#generate-expected-evidence-offline), [PR A verification](universal-mcp-pr-a-verification.md#environment-and-private-input), [PR B verification](universal-mcp-pr-b-verification.md). |
+| `shale-schema-source.sql` | Original owner-supplied schema-only SSMS export, 728,862 bytes, UTF-16LE with BOM and CRLF, embedded script date October 13, 2026. SHA-256 `4ac397b0eef874b319d60be043fd0fa27c5ec30ac45e3b807a791ced37243eda`. The owner previously recovered it by reattaching the original file. [Original evidence](case-read-local-security-verification.md#evidence-schema-and-contract-decision), [recovered-input closeout](phase3b7-local-acceptance-closeout.md). |
+| `authoritative-derived.sql` | Intermediate UTF-8 DDL projection, SHA-256 `40a665caefb3203a6c364d0caac3fadcc1a58d24a66a994f48e058b73ae6f243`. The [existing preparer](../../build/sql-confinement/prepare-authoritative-fixture.py) verifies the original before decoding, selects approved DDL and reproduces this projection. It adds the three reviewed Users/auditLog/Statuses RLS filters to produce the final candidate and verifies both output hashes before writing SQL files. [Derivation record](phase3b7-sql-confinement-implementation.md#candidate-and-provenance). |
+
+A verified copy of either the final candidate or the original export resolves the dependency. The intermediate file, receipts, manifests and rendered Azure scripts are separate artifacts. The harness pins the final candidate and uses its existing [restricted schema importer](../../shale-data/src/test/java/com/shale/data/verification/CaseReadVerificationSafety.java). These records provide no authority to reconstruct a substitute schema from object counts or deploy anything.
+
+### Next operator action
+
+On the Windows workstation used for the earlier acceptance run, open PowerShell and paste the block below. It checks the recorded private folder and the current user's Downloads folder. If the original attachment was saved elsewhere, paste the full path of the recovered file when prompted. Paths containing spaces work as entered. The command reads file bytes for hashing only.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$privateFolder = 'C:\ShalePrivateEvidence\authoritative-fixture-20261028'
+$downloads = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'
+$candidateHash = '4B64B50DA531EBC6A2EB9DC26C6555EF555621DF371FE9D8A5CF994FB6E8417F'
+$sourceHash = '4AC397B0EEF874B319D60BE043FD0FA27C5EC30AC45E3B807A791CED37243EDA'
+$files = foreach ($folder in @($privateFolder, $downloads)) {
+    Join-Path $folder 'authoritative-candidate.sql'
+    Join-Path $folder 'shale-schema-source.sql'
+}
+
+function Get-ApprovedShaleFixture([string[]] $Paths) {
+    foreach ($path in $Paths) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $file = Get-Item -LiteralPath $path
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        if ($hash -ceq $candidateHash) {
+            return [pscustomobject]@{ Kind = 'APPROVED_CANDIDATE'; Path = $file.FullName; SHA256 = $hash }
+        }
+        if ($hash -ceq $sourceHash -and $file.Length -eq 728862) {
+            return [pscustomobject]@{ Kind = 'APPROVED_ORIGINAL'; Path = $file.FullName; SHA256 = $hash }
+        }
+        Write-Host "Skipped unapproved bytes at $($file.FullName)"
+    }
+}
+
+$verified = Get-ApprovedShaleFixture $files
+if (-not $verified) {
+    $other = (Read-Host 'Full path to an archived candidate or original export, or Enter if unavailable').Trim('"')
+    if ($other) { $verified = Get-ApprovedShaleFixture @($other) }
+}
+if (-not $verified) { throw 'STOP: neither approved file was found.' }
+$verified | Format-List
+```
+
+Attach the file at the printed `Path` to the private Codex session. Attach the file itself, preserving its bytes and line endings. Keep it out of GitHub and the PR. If the command returns `APPROVED_ORIGINAL`, Codex can reproduce the candidate offline using the checked-in preparer. If neither file is available, report that result and retain the blocked status.
+
+### Fallback if neither original is recoverable
+
+A new export requires separate identification and authorization of a retained **isolated, schema-only Shale baseline**, plus review as a new fixture. If the operator has an approved baseline, use SSMS Object Explorer on that isolated instance. Right-click the approved database, select **Tasks → Generate Scripts → Script entire database and all database objects**, then **Save scripts to a specific location → Save to file**. Use **Single script file**, choose Unicode text, and save as `C:\ShalePrivateEvidence\shale-schema-new-unreviewed.sql`. In **Advanced**, select **Types of data to script → Schema only** and **Script CREATE**. Include indexes, primary and unique keys, foreign keys, defaults, checks, collations and required schema-bound functions and policies. Set logins and object-level permissions to **False**. Verify the file includes the expected `sec` functions and security-policy definitions, and review it for row-data batches before supplying it. Keep the file private. [Microsoft SSMS Generate Scripts Wizard](https://learn.microsoft.com/en-us/ssms/scripting/generate-and-publish-scripts-wizard).
+
+Record the approved source baseline, SSMS version, scripting options and file SHA-256. A different hash requires review of the complete DDL shape, ownership, RLS, dependencies and immutable catalog evidence, followed by a separately approved fixture and pin. Existing pins remain authoritative while that is pending. A current live or already-installed acceptance database export cannot supply provenance for the October baseline. The recovery step requires no access to live client records.
+
+### Acceptance still open
+
+After the exact artifact passes the source and import gates, use the existing `UNTIL_REVOKED_V1` fixture with a task-owned loopback SQL instance, verified TLS, synthetic tenants, nonce databases and scoped identities. Complete fresh CIMD and DCR with one administrator and two independent employees. Compare retained DCR and fresh registration, verify each person's consent and audit attribution, and obtain an actual authorized tool handoff. Verify saved-profile restart and automatic refresh, replay protection in the synthetic fixture, individual and tenant revocation, deactivation and cross-tenant denial. Confirm teardown of fixture-owned databases, logins and private state before recording a pass. Update the canonical guide and evidence record alongside the results. No new audit event is required for offline recovery; existing approval, authority, Case disclosure and revocation audit behavior remains the acceptance contract.
+
 ## Employee and application identity findings
 
 The [DCR registration SQL](../../build/sql-confinement/external-v2-registration.sql) creates a unique
