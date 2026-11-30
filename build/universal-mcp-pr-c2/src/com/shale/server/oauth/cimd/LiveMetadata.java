@@ -3,7 +3,7 @@ import java.net.*;import java.io.*;import java.nio.charset.StandardCharsets;impo
 public final class LiveMetadata {
  static InetAddress[] resolve(String host)throws IOException {
   if(!host.equals("nousresearch.github.io")&&!host.equals(URI.create(System.getenv("HTTPS_PROXY")).getHost()))throw new IOException("Fixture destination unavailable");
-  var path=java.nio.file.Path.of("/workspace/Shale/work/pr-c2-harness",host+".dns");
+  var path=java.nio.file.Path.of("../work/pr-c2-harness",host+".dns");
   if(java.nio.file.Files.getLastModifiedTime(path).toMillis()<System.currentTimeMillis()-30000)throw new IOException("Fresh platform DNS evidence required");
   var lines=java.nio.file.Files.readAllLines(path);if(lines.isEmpty()||lines.size()>16)throw new IOException("Bounded platform DNS required");
   InetAddress[] addresses=new InetAddress[lines.size()];for(int i=0;i<lines.size();i++)addresses[i]=InetAddress.getByName(lines.get(i));return addresses;

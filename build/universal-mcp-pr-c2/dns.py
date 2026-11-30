@@ -1,6 +1,6 @@
 from pathlib import Path
 import socket,time,urllib.parse,os,json
-p=Path('/workspace/Shale/work/pr-c2-harness')
+p=Path(__file__).resolve().parents[2]/'work/pr-c2-harness'
 hosts=['nousresearch.github.io',urllib.parse.urlsplit(os.environ['HTTPS_PROXY']).hostname]
 while not (p/'stop-dns').exists():
  for host in hosts:
