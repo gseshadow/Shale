@@ -3,6 +3,8 @@
 ## MCP operating guide and implementation map
 
 This section owns current setup, component boundaries and tool-development guidance. Use the [November 30 audit](#mcp-interoperability-and-user-onboarding-audit--2026-11-30) for the protocol and client matrices and [Phase 1 results](../testing/mcp-phase1-acceptance.md) for the verification limits. Dated rollout evidence describes specific deployed artifacts and settings.
+The remaining Phase 1 SQL and stock OAuth acceptance is blocked on the private, hash-pinned schema candidate.
+Use the [verified provenance and operator recovery steps](../testing/mcp-phase1-acceptance.md#fixture-recovery-and-operator-handoff) before starting the isolated fixture.
 
 ### Endpoints and components
 
