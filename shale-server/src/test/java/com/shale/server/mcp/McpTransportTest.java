@@ -49,6 +49,61 @@ class McpTransportTest {
         assertFalse(r.isAsyncStarted());assertTrue(response.getContentAsByteArray().length<=4096);
         return response;
     }
+    @Test void pinnedStockSdkDiscoversThroughLoopbackServlet(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("true".equals(System.getenv("SHALE_PHASE1_STOCK_NODE")),
+                "Explicit stock Node SDK fixture opt-in required");
+        var probeDirectory = java.nio.file.Path.of("target/phase1-client");
+        var manifest = probeDirectory.resolve("node_modules/@modelcontextprotocol/client/package.json");
+        var packageInfo = new tools.jackson.databind.ObjectMapper().readTree(manifest.toFile());
+        assertEquals("2.4.0", packageInfo.path("version").asText(), "Run with the pinned upstream SDK");
+        var probe = java.nio.file.Files.copy(java.nio.file.Path.of("../build/mcp-transport/phase1-client.mjs"),
+                probeDirectory.resolve("phase1-client.mjs"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        var tomcat = new org.apache.catalina.startup.Tomcat();
+        tomcat.setBaseDir(temp.toString());
+        tomcat.setPort(0);
+        tomcat.getConnector().setProperty("address", "127.0.0.1");
+        var context = tomcat.addContext("", temp.toString());
+        var definition = new org.apache.tomcat.util.descriptor.web.FilterDef();
+        definition.setFilterName("phase1McpGate");
+        definition.setFilter(gate);
+        context.addFilterDef(definition);
+        var mapping = new org.apache.tomcat.util.descriptor.web.FilterMap();
+        mapping.setFilterName(definition.getFilterName());
+        mapping.addURLPattern("/mcp");
+        context.addFilterMap(mapping);
+        org.apache.catalina.startup.Tomcat.addServlet(context, "phase1McpServlet", servlet);
+        context.addServletMappingDecoded("/mcp", "phase1McpServlet");
+
+        try {
+            tomcat.start();
+            var command = new ProcessBuilder("node", probe.toString());
+            command.environment().put("SHALE_PHASE1_MCP_URL",
+                    "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/mcp");
+            command.environment().put("SHALE_PHASE1_MCP_ACCESS", TOKEN);
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            var process = command.start();
+            try {
+                assertTrue(process.waitFor(25, java.util.concurrent.TimeUnit.SECONDS), "Stock SDK timed out");
+                assertEquals(0, process.exitValue(), "Stock SDK discover and list did not complete");
+                var evidence = new tools.jackson.databind.ObjectMapper().readTree(process.getInputStream());
+                assertEquals("DISCOVER_AND_LIST", evidence.path("stage").asText());
+                assertEquals(2, authentications.get(), "Both SDK RPCs must use Shale admission");
+                assertTrue(evidence.path("elapsedMs").isIntegralNumber());
+                System.out.println("Phase 1 stock SDK discover/list elapsed ms: " + evidence.path("elapsedMs").asInt());
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                    process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            }
+        } finally {
+            tomcat.stop();
+            tomcat.destroy();
+        }
+    }
+
     @Test void independentDiscoveryAndEmptyCatalogHaveFixedIdentityAndNoSession()throws Exception {
         for(String method:List.of("server/discover","tools/list","server/discover")) {
             var response=send(request(method));assertEquals(200,response.getStatus(),response.getContentAsString());

@@ -1,5 +1,6 @@
 package com.shale.data.security.ai;
 
+import com.shale.core.security.ai.AiScope;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
@@ -94,6 +95,123 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         management(7,72).disconnect(web,management(7,72).list(web).getFirst().connectionId());
         assertThrows(RuntimeException.class,()->external("v2issuer",7,72).clientProof(next.refreshToken(),EXTERNAL,"REFRESH"));
     }
+    @Test void sameDcrApplicationNeedsOneTenantApprovalAndThreeIndependentConsents() throws Exception {
+        var registration = register();
+        var client = registration.identifier().value();
+        var approval = approve(registration, 7, 71, 71);
+        var administrator = dcrConsent(client, 7, 71);
+        var firstEmployee = dcrConsent(client, 7, 72);
+        var secondEmployee = dcrConsent(client, 7, 73);
+        var administratorTokens = dcrRedeem(client, administrator);
+        var firstTokens = dcrRedeem(client, firstEmployee);
+        var secondTokens = dcrRedeem(client, secondEmployee);
+
+        for (var flow : List.of(administrator, firstEmployee, secondEmployee)) {
+            assertSameTenantApproval(client, approval, flow);
+        }
+        assertTrue(onboarding(8, 82).find(client, persistentWeb(8, 82)).approval() == null,
+                "Tenant trust never transfers to the second tenant");
+
+        var firstOwner = management(7, 72);
+        var secondOwner = management(7, 73);
+        var firstRoot = firstOwner.list(firstEmployee.web()).getFirst().connectionId();
+        var secondRoot = secondOwner.list(secondEmployee.web()).getFirst().connectionId();
+        assertFalse(firstRoot.equals(secondRoot), "Employee consents must create separate roots");
+        try (var cases = externalCases()) {
+            disclosure(cases, administratorTokens.accessToken(), 7, 71, 100);
+            disclosure(cases, firstTokens.accessToken(), 7, 72, 100);
+            disclosure(cases, secondTokens.accessToken(), 7, 73, 100);
+        }
+        assertThrows(RuntimeException.class, () -> secondOwner.disconnect(secondEmployee.web(), firstRoot));
+        firstOwner.disconnect(firstEmployee.web(), firstRoot);
+        assertEquals("DISCONNECTED", firstOwner.list(firstEmployee.web()).getFirst().state());
+        assertEquals("CONNECTED", secondOwner.list(secondEmployee.web()).getFirst().state());
+
+        // A fresh connection composition exercises persisted authority, independent of a browser or client cache.
+        try (var reopened = externalCases()) {
+            assertThrows(RuntimeException.class, () -> reopened.authenticate(firstTokens.accessToken(),
+                    System.nanoTime() + 8_000_000_000L));
+            disclosure(reopened, secondTokens.accessToken(), 7, 73, 100);
+        }
+        assertThrows(RuntimeException.class, () -> external("v2issuer", 7, 72)
+                .refresh(firstTokens.refreshToken(), client, null, null, null, null));
+        logout(secondEmployee);
+        var rotated = external("v2issuer", 7, 73)
+                .refresh(secondTokens.refreshToken(), client, null, null, null, null);
+        try (var reopened = externalCases()) {
+            disclosure(reopened, rotated.accessToken(), 7, 73, 100);
+        }
+    }
+
+    @Test void freshDcrRegistrationsWithIdenticalMetadataHaveSeparateTenantTrust() throws Exception {
+        var approved = register();
+        approve(approved, 7, 71, 71);
+        var newInstallation = register();
+        var client = newInstallation.identifier().value();
+        assertFalse(approved.identifier().value().equals(client), "Each DCR registration assigns a new identity");
+        assertFalse(approved.application().applicationId().equals(newInstallation.application().applicationId()),
+                "Identical registration metadata cannot merge application identities");
+
+        var employeeWeb = persistentWeb(7, 72);
+        assertTrue(onboarding(7, 72).find(client, employeeWeb).approval() == null,
+                "A fresh registration does not inherit the original approval");
+        var pending = persistentApproval(7, 72).request(newInstallation.application().applicationId(),
+                newInstallation.application().rowVersion(), AiScope.fromMask(3));
+        assertEquals("PENDING", pending.state());
+        assertTrue(external("v2browser", 7, 72).loadClient(client, employeeWeb).isEmpty(),
+                "Employee authorization waits for review of this exact application");
+        var previous = onboarding(7, 72).find(approved.identifier().value(), employeeWeb);
+        assertTrue(previous.untilRevoked(), "A new installation does not invalidate the prior trusted identity");
+    }
+
+    @Test void cimdSamePublishedIdentityReusesApprovalForSeparateEmployees() throws Exception {
+        var approval = approvalA;
+        persistentApproval(7, 71).grantUntilRevoked(approval.approvalId(), approval.rowVersion());
+        for (int user : new int[]{71, 72, 73}) {
+            var flow = cimdConsent(user);
+            assertSameTenantApproval(EXTERNAL, approval, flow);
+            var tokens = dcrRedeem(EXTERNAL, flow);
+            assertEquals(1, management(7, user).list(flow.web()).size(),
+                    "Each consent must produce one owner-visible connection");
+            try (var cases = externalCases()) {
+                disclosure(cases, tokens.accessToken(), 7, user, 100);
+            }
+        }
+    }
+
+    private Flow cimdConsent(int user) throws Exception {
+        var web = persistentWeb(7, user);
+        var transaction = UUID.randomUUID();
+        var nonce = AiOAuthCredentialStore.opaque();
+        var code = AiOAuthCredentialStore.opaque();
+        var browser = external("v2browser", 7, user);
+        assertTrue(browser.loadClient(EXTERNAL, web).isPresent());
+        var scopes = AiScope.fromMask(3);
+        browser.begin(transaction, web, EXTERNAL, CALLBACK, AiOAuthExchangeStore.challenge(VERIFIER),
+                "Synthetic CIMD state", scopes, nonce);
+        assertTrue(browser.findIntent(nonce, web).isPresent());
+        assertTrue(external("v2resolver", null, null).resolve(code, EXTERNAL, "CODE").isEmpty(),
+                "Tenant approval must not issue a personal grant without consent");
+        browser.approve(transaction, web, scopes);
+        browser.complete(transaction, web, scopes, code);
+        return new Flow(7, user, transaction, web, nonce, code);
+    }
+
+    private AiCimdOnboardingStore onboarding(int tenant, int user) {
+        return new AiCimdOnboardingStore(provider("ponboarding", tenant, user),
+                ISSUER, RESOURCE, AiExternalContract.UNTIL_REVOKED_V1);
+    }
+
+    private void assertSameTenantApproval(String client, AiTenantApplicationService.Approval expected, Flow flow) {
+        var state = onboarding(flow.tenant(), flow.user()).find(client, flow.web());
+        assertTrue(state.untilRevoked(), "Current tenant trust must persist across employees");
+        var actual = state.approval();
+        assertTrue(actual.approvalId().equals(expected.approvalId()), "Each employee uses the same tenant approval");
+        assertEquals(expected.applicationRevision(), actual.applicationRevision());
+        assertEquals(expected.ceiling(), actual.ceiling());
+        assertEquals(flow.user() == 71, state.admin());
+    }
+
     @Test void untilRevokedCatalogAndPrivateCapabilityDriftFailClosed()throws Exception {
         externalAttestation().verify();
         try(var c=owner(db)) {
