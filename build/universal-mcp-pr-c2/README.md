@@ -74,3 +74,33 @@ Stop via the fixture `stop` file. The fixture checks receipt/binding equality an
 its exact database/logins. Inspect zero remaining fixture databases/logins, remove the
 owned container and all task credentials, trust keys, browser/client caches and raw logs.
 Retain only sanitized evidence under `docs/testing/evidence/universal-mcp-pr-c2/`.
+
+## Phase 1 successor mode
+
+The November 30 Phase 1 campaign uses the same disposable fixture with
+`DcrConnectionFixture --until-revoked`. The fixture requires the existing exact
+schema hash and `LOCAL_DISPOSABLE_AI` opt-in. It uses the original loopback SQL
+guard and installs the two reviewed successor graphs into its nonce database.
+Start in `shale-server/`, use the C2 frontend and private directory names above,
+and run the launcher with the compiled server **and data test** classes.
+The launcher's profile and fixture hostname remain TEST and `shale.test`.
+
+Use stock Hermes release `v2026.9.24`
+(`f97608f178d1ffeca59860195ab7da295f7c8e5f`), installed from its locked source with
+the `mcp` extra. Use a fresh private profile per actor and case. Open the
+interactive browser flow with adequate callback time. Run and record:
+
+| Case | Isolated sequence |
+| --- | --- |
+| CIMD with existing tenant trust | Enable CIMD advertisement. Start with `a` and use `browser.py a --expected approve-application`. Use separate Hermes and browser profiles for `employee-one` and `employee-two`, each with `browser.py ACTOR --expected approved`. Confirm personal consent and an authorized read for each employee. An unrelated tenant must remain pending. |
+| DCR fresh and reused | Disable CIMD advertisement in a separate fresh fixture. Approve one registration as `a`. Use the SQL test for independent personal connections under its exact ID. Start separately registered stock installations for the two employees and check the first-use approval behavior with `browser.py ACTOR --expected pending`. Compare generated identity equality privately and retain only a same/different boolean. |
+| Denial and persistence | Use `--decision deny` after a verified approved state and record the denial with no code. For an allowed stock profile, exit Hermes, start a fresh process using the same private store, and confirm discovery and an authorized tool result without reauth. Run again after access expires to verify refresh and repeat after an explicit Shale Disconnect to verify denial. |
+| Confidential/manual continuity and scoped denial | Reuse the C2 HTTP harness and repository's configured manual fixture paths. Record these separately from stock browser runs. Use the successor SQL test for current tenant/approval ownership, individual revoke, Case audit and restart at the service-composition layer. |
+
+`capture-browser-url.py` and `browser.py` use private files; keep authorization
+URLs, local profiles and input logs outside source control. `front.py` emits
+closed stage names, status codes and timings. Retain only safe outcomes and
+aggregate audit/teardown counts. Stop the fixture with its stop file and verify
+the nonce database and fixture identities are removed before deleting the
+private workspace and trust material. See the [Phase 1 verification record](../../docs/testing/mcp-phase1-acceptance.md)
+for the remaining execution gates.

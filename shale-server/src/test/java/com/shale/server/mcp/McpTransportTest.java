@@ -78,9 +78,9 @@ class McpTransportTest {
 
         try {
             tomcat.start();
+            String url = "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/mcp";
             var command = new ProcessBuilder("node", probe.toString());
-            command.environment().put("SHALE_PHASE1_MCP_URL",
-                    "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/mcp");
+            command.environment().put("SHALE_PHASE1_MCP_URL", url);
             command.environment().put("SHALE_PHASE1_MCP_ACCESS", TOKEN);
             command.redirectError(ProcessBuilder.Redirect.DISCARD);
             var process = command.start();
@@ -98,9 +98,46 @@ class McpTransportTest {
                     process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
                 }
             }
+            String hermes = System.getenv("SHALE_PHASE1_HERMES_BIN");
+            if (hermes != null) verifyHermesTransport(hermes, url, temp);
         } finally {
             tomcat.stop();
             tomcat.destroy();
+        }
+    }
+
+    private void verifyHermesTransport(String binary, String url, java.nio.file.Path temp) throws Exception {
+        var home = java.nio.file.Files.createDirectory(temp.resolve("hermes"));
+        // The token is a fixed in-memory fixture value. No OAuth flow or provider is configured.
+        java.nio.file.Files.writeString(home.resolve("config.yaml"),
+                new tools.jackson.databind.ObjectMapper().writeValueAsString(Map.of("mcp_servers",
+                        Map.of("shale-fixture", Map.of("url", url, "headers", Map.of("Authorization", "Bearer " + TOKEN))))));
+        for (int run = 0; run < 2; run++) {
+            int previousAdmissions = authentications.get();
+            var command = new ProcessBuilder(binary, "mcp", "test", "shale-fixture");
+            var path = command.environment().get("PATH");
+            command.environment().clear();
+            command.environment().put("PATH", path);
+            command.environment().put("HERMES_HOME", home.toString());
+            command.environment().put("XDG_CONFIG_HOME", home.resolve("config").toString());
+            command.environment().put("XDG_DATA_HOME", home.resolve("data").toString());
+            command.environment().put("XDG_CACHE_HOME", home.resolve("cache").toString());
+            command.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            var started = System.nanoTime();
+            var process = command.start();
+            try {
+                assertTrue(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS), "Stock Hermes transport timed out");
+                assertEquals(0, process.exitValue(), "Stock Hermes did not connect to the loopback fixture");
+                assertTrue(authentications.get() >= previousAdmissions + 2, "Hermes must authenticate discovery and listing");
+                System.out.println("Phase 1 Hermes fixture transport elapsed ms: "
+                        + (System.nanoTime() - started) / 1_000_000);
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                    process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            }
         }
     }
 

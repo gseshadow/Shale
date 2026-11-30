@@ -1,5 +1,7 @@
 # Universal MCP — Azure rollout readiness
 
+This checklist began as a pre-activation review. Check the [current production ledger](architecture/mcp-until-revoked-approval-v1.md) for already completed successor gates before planning a new operation. The [canonical operating guide](architecture/ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) distinguishes current setup from historical requirements.
+
 Reviewed November 12, 2026. Source: `codex/latest` at
 `426c7cfe500574e02a3b1007fa0de084f5ba2cff`, merged [PR #1959](https://github.com/gseshadow/Shale/pull/1959).
 **Planning only. Production activation: NO-GO. Dormant JAR: conditional release candidate.**

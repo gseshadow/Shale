@@ -20,6 +20,9 @@ class AiRememberedPublicLocalSqlServerTest extends AiDcrEndpointLocalSqlServerTe
     }
     @Override @BeforeEach void externalSuccessor()throws Exception {
         remembered=false;super.externalSuccessor();
+        installRememberedSuccessor();
+    }
+    void installRememberedSuccessor() throws Exception {
         try(var c=owner(db)) {
             sql(c,"UPDATE dbo.AiProductCapability SET Enabled=0;UPDATE dbo.AiCimdProofControlV1 SET Enabled=0;UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=0;UPDATE dbo.AiExternalControlV2 SET Enabled=0;UPDATE dbo.AiDcrControlV3 SET Enabled=0;");
             installSql(c,Files.readString(Path.of("../docs/sql/ai-integration/remembered-mcp-v1.sql")));

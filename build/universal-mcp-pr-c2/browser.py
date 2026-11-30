@@ -1,43 +1,136 @@
-"""Drive the existing Shale browser UI, keeping state/code URLs and passwords private."""
-import asyncio,json,os,re,sys,shutil
+"""Drive the stock client's local browser authorization and retain closed stage timings."""
+import argparse
+import asyncio
+import json
+import os
 from pathlib import Path
-os.environ['MOZ_DISABLE_CONTENT_SANDBOX']='1';os.environ['MOZ_DISABLE_RDD_SANDBOX']='1'
-os.environ['XDG_CACHE_HOME']='/workspace/Shale/work/pr-c2-harness/cache'
-os.environ['PLAYWRIGHT_BROWSERS_PATH']='/workspace/Shale/work/pr-c2-browsers'
-from playwright.async_api import async_playwright
-p=Path('/workspace/Shale/work/pr-c2-harness');secret=Path('/workspace/Shale/work/pr-c2-sql-runtime/browser-password').read_text();tenant=sys.argv[1] if len(sys.argv)>1 else 'a'
-async def run():
- events=[]
- try:
-  async with async_playwright() as playwright:
-   profile=p/f'firefox-profile-{tenant}'
-   if not profile.exists():
-    profile.mkdir()
-    for name in ('cert9.db','key4.db','pkcs11.txt'):shutil.copy2(p/'firefox-profile'/name,profile/name)
-   ctx=await playwright.firefox.launch_persistent_context(str(profile),headless=True,firefox_user_prefs={'network.dns.localDomains':'shale.test','network.proxy.type':0},viewport={'width':1100,'height':900})
-   await ctx.clear_cookies();await ctx.clear_permissions();page=await ctx.new_page()
-   await page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(('https://shale.test/','http://localhost:','http://127.0.0.1:')) else route.abort())
-   for i in range(600):
-    if (p/f'browser-url-{tenant}').exists():break
-    await asyncio.sleep(.5)
-   url=(p/f'browser-url-{tenant}').read_text();assert url.startswith('https://shale.test/oauth/mcp/authorize?')
-   await page.goto(url);events.append('stock authorization URL opened')
-   await page.get_by_role('heading',name='Sign in',exact=True).wait_for(timeout=20000)
-   await page.get_by_label('Email',exact=True).fill('badmin@example.invalid' if tenant.startswith('b') else 'admin@example.invalid')
-   await page.get_by_label('Password',exact=True).fill(secret)
-   await page.get_by_role('button',name='Sign in',exact=True).click()
-   await page.get_by_role('button',name='Approve tenant application',exact=True).wait_for(timeout=25000)
-   events.append('existing SQL password login and pending tenant approval')
-   await page.screenshot(path=str(p/f'tenant-approval-{tenant}.png'))
-   await page.get_by_role('button',name='Approve tenant application',exact=True).click()
-   await page.get_by_role('button',name='Approve access',exact=True).wait_for(timeout=25000)
-   events.append('explicit administrator approval; separate consent presented')
-   await page.screenshot(path=str(p/f'user-consent-{tenant}.png'))
-   await page.get_by_role('button',name='Approve access',exact=True).click()
-   await page.wait_for_url(re.compile(r'^http://(?:localhost|127\.0\.0\.1):[0-9]+/(?:oauth/)?callback'),timeout=20000)
-   events.append('explicit user consent returned code to stock callback')
-   await asyncio.sleep(2);await ctx.close()
- except Exception as e:
-  events.append({'failure':type(e).__name__,'message':re.sub(r'https?://[^\s]+','<redacted-url>',str(e).replace(secret,'<redacted>'))[:700]})
- (p/f'browser-{tenant}.json').write_text(json.dumps(events,indent=2));print(json.dumps(events))
-asyncio.run(run())
+import re
+import shutil
+import time
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+RUN = ROOT / 'work/pr-c2-harness'
+ACCOUNTS = {
+    'a': 'admin@example.invalid',
+    'b': 'badmin@example.invalid',
+    'employee-one': 'a72@example.invalid',
+    'employee-two': 'a73@example.invalid',
+    'other-employee': 'b82@example.invalid',
+}
+
+
+def browser_targets(value):
+    request = urlsplit(value)
+    if (request.scheme, request.netloc, request.path, request.fragment) != (
+            'https', 'shale.test', '/oauth/mcp/authorize', ''):
+        raise ValueError('FIXTURE_AUTHORIZATION_TARGET_REFUSED')
+    callbacks = parse_qs(request.query).get('redirect_uri', [])
+    if len(callbacks) != 1 or not re.fullmatch(
+            r'http://(?:127\.0\.0\.1|localhost):[1-9]\d{3,4}/(?:oauth/)?callback', callbacks[0]):
+        raise ValueError('FIXTURE_CALLBACK_TARGET_REFUSED')
+    try:
+        port = urlsplit(callbacks[0]).port
+    except ValueError:
+        raise ValueError('FIXTURE_CALLBACK_TARGET_REFUSED') from None
+    if port < 1024:
+        raise ValueError('FIXTURE_CALLBACK_TARGET_REFUSED')
+    return callbacks[0]
+
+
+async def run(actor, expected, decision, stages):
+    from playwright.async_api import async_playwright
+
+    started = time.monotonic()
+
+    def passed(stage):
+        stages.append({'stage': stage, 'status': 'PASS', 'elapsedMs': round((time.monotonic() - started) * 1000)})
+
+    async with async_playwright() as playwright:
+        profile = RUN / f'firefox-profile-{actor}'
+        if not profile.exists():
+            profile.mkdir(mode=0o700)
+            for name in ('cert9.db', 'key4.db', 'pkcs11.txt'):
+                shutil.copy2(RUN / 'firefox-profile' / name, profile / name)
+
+        context = await playwright.firefox.launch_persistent_context(str(profile), headless=True,
+            firefox_user_prefs={'network.dns.localDomains': 'shale.test', 'network.proxy.type': 0})
+        try:
+            await context.clear_cookies()
+            await context.clear_permissions()
+            page = await context.new_page()
+            private_url = RUN / f'browser-url-{actor}'
+            for _ in range(600):
+                if private_url.is_file():
+                    break
+                await asyncio.sleep(.5)
+            url = private_url.read_text()
+            callback = browser_targets(url)
+            await page.route('**/*', lambda route: route.continue_()
+                if route.request.url.startswith(('https://shale.test/', callback + '?')) else route.abort())
+
+            await page.goto(url)
+            passed('AUTHORIZE_NAVIGATION')
+            await page.get_by_role('heading', name='Sign in', exact=True).wait_for(timeout=20_000)
+            await page.get_by_label('Email', exact=True).fill(ACCOUNTS[actor])
+            password = (ROOT / 'work/pr-c2-sql-runtime/browser-password').read_text()
+            await page.get_by_label('Password', exact=True).fill(password)
+            await page.get_by_role('button', name='Sign in', exact=True).click()
+
+            approval = page.get_by_role('button', name='Approve tenant application', exact=True)
+            consent = page.get_by_role('button', name='Approve access', exact=True)
+            if expected == 'approve-application':
+                await approval.wait_for(timeout=25_000)
+                passed('TENANT_REVIEW_REQUIRED')
+                await approval.click()
+            elif expected == 'pending':
+                await page.get_by_role('button', name='Check approval', exact=True).wait_for(timeout=25_000)
+                if await approval.count() or await consent.count():
+                    raise AssertionError('ORDINARY_EMPLOYEE_PENDING_BOUNDARY')
+                passed('EMPLOYEE_PENDING')
+                return
+
+            await consent.wait_for(timeout=25_000)
+            if await approval.count():
+                raise AssertionError('PERSONAL_CONSENT_MUST_BE_SEPARATE')
+            passed('PERSONAL_CONSENT')
+            if decision == 'deny':
+                await page.get_by_role('button', name='Deny', exact=True).click()
+            else:
+                await consent.click()
+            await page.wait_for_url(re.compile('^' + re.escape(callback) + r'\?'), timeout=20_000)
+            keys = parse_qs(urlsplit(page.url).query)
+            if decision == 'deny':
+                if keys.get('error') != ['access_denied'] or 'code' in keys:
+                    raise AssertionError('DENIAL_CALLBACK_REQUIRED')
+            elif not all(len(keys.get(key, [])) == 1 for key in ('code', 'state', 'iss')):
+                raise AssertionError('BOUND_CALLBACK_REQUIRED')
+            passed('CALLBACK_DENIED' if decision == 'deny' else 'CALLBACK_APPROVED')
+        finally:
+            await context.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('actor', nargs='?', choices=ACCOUNTS, default='a')
+    parser.add_argument('--expected', choices=('approve-application', 'approved', 'pending'),
+                        default='approve-application')
+    parser.add_argument('--decision', choices=('approve', 'deny'), default='approve')
+    args = parser.parse_args()
+    if args.expected == 'approve-application' and args.actor not in ('a', 'b'):
+        parser.error('Tenant approval requires a seeded administrator actor.')
+    os.environ.setdefault('XDG_CACHE_HOME', str(RUN / 'cache'))
+    os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(ROOT / 'work/pr-c2-browsers'))
+    stages = []
+    try:
+        asyncio.run(run(args.actor, args.expected, args.decision, stages))
+    except Exception:
+        # Browser traces can contain password fields and callback query values.
+        stages.append({'stage': 'BROWSER_FLOW', 'status': 'FAIL'})
+    (RUN / f'browser-{args.actor}.json').write_text(json.dumps(stages, indent=2))
+    print(json.dumps(stages))
+    return int(stages[-1]['status'] != 'PASS')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

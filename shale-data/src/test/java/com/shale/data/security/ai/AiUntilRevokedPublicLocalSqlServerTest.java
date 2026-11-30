@@ -20,6 +20,9 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
     }
     @Override @BeforeEach void externalSuccessor()throws Exception {
         persistent=false;super.externalSuccessor();
+        installUntilRevokedSuccessor();
+    }
+    void installUntilRevokedSuccessor() throws Exception {
         try(var c=owner(db)) {
             sql(c,"UPDATE dbo.AiProductCapability SET Enabled=0;UPDATE dbo.AiCimdProofControlV1 SET Enabled=0;UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=0;UPDATE dbo.AiExternalControlV2 SET Enabled=0;UPDATE dbo.AiDcrControlV3 SET Enabled=0;");
             installSql(c,Files.readString(Path.of("../docs/sql/ai-integration/until-revoked-mcp-v1.sql")));
@@ -79,20 +82,12 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
     }
     @Test void untilRevokedCimdPublicationUsesPersistentBrowserTokenAndCaseAuthority()throws Exception {
         persistentApproval(7,71).grantUntilRevoked(approvalA.approvalId(),approvalA.rowVersion());
-        UUID tx=UUID.randomUUID(),web=UUID.randomUUID();String nonce=AiOAuthCredentialStore.opaque(),code=AiOAuthCredentialStore.opaque();
-        try(var c=owner(db);var p=c.prepareStatement("INSERT dbo.UserSessions(SessionId,ShaleClientId,UserId,ClientType,CurrentAccessJti,IssuedAt,ExpiresAt) VALUES(?,7,72,'WEB',NEWID(),SYSUTCDATETIME(),DATEADD(hour,2,SYSUTCDATETIME()))")) {p.setObject(1,web);p.executeUpdate();}
-        var browser=external("v2browser",7,72);assertTrue(browser.loadClient(EXTERNAL,web).isPresent());
-        browser.begin(tx,web,EXTERNAL,CALLBACK,AiOAuthExchangeStore.challenge(VERIFIER),"Synthetic CIMD state",com.shale.core.security.ai.AiScope.fromMask(3),nonce);
-        assertTrue(browser.findIntent(nonce,web).isPresent());
-        assertTrue(external("v2resolver",null,null).resolve(code,EXTERNAL,"CODE").isEmpty());
-        browser.approve(tx,web,com.shale.core.security.ai.AiScope.fromMask(3));browser.complete(tx,web,com.shale.core.security.ai.AiScope.fromMask(3),code);
-        assertTrue(external("v2resolver",null,null).resolve(code,EXTERNAL,"CODE").isPresent());
-        assertEquals("none",external("v2issuer",7,72).clientProof(code,EXTERNAL,"CODE").method());
-        var tokens=external("v2issuer",7,72).redeem(code,EXTERNAL,CALLBACK,VERIFIER,null,null,null,null);
+        var flow = cimdConsent(72);
+        var tokens = dcrRedeem(EXTERNAL, flow);
         try(var cases=externalCases()){disclosure(cases,tokens.accessToken(),7,72,100);}
         var next=external("v2issuer",7,72).refresh(tokens.refreshToken(),EXTERNAL,null,null,null,null);
         try(var cases=externalCases()){disclosure(cases,next.accessToken(),7,72,100);}
-        management(7,72).disconnect(web,management(7,72).list(web).getFirst().connectionId());
+        management(7,72).disconnect(flow.web(),management(7,72).list(flow.web()).getFirst().connectionId());
         assertThrows(RuntimeException.class,()->external("v2issuer",7,72).clientProof(next.refreshToken(),EXTERNAL,"REFRESH"));
     }
     @Test void sameDcrApplicationNeedsOneTenantApprovalAndThreeIndependentConsents() throws Exception {

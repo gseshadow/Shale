@@ -4,8 +4,11 @@ import java.sql.*;
 import java.util.*;
 import javax.sql.DataSource;
 import com.shale.core.runtime.DbSessionProvider;
-public class DcrConnectionFixture extends AiDcrEndpointLocalSqlServerTest {
+public class DcrConnectionFixture extends AiUntilRevokedPublicLocalSqlServerTest {
  public static DcrConnectionFixture CURRENT;
+ public AiExternalContract externalContract() {
+  return persistent ? AiExternalContract.UNTIL_REVOKED_V1 : AiExternalContract.DCR_V3;
+ }
  public DataSource ds(String role){return source(role);}
  public DbSessionProvider scoped(String role,int t,int u){return provider(role,t,u);}
  public Connection open(String role,Integer t,Integer u)throws SQLException{return connection(role,t,u);}
@@ -14,9 +17,15 @@ public class DcrConnectionFixture extends AiDcrEndpointLocalSqlServerTest {
  public String manualToken(){return token;}
  public AiCaseDataAttestation verify(long deadline){return attestation();}
  public static void main(String[] args)throws Exception {
+  if (args.length>1 || args.length==1 && !"--until-revoked".equals(args[0]))
+   throw new IllegalArgumentException("Expected the optional --until-revoked fixture mode.");
   var f=CURRENT=new DcrConnectionFixture();
+  boolean untilRevoked=args.length==1;
+  if (!"LOCAL_DISPOSABLE_AI".equals(System.getenv("SHALE_AI_SQL_OPT_IN")))
+   throw new IllegalStateException("Disposable loopback SQL fixture opt-in required.");
   try {
    f.identities();f.applicationIdentities();f.proofIdentities();f.oauthIdentities();f.reviewerIdentity();f.externalIdentities();f.endpointIdentity();
+   if (untilRevoked) { f.rememberedIdentities(); f.persistentIdentities(); }
    // Dedicated pretenant authentication login is fixture-owned, never a Case capability.
    for(String role:List.of("auth","onboarding")){var secret=UUID.randomUUID()+"aB9!";
    try(var c=f.owner("master")){sql(c,"CREATE LOGIN ["+f.prefix+"_"+role+"] WITH PASSWORD='"+secret+"',CHECK_POLICY=OFF");}
@@ -35,10 +44,15 @@ public class DcrConnectionFixture extends AiDcrEndpointLocalSqlServerTest {
     sql(c,"GRANT EXECUTE ON dbo.LookupAuthenticationCredentialV1 TO ["+f.prefix+"_auth]; GRANT INSERT,UPDATE ON dbo.UserSessions TO ["+f.prefix+"_runtime]; GRANT SELECT ON dbo.ApplicationInstances TO ["+f.prefix+"_runtime]");
     String pw=Files.readString(Path.of("../work/pr-c2-sql-runtime/browser-password"));
     String hash=new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(pw);
-    try(var p=c.prepareStatement("UPDATE dbo.Users SET password_hash=? WHERE Id IN(71,72,81,82)")){p.setString(1,hash);p.executeUpdate();}
+    try(var p=c.prepareStatement("UPDATE dbo.Users SET password_hash=? WHERE Id IN(71,72,73,81,82)")){p.setString(1,hash);p.executeUpdate();}
     sql(c,"UPDATE dbo.AiExternalControlV2 SET Enabled=1;UPDATE dbo.AiDcrControlV3 SET Enabled=1;UPDATE dbo.AiProductCapability SET Enabled=1;UPDATE dbo.AiCimdProofControlV1 SET Enabled=1;UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=1");
    }
-   f.successor=true;f.externalAttestation().verify();
+   f.successor=true;
+   if (untilRevoked) {
+    f.installRememberedSuccessor();
+    f.installUntilRevokedSuccessor();
+   }
+   f.externalAttestation().verify();
    try(var c=f.owner(f.db)){if(count(c,"SELECT COUNT(*) FROM dbo.AiExternalApplication WHERE Source='DCR'")!=0)throw new IllegalStateException("Fresh DCR registry required");}
    try(var c=f.owner(f.db);var st=c.createStatement();var rows=st.executeQuery("SELECT r.ClientId FROM dbo.AiIntegrationRegistration r WHERE r.ShaleClientId=7 AND NOT EXISTS(SELECT 1 FROM dbo.AiTenantApplicationApproval p WHERE p.ShaleClientId=r.ShaleClientId AND p.IntegrationId=r.IntegrationId)")) {
     if(!rows.next())throw new IllegalStateException("Existing manual registration required");
@@ -48,6 +62,12 @@ public class DcrConnectionFixture extends AiDcrEndpointLocalSqlServerTest {
    Files.writeString(Path.of("../work/pr-c2-harness/manual-token-private"),f.manualToken());
    Path privateToken=Path.of("../work/pr-c2-harness/manual-token-private");Files.setPosixFilePermissions(privateToken,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
    Class.forName("com.shale.server.mcp.DcrConnectionServer").getMethod("start").invoke(null);
-  } finally {f.unchangedHistoricalContracts();f.removeDatabase();f.removeIdentities();}
+  } finally {
+   try {
+    if (f.db != null && f.historical != null && f.immutableBinding != null) f.unchangedHistoricalContracts();
+   } finally {
+    try { f.removeDatabase(); } finally { f.removeIdentities(); }
+   }
+  }
  }
 }
