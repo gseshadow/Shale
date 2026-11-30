@@ -1,5 +1,7 @@
 # Universal MCP tenant onboarding
 
+This is the historical November 9–11 design and implementation sequence. The proposal below records the manual-only baseline and early unwired stages. The [canonical operating guide](ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) describes current CIMD and DCR, employee setup and administration. Use the [persistent approval ledger](mcp-until-revoked-approval-v1.md) for later rollout evidence.
+
 ## Current development direction — November 11, 2026
 
 The owner approved the simplified plan: PR A completes the narrow authorization and

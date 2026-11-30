@@ -49,6 +49,98 @@ class McpTransportTest {
         assertFalse(r.isAsyncStarted());assertTrue(response.getContentAsByteArray().length<=4096);
         return response;
     }
+    @Test void pinnedStockSdkDiscoversThroughLoopbackServlet(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("true".equals(System.getenv("SHALE_PHASE1_STOCK_NODE")),
+                "Explicit stock Node SDK fixture opt-in required");
+        var probeDirectory = java.nio.file.Path.of("target/phase1-client");
+        var manifest = probeDirectory.resolve("node_modules/@modelcontextprotocol/client/package.json");
+        var packageInfo = new tools.jackson.databind.ObjectMapper().readTree(manifest.toFile());
+        assertEquals("2.4.0", packageInfo.path("version").asText(), "Run with the pinned upstream SDK");
+        var probe = java.nio.file.Files.copy(java.nio.file.Path.of("../build/mcp-transport/phase1-client.mjs"),
+                probeDirectory.resolve("phase1-client.mjs"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        var tomcat = new org.apache.catalina.startup.Tomcat();
+        tomcat.setBaseDir(temp.toString());
+        tomcat.setPort(0);
+        tomcat.getConnector().setProperty("address", "127.0.0.1");
+        var context = tomcat.addContext("", temp.toString());
+        var definition = new org.apache.tomcat.util.descriptor.web.FilterDef();
+        definition.setFilterName("phase1McpGate");
+        definition.setFilter(gate);
+        context.addFilterDef(definition);
+        var mapping = new org.apache.tomcat.util.descriptor.web.FilterMap();
+        mapping.setFilterName(definition.getFilterName());
+        mapping.addURLPattern("/mcp");
+        context.addFilterMap(mapping);
+        org.apache.catalina.startup.Tomcat.addServlet(context, "phase1McpServlet", servlet);
+        context.addServletMappingDecoded("/mcp", "phase1McpServlet");
+
+        try {
+            tomcat.start();
+            String url = "http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/mcp";
+            var command = new ProcessBuilder("node", probe.toString());
+            command.environment().put("SHALE_PHASE1_MCP_URL", url);
+            command.environment().put("SHALE_PHASE1_MCP_ACCESS", TOKEN);
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            var process = command.start();
+            try {
+                assertTrue(process.waitFor(25, java.util.concurrent.TimeUnit.SECONDS), "Stock SDK timed out");
+                assertEquals(0, process.exitValue(), "Stock SDK discover and list did not complete");
+                var evidence = new tools.jackson.databind.ObjectMapper().readTree(process.getInputStream());
+                assertEquals("DISCOVER_AND_LIST", evidence.path("stage").asText());
+                assertEquals(2, authentications.get(), "Both SDK RPCs must use Shale admission");
+                assertTrue(evidence.path("elapsedMs").isIntegralNumber());
+                System.out.println("Phase 1 stock SDK discover/list elapsed ms: " + evidence.path("elapsedMs").asInt());
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                    process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            }
+            String hermes = System.getenv("SHALE_PHASE1_HERMES_BIN");
+            if (hermes != null) verifyHermesTransport(hermes, url, temp);
+        } finally {
+            tomcat.stop();
+            tomcat.destroy();
+        }
+    }
+
+    private void verifyHermesTransport(String binary, String url, java.nio.file.Path temp) throws Exception {
+        var home = java.nio.file.Files.createDirectory(temp.resolve("hermes"));
+        // The token is a fixed in-memory fixture value. No OAuth flow or provider is configured.
+        java.nio.file.Files.writeString(home.resolve("config.yaml"),
+                new tools.jackson.databind.ObjectMapper().writeValueAsString(Map.of("mcp_servers",
+                        Map.of("shale-fixture", Map.of("url", url, "headers", Map.of("Authorization", "Bearer " + TOKEN))))));
+        for (int run = 0; run < 2; run++) {
+            int previousAdmissions = authentications.get();
+            var command = new ProcessBuilder(binary, "mcp", "test", "shale-fixture");
+            var path = command.environment().get("PATH");
+            command.environment().clear();
+            command.environment().put("PATH", path);
+            command.environment().put("HERMES_HOME", home.toString());
+            command.environment().put("XDG_CONFIG_HOME", home.resolve("config").toString());
+            command.environment().put("XDG_DATA_HOME", home.resolve("data").toString());
+            command.environment().put("XDG_CACHE_HOME", home.resolve("cache").toString());
+            command.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            var started = System.nanoTime();
+            var process = command.start();
+            try {
+                assertTrue(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS), "Stock Hermes transport timed out");
+                assertEquals(0, process.exitValue(), "Stock Hermes did not connect to the loopback fixture");
+                assertTrue(authentications.get() >= previousAdmissions + 2, "Hermes must authenticate discovery and listing");
+                System.out.println("Phase 1 Hermes fixture transport elapsed ms: "
+                        + (System.nanoTime() - started) / 1_000_000);
+            } finally {
+                if (process.isAlive()) {
+                    process.destroyForcibly();
+                    process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
     @Test void independentDiscoveryAndEmptyCatalogHaveFixedIdentityAndNoSession()throws Exception {
         for(String method:List.of("server/discover","tools/list","server/discover")) {
             var response=send(request(method));assertEquals(200,response.getStatus(),response.getContentAsString());

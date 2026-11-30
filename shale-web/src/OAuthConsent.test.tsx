@@ -105,6 +105,38 @@ it('requires explicit tenant approval and then separate user consent for CIMD',a
   expect(decision.has('tenant')).toBe(false);expect(decision.has('user')).toBe(false);
   expect(complete).not.toHaveBeenCalled();
 });
+it.each([
+  {mechanism: 'CIMD', client: external, employee: 72},
+  {mechanism: 'CIMD', client: external, employee: 73},
+  {mechanism: 'DCR', client: 'dcr.' + 'a'.repeat(64), employee: 72},
+  {mechanism: 'DCR', client: 'dcr.' + 'a'.repeat(64), employee: 73},
+])('$mechanism sends employee $employee directly to personal consent when tenant trust is current', async ({client, employee}) => {
+  const browserRequest = new URLSearchParams(externalRequest);
+  browserRequest.set('client_id', client);
+  const complete = vi.fn();
+  fetchMock.mockResolvedValueOnce(response({
+    ...pending(false), client_id: client, user: employee, state: 'APPROVED', approval_lifetime: 'UNTIL_REVOKED',
+  })).mockResolvedValueOnce(response({
+    redirect: `${apiBaseUrl()}/oauth/mcp/consent?client_id=${encodeURIComponent(client)}&state=server-nonce`,
+  })).mockResolvedValueOnce(response({
+    ...details(), client_id: client, user: employee, remembered_connection: true,
+  }));
+  render(<OAuthConsent token="web-token" user={{...user, userId: employee}}
+    request={browserRequest.toString()} onComplete={complete} />);
+  const consent = await screen.findByRole('button', {name: 'Approve access'});
+  expect(screen.getByText(new RegExp(`User ${employee}.*Tenant 7`))).toBeTruthy();
+  expect(screen.queryByRole('button', {name: 'Approve tenant application'})).toBeNull();
+  expect(complete).not.toHaveBeenCalled();
+
+  const target = 'http://127.0.0.1:27890/callback?code=synthetic-code&state=exact';
+  fetchMock.mockResolvedValueOnce(response({redirect: target}));
+  fireEvent.click(consent);
+  await waitFor(() => expect(complete).toHaveBeenCalledWith(target));
+  expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+    '/oauth/mcp/onboarding', '/oauth/mcp/authorize', '/oauth/mcp/consent', '/oauth/mcp/authorize',
+  ]);
+});
+
 it('ordinary users can check approval but cannot approve an application',async()=>{
   fetchMock.mockResolvedValueOnce(response(pending(false)));
   render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);

@@ -1,0 +1,36 @@
+{
+  "baseline": "bba40a1b46b8844d27ac4209dc0327f695d6754e",
+  "results": [
+    {
+      "client": "MCP TypeScript SDK",
+      "build": "2.4.0",
+      "protocol": "2026-07-28",
+      "stage": "DISCOVER_AND_LIST_WITH_FIXTURE_BEARER",
+      "status": "PASS",
+      "elapsedMs": 143
+    },
+    {
+      "client": "Hermes Agent",
+      "build": "v2026.9.24",
+      "stage": "DISCOVER_AND_LIST_WITH_FIXTURE_BEARER",
+      "status": "PASS",
+      "elapsedMs": 2242
+    },
+    {
+      "client": "Hermes Agent",
+      "build": "v2026.9.24",
+      "stage": "FRESH_PROCESS_WITH_FIXTURE_BEARER",
+      "status": "PASS",
+      "elapsedMs": 1245
+    },
+    {
+      "stage": "AUTHORITATIVE_SUCCESSOR_SQL_AND_STOCK_BROWSER",
+      "status": "BLOCKED",
+      "reason": "APPROVED_SCHEMA_FIXTURE_UNAVAILABLE"
+    },
+    {
+      "stage": "LOCAL_HTTP_FIXTURE_TEARDOWN",
+      "status": "PASS"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Tenant approval until revoked — candidate
 
+This ledger includes candidate history followed by the November 27 installation and standing activation. The [canonical operating guide](ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) owns current setup and administrator instructions. The [Phase 1 verification record](../testing/mcp-phase1-acceptance.md) records what was checked after the rollout.
+
 Operator decision 2026-11-27: tenant application trust has no calendar renewal. Individual remembered connections still expire after thirty days without a committed successful authorized tool handoff. Discovery and refresh never extend inactivity; website logout is independent; Disconnect and security/account/tenant revocation remain authoritative.
 
 Use an additive, explicit versioned tenant approval grant bound to the exact current application revision/digest, approval row version, integration and approved scopes. A current same-tenant administrator grants it through an audited SQL transaction. Missing, stale or revoked trust denies successor OAuth and case reads. An approved legacy row or a 90-day expiry alone is insufficient. Preserve frozen predecessor schema, module definitions, receipts and time-limited behavior. Read projections supply successor authority without rewriting the stored legacy dates or marking existing rows persistent automatically.

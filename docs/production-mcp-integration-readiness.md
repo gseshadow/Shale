@@ -1,4 +1,6 @@
 # Production MCP integration readiness — 2026-11-06
+
+This is the November 6–19 readiness record. Its NO-GO and missing-installation statements describe that historical baseline. The [November 27 rollout ledger](architecture/mcp-until-revoked-approval-v1.md) records later standing activation for one opted-in tenant. See the [canonical operating guide](architecture/ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) for the current operating and evidence boundaries.
 ## Current offline review — 2026-11-19
 
 The [production-readiness review](testing/mcp-production-readiness-review-2026-11-19.md) reconciles

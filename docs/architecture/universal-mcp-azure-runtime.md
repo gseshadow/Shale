@@ -1,5 +1,7 @@
 # Universal MCP Azure runtime composition
 
+The configuration examples below are dated DCR_V3 evidence. Current runtime code accepts explicitly selected, verified DCR-capable successors, including the UNTIL_REVOKED_V1 graph used in the [November 27 standing rollout](mcp-until-revoked-approval-v1.md). Follow the [canonical operating guide](ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) for current scope and use the recorded successor settings/identity contract for any separately approved operation. Defaults remain OFF.
+
 Source baseline: `39fb507b` (`codex/latest`, merged readiness PR #1960).
 This successor implements runtime wiring only. All controls remain default-OFF.
 No deployment, production SQL connection, configuration/secret change or activation is authorized.
