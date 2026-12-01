@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { listRememberedConnections, disconnectRememberedConnection } from './api';
 import type { RememberedConnection } from './api';
+import { TenantAiPolicySettings } from './TenantAiPolicySettings';
 import { Button, EmptyState, EntityCard, EntityList, Feedback, Field, LoadingState, MetadataGrid, MetadataRow, StatusPill, ToolbarActions } from './ui/primitives';
 
 const MCP_URL = 'https://api.myshale.com/mcp';
@@ -77,6 +78,7 @@ export function RememberedConnections({ accessToken, isAdmin = false }: { access
   }
   return <section className="settings-card" aria-labelledby={CONNECTED_APPS_ANCHOR}>
     <h2 id={CONNECTED_APPS_ANCHOR} tabIndex={-1}>Connected apps</h2>
+    {isAdmin && accessToken && <TenantAiPolicySettings accessToken={accessToken} />}
     <p>Removing the connection in your assistant only removes it there. To revoke future access to Shale, select <strong>Disconnect</strong> below.</p>
     <p>Remembered connections expire after 30 days without successful tool use. Signing out of Shale leaves them active.</p>
     <ToolbarActions><Button disabled={!!busy || !accessToken} onClick={() => void perform()}>Reload connections</Button></ToolbarActions>

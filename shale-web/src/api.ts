@@ -1131,3 +1131,32 @@ export async function disconnectRememberedConnection(token: string, id: string, 
   try { if (response.status !== 204) throw new ApiError('Disconnect could not be confirmed. Reload connections to check its status.', response.status); }
   finally { response.dispose(); }
 }
+
+export interface TenantAiPolicy {
+  enabled: boolean;
+  rowVersion: string | null;
+}
+
+export async function tenantAiPolicy(token: string, signal: AbortSignal, expected?: TenantAiPolicy): Promise<TenantAiPolicy | null> {
+  const endpoint = `${apiBaseUrl()}/api/settings/ai-connections`;
+  const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
+  const response = await sessionFetch(token, expected ? `${endpoint}/enable` : endpoint, {
+    method: expected ? 'POST' : 'GET', signal, cache: 'no-store',
+    headers: expected ? { ...headers, 'Content-Type': 'application/json' } : headers,
+    body: expected ? JSON.stringify({ rowVersion: expected.rowVersion }) : undefined,
+  });
+  try {
+    if (!expected && response.status === 404) return null;
+    if (!response.ok) throw new ApiError('Tenant AI connection settings are unavailable.', response.status);
+    const policy: unknown = await response.json();
+    if (!policy || typeof policy !== 'object' || !('enabled' in policy) || typeof policy.enabled !== 'boolean'
+      || !('rowVersion' in policy) || (policy.rowVersion === null
+        ? policy.enabled : typeof policy.rowVersion !== 'string' || !/^[0-9a-f]{16}$/.test(policy.rowVersion))
+      || (expected && !policy.enabled)) {
+      throw new ApiError('Shale returned unusable tenant AI policy information.', response.status);
+    }
+    return policy as TenantAiPolicy;
+  } finally {
+    response.dispose();
+  }
+}

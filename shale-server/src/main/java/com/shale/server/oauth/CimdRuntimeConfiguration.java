@@ -3,7 +3,11 @@ package com.shale.server.oauth;
 import com.shale.data.config.DataSources;
 import com.shale.data.security.ai.*;
 import com.shale.server.mcp.CimdCaseConnections;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Function;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
@@ -25,7 +29,32 @@ class CimdRuntimeConfiguration {
         connections.verifyIsolation(CimdRuntimeConnections.roles(env), List.of(ordinary.aiCaseData(), ordinary.auth(),
                 ordinary.runtime(), CimdRuntimeConnections.installationSource(env, "shale.ai.data.verifier"),
                 CimdRuntimeConnections.installationSource(env, "shale.ai.oauth.bootstrap")));
+        if (env.getProperty("shale.ai.tenant-policy-settings.enabled", Boolean.class, false)) {
+            verifyTenantPolicySettings(connections);
+        }
         return connections;
+    }
+
+    private static void verifyTenantPolicySettings(CimdRuntimeConnections connections) {
+        try (var resource = AiTenantPolicySettings.class.getResourceAsStream("/ai/tenant-policy-settings-v1-verify.sql");
+             var connection = CimdCaseConnections.installationBounded(connections.source("reviewer"))
+                     .apply(com.shale.data.config.InstallationVerificationBudget.deadline()).getConnection();
+             var statement = connection.createStatement()) {
+            if (resource == null) throw new IllegalStateException("Tenant policy Settings verification resource required.");
+            statement.setQueryTimeout(15);
+            boolean result = statement.execute(new String(resource.readAllBytes(), StandardCharsets.UTF_8));
+            while (result || statement.getUpdateCount() != -1) {
+                result = statement.getMoreResults(java.sql.Statement.CLOSE_CURRENT_RESULT);
+            }
+        } catch (IOException | SQLException failure) {
+            throw new IllegalStateException("Tenant policy Settings installation could not be verified.");
+        }
+    }
+
+    @Bean(name = "tenantAiPolicySettings")
+    @ConditionalOnProperty(name = "shale.ai.tenant-policy-settings.enabled", havingValue = "true")
+    Function<AiOAuthExchangeStore.Owner, AiTenantPolicySettings> tenantAiPolicySettings(CimdRuntimeConnections connections) {
+        return owner -> new AiTenantPolicySettings(connections.scoped("tenant-policy-settings", owner));
     }
 
     @Bean CimdCaseConnections cimdCaseConnections(CimdRuntimeConnections connections) {

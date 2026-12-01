@@ -66,6 +66,64 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         }
         return web;
     }
+    @Test void untilRevokedTenantSettingsInstallerAndSharedCaseFlow() throws Exception {
+        String login = prefix + "_policysettings";
+        String secret = UUID.randomUUID() + "aB9!";
+        try (var c = owner("master")) {
+            sql(c, "CREATE LOGIN [" + login + "] WITH PASSWORD='" + secret + "',CHECK_POLICY=OFF");
+            secrets.put("policysettings", secret);
+        }
+        try (var c = owner(db)) {
+            sql(c, "UPDATE dbo.AiProductCapability SET Enabled=0; UPDATE dbo.AiCimdProofControlV1 SET Enabled=0;"
+                    + "UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=0; UPDATE dbo.AiExternalControlV2 SET Enabled=0;"
+                    + "UPDATE dbo.AiDcrControlV3 SET Enabled=0;");
+            installSql(c, Files.readString(Path.of("../docs/sql/ai-integration/tenant-policy-settings-v1.sql")));
+            sql(c, "CREATE USER [" + login + "] FOR LOGIN [" + login + "];"
+                    + "ALTER ROLE AiTenantPolicySettingsRoleV1 ADD MEMBER [" + login + "];");
+        }
+        try (var stream = AiTenantPolicySettings.class.getResourceAsStream("/ai/tenant-policy-settings-v1-verify.sql");
+             var c = source("cimdreview").getConnection()) {
+            assertNotNull(stream);
+            sql(c, new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        externalAttestation().verify();
+
+        UUID adminA = persistentWeb(7, 71), adminB = persistentWeb(8, 81);
+        var a = new AiTenantPolicySettings(provider("policysettings", 7, 71));
+        var b = new AiTenantPolicySettings(provider("policysettings", 8, 81));
+        var legacyA = new AiIntegrationSecurityService(provider("runtime", 7, 71));
+        var legacyB = new AiIntegrationSecurityService(provider("runtime", 8, 81));
+        legacyA.setTenantEnabled(false, a.inspect(adminA).rowVersion());
+        legacyB.setTenantEnabled(false, b.inspect(adminB).rowVersion());
+        assertFalse(a.inspect(adminA).enabled());
+        assertFalse(b.inspect(adminB).enabled());
+
+        a.enable(adminA, a.inspect(adminA).rowVersion());
+        assertFalse(b.inspect(adminB).enabled());
+        b.enable(adminB, b.inspect(adminB).rowVersion());
+        try (var c = owner(db)) {
+            sql(c, "UPDATE dbo.AiProductCapability SET Enabled=1; UPDATE dbo.AiCimdProofControlV1 SET Enabled=1;"
+                    + "UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=1; UPDATE dbo.AiExternalControlV2 SET Enabled=1;"
+                    + "UPDATE dbo.AiDcrControlV3 SET Enabled=1;");
+        }
+        var registration = register();
+        var client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        assertNull(onboarding(8, 82).find(client, persistentWeb(8, 82)).approval());
+        approve(registration, 8, 82, 81);
+        var tokensA = dcrRedeem(client, dcrConsent(client, 7, 72));
+        var tokensB = dcrRedeem(client, dcrConsent(client, 8, 82));
+        try (var cases = externalCases()) {
+            disclosure(cases, tokensA.accessToken(), 7, 72, 100);
+            disclosure(cases, tokensB.accessToken(), 8, 82, 200);
+            assertThrows(RuntimeException.class, () -> disclosure(cases, tokensA.accessToken(), 7, 72, 200));
+            assertThrows(RuntimeException.class, () -> disclosure(cases, tokensB.accessToken(), 8, 82, 100));
+            legacyA.setTenantEnabled(false, a.inspect(adminA).rowVersion());
+            assertThrows(RuntimeException.class, () -> cases.authenticate(tokensA.accessToken(), System.nanoTime() + 8_000_000_000L));
+            disclosure(cases, tokensB.accessToken(), 8, 82, 200);
+        }
+    }
+
     @Test void untilRevokedMissingGrantAndRequiredAuditFailureStayDenied()throws Exception {
         var registration=register();String client=registration.identifier().value();
         var old=super.approve(registration,7,72,71);
