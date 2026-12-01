@@ -321,7 +321,7 @@ function SettingsPage({ accessToken, user }: { accessToken: string | null; user:
           )}
         </section>
 
-        <RememberedConnections accessToken={accessToken} />
+        <RememberedConnections accessToken={accessToken} isAdmin={user?.isAdmin} />
 
         <section className="settings-card">
           <h2>Organization / Tenant Info</h2>
