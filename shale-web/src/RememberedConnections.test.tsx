@@ -2,12 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RememberedConnections } from './RememberedConnections';
 import * as api from './api';
-vi.mock('./api', () => ({ listRememberedConnections: vi.fn(), disconnectRememberedConnection: vi.fn() }));
+vi.mock('./api', () => ({ listRememberedConnections: vi.fn(), disconnectRememberedConnection: vi.fn(), tenantAiPolicy: vi.fn(), ApiError: class extends Error {} }));
 const row = { connectionId:'11111111-1111-4111-8111-111111111111', clientName:'Hermes',scopeMask:3,consentedAt:'2026-11-01T00:00:00Z',lastUsedAt:null,idleExpiresAt:'2026-12-01T00:00:00Z',state:'CONNECTED' as const };
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it.each([false, true])('shows the canonical URL and role-appropriate guidance, administrator=%s', async isAdmin => {
+  vi.mocked(api.tenantAiPolicy).mockResolvedValue(null);
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   render(<RememberedConnections accessToken="synthetic" isAdmin={isAdmin} />);
@@ -20,6 +21,7 @@ it.each([false, true])('shows the canonical URL and role-appropriate guidance, a
   fireEvent.click(screen.getByRole('button', { name: 'Copy Shale URL' }));
   await screen.findByText('Shale URL copied.');
   expect(writeText).toHaveBeenCalledExactlyOnceWith(field.value);
+  expect(api.tenantAiPolicy).toHaveBeenCalledTimes(isAdmin ? 1 : 0);
   expect(api.listRememberedConnections).not.toHaveBeenCalled();
   expect(api.disconnectRememberedConnection).not.toHaveBeenCalled();
 });
@@ -145,4 +147,32 @@ it('discards an old owner response after session replacement', async () => {
  view.rerender(<RememberedConnections accessToken="new" />);
  resolve([row]);await waitFor(()=>expect(signal.aborted).toBe(true));
  expect(screen.queryByRole('button',{name:'Disconnect Hermes'})).toBeNull();
+});
+
+it('requires an explicit administrator action and submits the inspected policy version', async () => {
+  const disabled = { enabled: false, rowVersion: '0000000000000001' };
+  vi.mocked(api.tenantAiPolicy).mockResolvedValueOnce(disabled)
+    .mockResolvedValueOnce({ enabled: true, rowVersion: '0000000000000002' });
+  render(<RememberedConnections accessToken="synthetic" isAdmin />);
+  const enable = await screen.findByRole('button', { name: 'Enable AI connections' });
+  expect(api.tenantAiPolicy).toHaveBeenCalledTimes(1);
+  fireEvent.click(enable);
+  fireEvent.click(enable);
+  await screen.findByText('AI connections are enabled for this tenant.');
+  expect(api.tenantAiPolicy).toHaveBeenCalledTimes(2);
+  expect(api.tenantAiPolicy).toHaveBeenLastCalledWith('synthetic', expect.any(AbortSignal), disabled);
+  expect(screen.queryByRole('button', { name: 'Enable AI connections' })).toBeNull();
+});
+
+it('checks the authoritative state after an uncertain result without replaying enable', async () => {
+  vi.mocked(api.tenantAiPolicy).mockResolvedValueOnce({ enabled: false, rowVersion: null })
+    .mockRejectedValueOnce(new TypeError('synthetic interrupted response'))
+    .mockResolvedValueOnce({ enabled: true, rowVersion: '0000000000000002' });
+  render(<RememberedConnections accessToken="synthetic" isAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Enable AI connections' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Enablement could not be confirmed');
+  expect(api.tenantAiPolicy).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Check current status' }));
+  await screen.findByText('Enabled for this tenant');
+  expect(api.tenantAiPolicy).toHaveBeenLastCalledWith('synthetic', expect.any(AbortSignal), undefined);
 });

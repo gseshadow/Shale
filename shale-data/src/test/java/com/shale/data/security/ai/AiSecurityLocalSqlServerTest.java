@@ -29,7 +29,7 @@ class AiSecurityLocalSqlServerTest {
         assertTrue(Integer.parseInt(port)>=1024&&Integer.parseInt(port)<=65535); assertNotNull(password);
         prefix="AiB1_"+UUID.randomUUID().toString().replace("-","");
         try(Connection c=owner("master")) {
-            for(String role:List.of("runtime","bootstrap","operator","verifier")) {
+            for(String role:List.of("runtime","bootstrap","operator","verifier","settings")) {
                 String name=prefix+"_"+role, secret=UUID.randomUUID()+"aB9!";
                 sql(c,"CREATE LOGIN ["+name+"] WITH PASSWORD='"+secret+"',CHECK_POLICY=OFF"); logins.put(role,secret);
             }
@@ -44,6 +44,7 @@ class AiSecurityLocalSqlServerTest {
                 if(!batch.isBlank()) sql(c,batch);
             sql(c,migration());
             for(String role:logins.keySet()) {
+                if ("settings".equals(role)) continue;
                 sql(c,"CREATE USER ["+prefix+"_"+role+"] FOR LOGIN ["+prefix+"_"+role+"]");
                 String databaseRole=switch(role){case "runtime"->"AiIntegrationRuntime";case "bootstrap"->"AiIntegrationBootstrap";case "operator"->"AiCapabilityOperator";default->null;};
                 if(databaseRole!=null)sql(c,"ALTER ROLE ["+databaseRole+"] ADD MEMBER ["+prefix+"_"+role+"]");
@@ -96,6 +97,122 @@ class AiSecurityLocalSqlServerTest {
         Policy second=admin.setTenantEnabled(false,first.rowVersion()); assertFalse(second.enabled());
         assertThrows(IllegalStateException.class,()->admin.setTenantEnabled(true,first.rowVersion()));
         try(Connection c=owner(db)){assertEquals(2,count(c,"SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE EntityType='TENANT_AI_POLICY'"));}
+    }
+
+    @Test void settingsEnablesTwoTenantsIndependentlyAndKeepsExistingRevocation() throws Exception {
+        UUID employeeA = installOAuth();
+        UUID employeeB = webSession(8, 82);
+        UUID adminA = webSession(7, 71);
+        UUID adminB = webSession(8, 81);
+        installSettingsCapability();
+        var a = settings(7, 71);
+        var b = settings(8, 81);
+        assertFalse(a.inspect(adminA).enabled());
+        assertNull(a.inspect(adminA).rowVersion());
+        assertFalse(b.inspect(adminB).enabled());
+        assertThrows(SecurityException.class, () -> settings(7, 72).enable(employeeA, null));
+        assertThrows(SecurityException.class, () -> a.enable(adminB, null));
+        assertThrows(SecurityException.class, () -> settings(7, 81).enable(adminB, null));
+        var first = a.enable(adminA, null);
+        assertTrue(first.enabled());
+        assertArrayEquals(first.rowVersion().bytes(), a.enable(adminA, null).rowVersion().bytes());
+        assertFalse(b.inspect(adminB).enabled());
+
+        var global = product();
+        assertFalse(global.inspect().enabled(), "Tenant opt-in must leave the global control OFF");
+        global.setEnabled(true, global.inspect().rowVersion());
+        var registrationA = registration(false);
+        assertNotNull(oauth(7, 72).loadClient(registrationA.clientId()).orElseThrow());
+        assertThrows(IllegalStateException.class, () -> oauth(8, 82).loadClient(registrationA.clientId()));
+        assertTrue(b.enable(adminB, null).enabled());
+        assertTrue(oauth(8, 82).loadClient(registrationA.clientId()).isEmpty());
+        var registrationB = service(8, 81).register("Synthetic B", false, AiScope.fromMask(3), 30, List.of(URI.create(CALLBACK)));
+        assertNotNull(oauth(8, 82).loadClient(registrationB.clientId()).orElseThrow());
+        assertDoesNotThrow(() -> oauth(8, 82).begin(UUID.randomUUID(), employeeB, registrationB.clientId(),
+                CALLBACK, challenge(), "synthetic-state", AiScope.fromMask(1), opaque()));
+
+        var grant = grant(registrationA, 72);
+        UUID session = session(registrationA, grant, 72, null);
+        assertNotNull(service(7, 72).verifySession(session, AiScope.CASES_SEARCH));
+        var disabled = service(7, 71).setTenantEnabled(false, first.rowVersion());
+        assertFalse(a.inspect(adminA).enabled());
+        assertThrows(AiTenantPolicySettings.Conflict.class, () -> a.enable(adminA, first.rowVersion()));
+        assertThrows(IllegalStateException.class, () -> oauth(7, 72).loadClient(registrationA.clientId()));
+        assertThrows(IllegalStateException.class, () -> service(7, 72).verifySession(session, AiScope.CASES_SEARCH));
+        assertTrue(a.enable(adminA, disabled.rowVersion()).enabled());
+        assertThrows(IllegalStateException.class, () -> service(7, 72).verifySession(session, AiScope.CASES_SEARCH));
+        global.setEnabled(false, global.inspect().rowVersion());
+        assertThrows(IllegalStateException.class, () -> oauth(8, 82).loadClient(registrationB.clientId()));
+        try (Connection c = owner(db)) {
+            assertEquals(3, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE EntityType='TENANT_AI_POLICY' AND ShaleClientId=7 AND ActorUserId=71"));
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE EntityType='TENANT_AI_POLICY' AND ShaleClientId=8 AND ActorUserId=81"));
+        }
+    }
+
+    @Test void settingsSerializesEnablementAndRollsBackIfRequiredAuditFails() throws Exception {
+        installOAuth();
+        UUID adminA = webSession(7, 71);
+        UUID adminB = webSession(8, 81);
+        installSettingsCapability();
+        var a = settings(7, 71);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            Callable<Policy> enable = () -> {
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return a.enable(adminA, null);
+            };
+            var first = pool.submit(enable);
+            var second = pool.submit(enable);
+            start.countDown();
+            assertArrayEquals(first.get(10, TimeUnit.SECONDS).rowVersion().bytes(),
+                    second.get(10, TimeUnit.SECONDS).rowVersion().bytes());
+        }
+        try (Connection c = owner(db)) {
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE EntityType='TENANT_AI_POLICY'"));
+            sql(c, "ALTER TABLE dbo.EntityActionAuditLog ADD CONSTRAINT RejectSyntheticTenantAudit CHECK (ShaleClientId<>8 OR EntityType<>'TENANT_AI_POLICY')");
+        }
+        var b = settings(8, 81);
+        assertThrows(IllegalStateException.class, () -> b.enable(adminB, null));
+        assertFalse(b.inspect(adminB).enabled());
+        assertNull(b.inspect(adminB).rowVersion());
+    }
+
+    @Test void settingsRoleCannotExecutePolicySetterOrReachPolicyTablesAndDriftFailsVerification() throws Exception {
+        installOAuth();
+        installSettingsCapability();
+        try (Connection c = connection("settings", 7, 71)) {
+            assertThrows(SQLException.class, () -> sql(c, "SELECT * FROM dbo.TenantAiIntegrationPolicy"));
+            assertThrows(SQLException.class, () -> sql(c, "EXEC dbo.AiSetTenantPolicyV1 0,NULL,NULL"));
+            assertThrows(SQLException.class, () -> sql(c, "EXEC dbo.AiSetProductCapabilityV1 1,NULL,NULL"));
+        }
+        try (Connection c = owner(db)) {
+            sql(c, "GRANT SELECT ON dbo.TenantAiIntegrationPolicy TO AiTenantPolicySettingsRoleV1");
+            assertEquals(59832, assertThrows(SQLException.class, () -> sql(c, settingsVerifier())).getErrorCode());
+        }
+    }
+
+    private void installSettingsCapability() throws Exception {
+        // This foundation fixture executes the reviewed Settings module and role against real SQL.
+        // The separate rollout packet requires a verified successor installation.
+        try (Connection c = owner(db)) {
+            sql(c, Files.readString(Path.of("../build/sql-confinement/tenant-policy-settings-v1.sql")).strip());
+            sql(c, "CREATE USER [" + prefix + "_settings] FOR LOGIN [" + prefix + "_settings];"
+                    + "CREATE ROLE AiTenantPolicySettingsRoleV1 AUTHORIZATION dbo;"
+                    + "GRANT EXECUTE ON dbo.AiTenantPolicySettingsV1 TO AiTenantPolicySettingsRoleV1;"
+                    + "ALTER ROLE AiTenantPolicySettingsRoleV1 ADD MEMBER [" + prefix + "_settings]");
+            sql(c, settingsVerifier());
+        }
+    }
+
+    private String settingsVerifier() throws Exception {
+        return Files.readString(Path.of("src/main/resources/ai/tenant-policy-settings-v1-verify.sql"));
+    }
+
+    private AiTenantPolicySettings settings(int tenant, int user) {
+        return new AiTenantPolicySettings(() -> {
+            try { return connection("settings", tenant, user); }
+            catch (SQLException failure) { throw new IllegalStateException(failure); }
+        });
     }
 
     @Test void registrationCeilingAndForeignTenantAreEnforced() throws Exception {

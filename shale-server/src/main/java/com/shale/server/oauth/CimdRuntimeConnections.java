@@ -74,6 +74,10 @@ final class CimdRuntimeConnections {
             roles.put("browser","AiPersistentOAuthBrowserV1");roles.put("onboarding","AiPersistentOnboardingV1");
             roles.put("approval","AiPersistentApplicationTenantV1");
         }
+        if (env.getProperty("shale.ai.tenant-policy-settings.enabled", Boolean.class, false)) {
+            if (!CimdRuntimeEligibility.contract(env).untilRevokedApproval()) throw unavailable();
+            roles.put("tenant-policy-settings", "AiTenantPolicySettingsRoleV1");
+        }
         return roles;
     }
 
@@ -207,7 +211,7 @@ final class CimdRuntimeConnections {
                 if (predecessor == null) predecessor = identity;
             }
             for (var entry : roles.entrySet()) {
-                capability = ROLES.containsKey(entry.getKey()) || Set.of("dcr-endpoint", "dcr-metadata", "connections").contains(entry.getKey())
+                capability = ROLES.containsKey(entry.getKey()) || Set.of("dcr-endpoint", "dcr-metadata", "connections", "tenant-policy-settings").contains(entry.getKey())
                         ? entry.getKey() : "unknown-capability";
                 var source = Objects.requireNonNull(installationSources.get(entry.getKey()));
                 var identity = identity(CimdCaseConnections.installationBounded(source).apply(deadline), entry.getValue());

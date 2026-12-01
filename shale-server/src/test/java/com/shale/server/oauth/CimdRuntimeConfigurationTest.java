@@ -74,6 +74,15 @@ class CimdRuntimeConfigurationTest {
         assertEquals("AiExternalMetadataPublisherV2",roles.get("metadata"));
         assertNotEquals(CimdRuntimeConnections.ROLES,roles,"No legacy-role fallback for the persistent approval contract");
     }
+    @Test void policySettingsRequiresAnExplicitDedicatedSuccessorBinding() {
+        var env = eligible();
+        assertFalse(CimdRuntimeConnections.roles(env).containsKey("tenant-policy-settings"));
+        env.setProperty("shale.ai.tenant-policy-settings.enabled", "true");
+        assertThrows(IllegalStateException.class, () -> CimdRuntimeConnections.roles(env));
+        env.setProperty("shale.ai.cimd.contract-version", "UNTIL_REVOKED_V1");
+        assertEquals("AiTenantPolicySettingsRoleV1", CimdRuntimeConnections.roles(env).get("tenant-policy-settings"));
+    }
+
     @Test void rememberedSelectionIsExplicitAndUsesFourDedicatedCapabilities() {
         var env=eligible();env.setProperty("shale.ai.cimd.contract-version","REMEMBERED_V1");
         CimdRuntimeEligibility.require(env,true);
