@@ -21,7 +21,7 @@ function setup(overrides = {}) {
   return completed;
 }
 it('shows integration, permissions and actor, and never approves on load',async()=>{
-  setup();await screen.findByRole('heading',{name:'Hermes'});
+  setup();await screen.findByRole('heading',{name:'Personal consent required'});
   expect(screen.getByText(/Synthetic User.*User 72.*Tenant 7/)).toBeTruthy();
   expect(screen.getByText('Read minimized case overviews')).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -32,12 +32,13 @@ it('shows integration, permissions and actor, and never approves on load',async(
   }
 });
 it.each([true,false])('submits exactly one explicit decision, approval=%s',async approve=>{
-  const complete=setup();await screen.findByRole('heading',{name:'Hermes'});
+  const complete=setup();await screen.findByRole('heading',{name:'Personal consent required'});
   const target=`https://client.test/cb?${new URLSearchParams({[approve?'code':'error']:approve?'synthetic-code':'access_denied',state:'exact + & = ÃƒÂ©'})}`;
   fetchMock.mockResolvedValueOnce(response({redirect:target}));
   const button=screen.getByRole('button',{name:approve?'Approve access':'Deny'});
   fireEvent.click(button);fireEvent.click(button);
   await waitFor(()=>expect(complete).toHaveBeenCalledWith(target));
+  if (!approve) await screen.findByRole('heading', {name: 'Authorization denied'});
   expect(fetchMock).toHaveBeenCalledTimes(3);
   const body=new URLSearchParams(fetchMock.mock.calls[2][1]?.body as string);
   expect(body.get('state')).toBe('server-nonce');expect(body.get('client_id')).toBe('hermes');
@@ -51,12 +52,13 @@ it.each([{tenant:8},{user:73},{scopes:['admin']},{intent_expires_at:'invalid'}])
 });
 it('disables expired requests without issuing a decision',async()=>{
   setup({intent_expires_at:new Date(Date.now()-1000).toISOString()});
-  await screen.findByText(/This request has expired/);
+  await screen.findByRole('heading', {name: 'This request has expired'});
+  expect(screen.getByRole('alert').textContent).toContain('same saved setup');
   expect((screen.getByRole('button',{name:'Approve access'}) as HTMLButtonElement).disabled).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 it('late decision after session teardown cannot navigate',async()=>{
-  const complete=setup();await screen.findByRole('heading',{name:'Hermes'});
+  const complete=setup();await screen.findByRole('heading',{name:'Personal consent required'});
   let resolve!: (r:Response)=>void;
   fetchMock.mockReturnValueOnce(new Promise(r=>{resolve=r;}));
   fireEvent.click(screen.getByRole('button',{name:'Approve access'}));
@@ -64,7 +66,7 @@ it('late decision after session teardown cannot navigate',async()=>{
   expect(complete).not.toHaveBeenCalled();
 });
 it('a decision response after leaving the screen cannot navigate',async()=>{
-  const complete=setup();await screen.findByRole('heading',{name:'Hermes'});
+  const complete=setup();await screen.findByRole('heading',{name:'Personal consent required'});
   let resolve!: (r:Response)=>void;
   fetchMock.mockReturnValueOnce(new Promise(r=>{resolve=r;}));
   fireEvent.click(screen.getByRole('button',{name:'Approve access'}));
@@ -78,8 +80,11 @@ it('denies substituted callbacks, schemes and state',()=>{
     expect(()=>callbackTarget(target,'https://client.test/cb','exact')).toThrow();
 });
 it('does not retry a decision whose response is lost',async()=>{
-  setup();await screen.findByRole('heading',{name:'Hermes'});fetchMock.mockRejectedValueOnce(new Error('network'));
+  setup();await screen.findByRole('heading',{name:'Personal consent required'});fetchMock.mockRejectedValueOnce(new Error('network'));
   fireEvent.click(screen.getByRole('button',{name:'Approve access'}));await screen.findByRole('alert');
+  expect(screen.getByRole('heading', {name: 'Connection unsuccessful'})).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('Shale Settings → Connected apps');
+  expect(screen.getByRole('alert').textContent).toContain('same saved setup');
   expect(fetchMock).toHaveBeenCalledTimes(3);expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
 });
 
@@ -124,6 +129,8 @@ it.each([
   render(<OAuthConsent token="web-token" user={{...user, userId: employee}}
     request={browserRequest.toString()} onComplete={complete} />);
   const consent = await screen.findByRole('button', {name: 'Approve access'});
+  expect(screen.getByText(/Your tenant has already approved this application/)).toBeTruthy();
+  expect(screen.getByRole('heading', {name: 'Personal consent required'})).toBeTruthy();
   expect(screen.getByText(new RegExp(`User ${employee}.*Tenant 7`))).toBeTruthy();
   expect(screen.queryByRole('button', {name: 'Approve tenant application'})).toBeNull();
   expect(complete).not.toHaveBeenCalled();
@@ -140,9 +147,58 @@ it.each([
 it('ordinary users can check approval but cannot approve an application',async()=>{
   fetchMock.mockResolvedValueOnce(response(pending(false)));
   render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);
-  await screen.findByRole('button',{name:'Check approval'});
+  await screen.findByRole('heading', {name: 'Waiting for tenant approval'});
+  expect(screen.getByRole('button',{name:'Check approval'})).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Approve tenant application'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
+});
+
+it('keeps a fresh registration pending even when it presents a familiar display name', async () => {
+  const freshId = 'dcr.' + 'b'.repeat(64);
+  const browserRequest = new URLSearchParams(externalRequest);
+  browserRequest.set('client_id', freshId);
+  const approval = { ...pending(false), client_id: freshId, client_name: 'Hermes' };
+  fetchMock.mockResolvedValueOnce(response(approval)).mockResolvedValueOnce(response(approval));
+  render(<OAuthConsent token="web-token" user={user} request={browserRequest.toString()} />);
+  await screen.findByRole('heading', { name: 'Waiting for tenant approval' });
+  expect(screen.getByText(/different application ID, even with the same name/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Check approval' }));
+  await screen.findByRole('heading', { name: 'Waiting for tenant approval' });
+  expect(fetchMock.mock.calls).toHaveLength(2);
+  for (const [url, init] of fetchMock.mock.calls) {
+    expect(new URL(String(url)).pathname).toBe('/oauth/mcp/onboarding');
+    expect(new URLSearchParams(String(init?.body)).get('client_id')).toBe(freshId);
+  }
+  expect(screen.queryByRole('button', { name: 'Approve access' })).toBeNull();
+});
+
+it('moves from waiting to personal consent when an employee checks newly approved access', async () => {
+  fetchMock.mockResolvedValueOnce(response(pending(false)));
+  render(<OAuthConsent token="web-token" user={user} request={externalRequest} />);
+  const check = await screen.findByRole('button', { name: 'Check approval' });
+  fetchMock.mockResolvedValueOnce(response({ ...pending(false), state: 'APPROVED' }))
+    .mockResolvedValueOnce(response({ redirect: `${apiBaseUrl()}/oauth/mcp/consent?state=server-nonce` }))
+    .mockResolvedValueOnce(response({ ...details(), client_id: external }));
+  fireEvent.click(check);
+  await screen.findByRole('heading', { name: 'Personal consent required' });
+  expect(screen.getByText(/Your tenant has already approved this application/)).toBeTruthy();
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/approval'))).toHaveLength(0);
+});
+
+it('directs an interrupted browser visit without the original request back to the assistant', async () => {
+  render(<OAuthConsent token="web-token" user={user} request="" />);
+  await screen.findByRole('heading', { name: 'Connection unsuccessful' });
+  expect(screen.getByRole('alert').textContent).toContain('same saved setup');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('labels a lost tenant approval response and requires the administrator to check before retrying', async () => {
+  fetchMock.mockResolvedValueOnce(response(pending(true))).mockRejectedValueOnce(new Error('lost response'));
+  render(<OAuthConsent token="web-token" user={{...user, isAdmin: true}} request={externalRequest} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve tenant application' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Tenant approval may already have been saved');
+  expect(screen.queryByRole('button', {name: 'Approve tenant application'})).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 it.each([{tenant:8},{user:81},{client_id:'https://evil.public.org/client.json'},{admin:'true'}])('rejects mismatched onboarding %s',async invalid=>{
   fetchMock.mockResolvedValueOnce(response({...pending(true),...invalid}));
@@ -244,14 +300,15 @@ it.each(['ONBOARDING', 'AUTHORIZE'] as const)('lets a legitimate %s request fini
 });
 it('explains the bounded authorization wait without changing normal case/login screens', async () => {
   setup();
-  await screen.findByRole('heading', {name: 'Hermes'});
   expect(screen.getByText('Verifying access can take up to a minute. Keep this window open.')).toBeTruthy();
   expect(screen.queryByText(/Acceptance verification/)).toBeNull();
+  await screen.findByRole('heading', {name: 'Personal consent required'});
+  expect(screen.queryByText(/Verifying access/)).toBeNull();
 });
 
 it('discloses remembered policy without presenting the short delegation as the connection expiry',async()=>{
   setup({remembered_connection:true,notice:'Remember until 30 days without use. Website logout does not disconnect; use Disconnect.'});
-  await screen.findByRole('heading',{name:'Hermes'});
+  await screen.findByRole('heading',{name:'Personal consent required'});
   expect(screen.getByText(/30 days without use/)).toBeTruthy();
   expect(screen.queryByText(/^Access ends:/)).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -281,8 +338,9 @@ it('rejects an unknown tenant approval lifetime', async () => {
 it('requires explicit replacement of an expired approval and explains that old connections disconnect', async () => {
   fetchMock.mockResolvedValueOnce(response({...pending(true),state:'APPROVAL_REVIEW_REQUIRED',approval_state:'APPROVED',approval_lifetime:'UNTIL_REVOKED'}));
   render(<OAuthConsent token="web-token" user={user} request={externalRequest}/>);
-  await screen.findByRole('button',{name:'Replace previous approval'});
-  expect(screen.getByText(/Replacing it disconnects existing connections/)).toBeTruthy();
+  await screen.findByRole('heading', {name: 'Renewed tenant approval required'});
+  expect(screen.getByRole('button',{name:'Replace previous approval'})).toBeTruthy();
+  expect(screen.getByText(/Replacing the approval disconnects existing connections/)).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button',{name:'Approve access'})).toBeNull();
 });

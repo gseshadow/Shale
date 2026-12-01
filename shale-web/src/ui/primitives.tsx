@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { indicatorPaint } from './indicatorPaint';
 
@@ -77,7 +77,7 @@ export function EntityCard({ title, subtitle, eyebrow, badges, metadata, actions
     {actions && <div className="entity-card-actions" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{actions}</div>}
   </article>;
 }
-export function Field({ label, error, hint, id, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
+export function Field({ label, error, hint, id, ...props }: ComponentPropsWithRef<'input'> & { label: string; error?: string; hint?: string }) {
   const generated = useId();
   const fieldId = id ?? generated;
   const feedbackId = `${fieldId}-feedback`;

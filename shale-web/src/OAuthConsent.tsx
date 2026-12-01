@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiBaseUrl, type AuthenticatedUser } from './api';
 import { captureSessionRequestGuard, sessionFetch } from './sessionRequests';
-import { ActionButton, SecondaryButton, Feedback, PageHeader, LoadingState } from './ui/primitives';
+import { ActionButton, SecondaryButton, Feedback, PageHeader, LoadingState, ToolbarActions } from './ui/primitives';
 
 const permissions: Record<string, string> = {
   'cases.search': 'Search cases and read minimized case summaries',
@@ -12,6 +12,25 @@ type Consent = { client_id: string; client_name: string; scopes: string[]; state
 type Onboarding = { client_id: string; client_name: string; tenant: number; user: number; admin: boolean;
   state: 'PENDING' | 'APPROVED' | 'UNAPPROVED' | 'APPROVAL_REVIEW_REQUIRED' | 'PUBLICATION_REVIEW_REQUIRED';
   approval_id?: string; approval_version?: string; approval_state?: 'PENDING' | 'APPROVED'; approval_lifetime?: 'TIMED' | 'UNTIL_REVOKED' };
+type ApprovalNeeded = Exclude<Onboarding['state'], 'APPROVED'>;
+const approvalGuidance: Record<ApprovalNeeded, { title: string; next: string }> = {
+  PENDING: {
+    title: 'Waiting for tenant approval',
+    next: 'Your Shale administrator must review this application and the permissions below.',
+  },
+  UNAPPROVED: {
+    title: 'Tenant approval required',
+    next: 'Ask your Shale administrator to review this application and the permissions below.',
+  },
+  APPROVAL_REVIEW_REQUIRED: {
+    title: 'Renewed tenant approval required',
+    next: 'The application or its approval changed. An administrator must review and replace the previous approval.',
+  },
+  PUBLICATION_REVIEW_REQUIRED: {
+    title: 'Application review required',
+    next: 'Ask your Shale administrator to verify the current application details before trying to connect again.',
+  },
+};
 type OAuthStage = 'REQUEST' | 'ONBOARDING' | 'APPROVAL' | 'AUTHORIZE' | 'CONSENT' | 'DECISION';
 class OAuthRequestFailure extends Error {
   constructor(readonly reference: string) { super('Authorization request failed.'); }
@@ -21,12 +40,17 @@ export function oauthRequestDeadline(): number {
   return apiBaseUrl() === 'https://shale-mcp-acceptance.azurewebsites.net' &&
     import.meta.env.VITE_SHALE_MCP_ACCEPTANCE_BROWSER === 'true' ? 600000 : OAUTH_REQUEST_TIMEOUT_MS;
 }
-function failureMessage(error: unknown, stage: OAuthStage): string {
+function failureMessage(error: unknown, stage: OAuthStage): { reference: string; detail: string } {
   const reference = error instanceof OAuthRequestFailure ? error.reference : `${stage}_INVALID_RESPONSE`;
-  return reference.endsWith('_TIMEOUT')
-    ? `The request timed out. An approval may already have been saved; start a fresh connection to check its status. Reference: ${reference}.`
-    : `Authorization could not finish. Start a fresh connection from your integration. Reference: ${reference}.`;
+  const reason = reference.endsWith('_TIMEOUT') ? 'The request timed out. ' : '';
+  const recovery = stage === 'APPROVAL'
+    ? 'Tenant approval may already have been saved. Start a fresh request to check its status before trying to approve again.'
+    : stage === 'DECISION'
+      ? 'Check the assistant first. If you approved access, use Shale Settings → Connected apps to check whether a personal connection was saved. Before retrying an incomplete connection, disconnect any unwanted authorization there.'
+      : 'The request may have expired or access may have been refused. If a fresh request also fails, ask your Shale administrator for help and share the reference below.';
+  return { reference, detail: reason + recovery };
 }
+const restart = 'Return to the assistant and start a new connection request from the same saved setup.';
 const failed = 'This authorization request is invalid, expired, or unavailable. Start again from your integration.';
 export async function oauthRequest(token: string, path: string, body?: URLSearchParams, stage: OAuthStage = 'REQUEST'): Promise<unknown> {
   const controller = new AbortController();
@@ -62,11 +86,14 @@ export function callbackTarget(value: unknown, redirect: string | null, state: s
 export function OAuthConsent({ token, user, request, onComplete = url => window.location.replace(url) }:
   { token: string; user: AuthenticatedUser; request: string; onComplete?: (url: string) => void }) {
   const [consent, setConsent] = useState<Consent | null>(null);
-  const [error, setError] = useState('');
-  const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [error, setError] = useState<ReturnType<typeof failureMessage> | null>(null);
+  const [onboarding, setOnboarding] = useState<(Onboarding & { state: ApprovalNeeded }) | null>(null);
+  const [tenantApproved, setTenantApproved] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [theme] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   const submitting = useRef(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -74,7 +101,7 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
   const current = () => mounted.current && sessionIsCurrent();
   useEffect(() => {
     let active = true;
-    setConsent(null); setOnboarding(null); setError(''); setExpired(false);
+    setConsent(null); setOnboarding(null); setError(null); setExpired(false); setTenantApproved(false); setDenied(false);
     const params = new URLSearchParams(request);
     let stage: OAuthStage = 'REQUEST';
     void (async () => {
@@ -89,7 +116,8 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
         if (!active || !current()) return;
         if (approval.client_id !== params.get('client_id') || approval.tenant !== user.shaleClientId || approval.user !== user.userId
             || typeof approval.admin !== 'boolean' || (approval.approval_lifetime !== undefined && !['TIMED', 'UNTIL_REVOKED'].includes(approval.approval_lifetime)) || !['PENDING', 'APPROVED', 'UNAPPROVED', 'APPROVAL_REVIEW_REQUIRED', 'PUBLICATION_REVIEW_REQUIRED'].includes(approval.state)) throw new Error(failed);
-        if (approval.state !== 'APPROVED') { setOnboarding(approval); return; }
+        if (approval.state !== 'APPROVED') { setOnboarding({ ...approval, state: approval.state }); return; }
+        setTenantApproved(true);
       }
       stage = 'AUTHORIZE';
       const started = await oauthRequest(token, `/oauth/mcp/authorize?${params}`, undefined, stage) as { redirect?: unknown };
@@ -130,6 +158,7 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
   }
   async function decide(approve: boolean) {
     if (!consent || expired || submitting.current || !current()) return;
+    if (Date.parse(consent.intent_expires_at) <= Date.now()) { setExpired(true); return; }
     submitting.current = true; setBusy(true);
     try {
       const body = new URLSearchParams({ client_id: consent.client_id, state: consent.state });
@@ -137,39 +166,59 @@ export function OAuthConsent({ token, user, request, onComplete = url => window.
       const result = await oauthRequest(token, '/oauth/mcp/authorize', body, 'DECISION') as { redirect?: unknown };
       if (!current()) return;
       const params = new URLSearchParams(request);
-      onComplete(callbackTarget(result.redirect, params.get('redirect_uri'), params.get('state'), consent.client_id));
+      const target = callbackTarget(result.redirect, params.get('redirect_uri'), params.get('state'), consent.client_id);
+      onComplete(target);
+      if (!approve && new URL(target).searchParams.get('error') === 'access_denied') setDenied(true);
     } catch (error) { if (current()) setError(failureMessage(error, 'DECISION')); }
   }
-  return <main className="login-page"><section className="login-panel settings-page">
-    <PageHeader eyebrow="Shale" title="Authorize integration" lede="Review this request before allowing access to your Shale account." />
-    <p>{oauthRequestDeadline() > OAUTH_REQUEST_TIMEOUT_MS
-      ? 'Acceptance verification can take several minutes. Keep this window open.'
-      : 'Verifying access can take up to a minute. Keep this window open.'}</p>
-    {error ? <Feedback kind="error">{error}</Feedback> : onboarding ? <section>
-      <h2>Tenant application approval required</h2>
-      <p>{onboarding.client_name}</p><p>Application: {onboarding.client_id}</p>
-      <p>This application needs administrator approval for your Shale tenant. Approval alone does not authorize access to your account.</p>
-      {onboarding.approval_lifetime === 'UNTIL_REVOKED' && <p>Tenant approval stays valid until an administrator revokes it. Each user separately consents, and their connection expires after 30 days without successful tool use. There is no scheduled 90-day approval renewal.</p>}
+  return <main className="login-page shale-foundation shale-presentation" data-theme={theme}><section className="login-panel oauth-panel settings-page" aria-labelledby="oauth-title">
+    <PageHeader eyebrow="Shale" title="Connect an AI assistant" titleId="oauth-title" />
+    {error ? <section className="oauth-step">
+      <h2>Connection unsuccessful</h2>
+      <Feedback kind="error">{error.detail} {restart} Reference: {error.reference}.</Feedback>
+    </section> : denied ? <section className="oauth-step">
+      <h2>Authorization denied</h2>
+      <Feedback>You declined this request. To try again, return to the assistant and start a new connection request from the same saved setup.</Feedback>
+    </section> : onboarding ? <section className="oauth-step">
+      <h2>{approvalGuidance[onboarding.state].title}</h2>
+      <p><strong>{onboarding.client_name}</strong></p>
+      <p>{onboarding.admin && onboarding.state === 'PENDING'
+        ? 'Review this application and the permissions below for your tenant.'
+        : approvalGuidance[onboarding.state].next}</p>
+      <h3>Requested permissions</h3>
       <ul>{(new URLSearchParams(request).get('scope') ?? '').split(/\s+/).filter(Boolean).map(scope => <li key={scope}>{permissions[scope]}</li>)}</ul>
-      {onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <Feedback kind="info">The application or its approval changed. An administrator must review and replace the previous approval. Replacing it disconnects existing connections; new approval and personal consent are required.</Feedback>}
-      <div className="toolbar-actions">
+      <p>Application ID: {onboarding.client_id}</p>
+      <p>Each user must separately approve access to their own account.</p>
+      {onboarding.admin && onboarding.approval_lifetime === 'UNTIL_REVOKED' &&
+        <p>Tenant approval stays valid until an administrator revokes it. Personal connections expire after 30 days without successful tool use.</p>}
+      {onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <Feedback>Replacing the approval disconnects existing connections. Users will need a new tenant approval and must grant personal access again.</Feedback>}
+      {isDcr(onboarding.client_id) && <p>A new installation or setup can have a different application ID, even with the same name. Keep this setup while your administrator reviews it.</p>}
+      <ToolbarActions>
         {onboarding.admin && onboarding.state === 'PENDING' && <ActionButton disabled={busy} onClick={() => void decideApplication('APPROVE')}>Approve tenant application</ActionButton>}
-        {onboarding.admin && onboarding.state === 'APPROVAL_REVIEW_REQUIRED' && <SecondaryButton disabled={busy} onClick={() => void decideApplication(onboarding.approval_state === 'PENDING' ? 'DENY' : 'REVOKE')}>Replace previous approval</SecondaryButton>}
+        {onboarding.admin && onboarding.state === 'APPROVAL_REVIEW_REQUIRED' &&
+          <SecondaryButton disabled={busy} onClick={() => void decideApplication(onboarding.approval_state === 'PENDING' ? 'DENY' : 'REVOKE')}>Replace previous approval</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={() => setRevision(value => value + 1)}>Check approval</SecondaryButton>
-      </div>
-      <p>If this request expires while waiting, start the connection again from your client.</p>
-    </section> : !consent ? <LoadingState message="Loading authorization requestÃ¢â‚¬Â¦" /> :
-      <section>
-        <h2>{consent.client_name}</h2><p>Integration ID: {consent.client_id}</p>
-        <p>Approving as {user.displayName || user.email || `User ${user.userId}`} Ã‚Â· User {consent.user} Ã‚Â· Tenant {consent.tenant}</p>
+      </ToolbarActions>
+      {busy ? <LoadingState message="Saving tenant approval decision…" /> :
+        <p>{!onboarding.admin && 'After your administrator approves, check approval here. '}If this request expires, start a new request from the same saved assistant setup.</p>}
+    </section> : !consent ? <LoadingState message={oauthRequestDeadline() > OAUTH_REQUEST_TIMEOUT_MS
+      ? 'Acceptance verification can take several minutes. Keep this window open.'
+      : 'Verifying access can take up to a minute. Keep this window open.'} /> :
+      <section className="oauth-step">
+        {tenantApproved && <Feedback kind="success">Your tenant has already approved this application for the requested permissions.</Feedback>}
+        <h2>{expired ? 'This request has expired' : 'Personal consent required'}</h2>
+        <h3>{consent.client_name}</h3>
+        <p>Approving as {user.displayName || user.email || `User ${user.userId}`} · User {consent.user} · Tenant {consent.tenant}</p>
+        <p>Application ID: {consent.client_id}</p>
         <h3>Requested permissions</h3><ul>{consent.scopes.map(scope => <li key={scope}>{permissions[scope]}</li>)}</ul>
         <p>{consent.notice}</p>{!consent.remembered_connection && <p>Access ends: {new Date(consent.expires_at).toLocaleString()}</p>}
         <p>Decide before: {new Date(consent.intent_expires_at).toLocaleString()}</p>
-        {expired && <Feedback kind="error">This request has expired. Start again from your integration.</Feedback>}
-        <div className="toolbar-actions">
+        {expired ? <Feedback kind="error">{restart}</Feedback> : <p>Choose whether to give this assistant the listed access to your Shale account. If you deny access, the assistant will receive a denial.</p>}
+        <ToolbarActions>
           <SecondaryButton disabled={busy || expired} onClick={() => void decide(false)}>Deny</SecondaryButton>
           <ActionButton disabled={busy || expired} onClick={() => void decide(true)}>Approve access</ActionButton>
-        </div>
+        </ToolbarActions>
+        {busy && <LoadingState message="Returning your decision to the assistant…" />}
       </section>}
   </section></main>;
 }
