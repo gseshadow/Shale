@@ -12,6 +12,8 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -27,11 +29,13 @@ import com.shale.ui.component.SettingsManagementRow;
 import com.shale.ui.services.UserPreferencesService;
 import com.shale.ui.state.AppState;
 import com.shale.ui.testutil.JavaFxTestSupport;
+import com.shale.ui.util.ExternalBrowserHelper;
 
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 final class SettingsFxmlLoadTest {
@@ -125,6 +129,32 @@ final class SettingsFxmlLoadTest {
             }
 
             assertNotNull(loader.getNamespace().get("organizationTypesRow"));
+        });
+    }
+
+    @Test
+    void personalAiConnectionsOpensOnlyThePublicSettingsLinkAndRecoversFromBrowserFailure() {
+        JavaFxTestSupport.runAndWait(() -> {
+            var launches = new ArrayList<URI>();
+            var controller = new SettingsController(new ExternalBrowserHelper(uri -> {
+                launches.add(uri);
+                if (launches.size() == 1) throw new IllegalStateException("Synthetic browser unavailable");
+            }));
+            var loader = new FXMLLoader(SettingsFxmlLoadTest.class.getResource("/fxml/settings.fxml"));
+            loader.setControllerFactory(type -> controller);
+            loader.load();
+
+            var row = (SettingsManagementRow) loader.getNamespace().get("aiConnectionsRow");
+            var status = (Label) loader.getNamespace().get("aiConnectionsStatusLabel");
+            assertSame(loader.getNamespace().get("personalGroup"), row.getParent());
+            assertEquals("Open in browser AI Connections", row.getActionButton().getAccessibleText());
+            assertTrue(row.isVisible() && row.isManaged());
+            row.getActionButton().fire();
+            assertTrue(status.isVisible() && status.getText().contains("Open Shale Web manually"));
+            row.getActionButton().fire();
+            assertTrue(!status.isVisible() && !status.isManaged());
+            var publicRoute = URI.create("https://app.myshale.com/settings#connected-apps");
+            assertEquals(List.of(publicRoute, publicRoute), launches, "Only the fixed public URI may reach the browser launcher.");
         });
     }
 

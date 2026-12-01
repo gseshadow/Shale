@@ -26,6 +26,7 @@ import com.shale.ui.state.AppState;
 import com.shale.ui.util.ActionButtonFactory;
 import com.shale.ui.util.ControlStyles;
 import com.shale.ui.util.ControlAvailability;
+import com.shale.ui.util.ExternalBrowserHelper;
 import com.shale.ui.theme.AppearancePreferenceService;
 import com.shale.ui.theme.Theme;
 import com.shale.ui.theme.ThemeManager;
@@ -57,6 +58,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class SettingsController {
+	private static final String AI_CONNECTIONS_URL = "https://app.myshale.com/settings#connected-apps";
+	private final ExternalBrowserHelper browser;
+
+	public SettingsController() {
+		this(new ExternalBrowserHelper());
+	}
+
+	SettingsController(ExternalBrowserHelper browser) {
+		this.browser = browser;
+	}
 	private static final Logger LOG = LoggerFactory.getLogger(SettingsController.class);
 	@FXML
 	private CheckBox taskAssignedToMeCheck;
@@ -123,6 +134,8 @@ public final class SettingsController {
 	@FXML private SettingsManagementRow appearanceRow;
 	@FXML private SettingsManagementRow devicesSessionsRow;
 	@FXML private VBox devicesSessionsContent;
+	@FXML private SettingsManagementRow aiConnectionsRow;
+	@FXML private Label aiConnectionsStatusLabel;
 	private DevicesSessionsPane devicesSessionsPane;
 	@FXML private VBox appearanceContent;
 	@FXML private ToggleButton lightThemeButton, darkThemeButton;
@@ -209,6 +222,7 @@ public final class SettingsController {
 		bind(notificationPreferencesRow, event -> toggleInline(notificationPreferencesContent, notificationPreferencesRow, false));
 		bind(appearanceRow, event -> toggleInline(appearanceContent, appearanceRow, false));
 		bind(devicesSessionsRow, event -> toggleDevicesSessions());
+		bind(aiConnectionsRow, event -> openAiConnections());
 		bind(userManagementRow, this::onManageUsers);
 		bind(adminSessionsRow, this::onManageAdminSessions);
 		bind(taskPolicyRow, event -> toggleTaskPolicy());
@@ -219,6 +233,16 @@ public final class SettingsController {
 			toggleInline(caseDateRoleMappingsContent, caseDateMappingsRow, false);
 			if (opening) loadCaseDateRoleMappingsAsync(null);
 		});
+	}
+
+	private void openAiConnections() {
+		setVisibleManaged(aiConnectionsStatusLabel, false);
+		try {
+			browser.openHttpOrHttps(AI_CONNECTIONS_URL);
+		} catch (IllegalStateException failure) {
+			aiConnectionsStatusLabel.setText("Shale could not open your browser. Open Shale Web manually and choose Settings → Connected apps.");
+			setVisibleManaged(aiConnectionsStatusLabel, true);
+		}
 	}
 
 	public void setTaskPolicyService(TaskPolicyConfigurationServicePort service) {

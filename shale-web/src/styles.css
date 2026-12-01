@@ -59,6 +59,13 @@ img, svg, canvas, table { max-width: 100%; }
 .oauth-step { display: grid; gap: var(--shale-space-3); }
 .oauth-step ul, .connected-apps-guide ol { margin-block: 0; padding-inline-start: var(--shale-space-6); }
 .connected-apps-guide > [role="status"]:empty { position: absolute; }
+#connected-apps { scroll-margin-block-start: var(--shale-space-6); }
+.connection-permissions ul {
+  margin-block: var(--shale-space-1) 0;
+  overflow-wrap: anywhere;
+  padding-inline-start: var(--shale-space-6);
+}
+.connection-permissions small { color: var(--shale-muted); }
 .eyebrow { color: #3f6f8f; font-size: .78rem; font-weight: 700; letter-spacing: .14em; margin: 0 0 .5rem; text-transform: uppercase; }
 h1, h2, h3, p { margin-top: 0; overflow-wrap: anywhere; }
 h1 { font-size: clamp(1.65rem, 6vw, 2.35rem); line-height: 1.08; }

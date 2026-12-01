@@ -1,4 +1,4 @@
-import { RememberedConnections } from './RememberedConnections';
+import { CONNECTED_APPS_ANCHOR, RememberedConnections } from './RememberedConnections';
 import { OAuthConsent } from './OAuthConsent';
 import { startTransition, FormEvent, useEffect, useMemo, useState, useRef, createContext, useContext } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -569,6 +569,8 @@ function AppShell({ user, onLogout }: { user: AuthenticatedUser | null; onLogout
 
   return <div className="shale-authenticated" data-theme={theme}>
     <ResponsiveShell path={location.pathname} navigationKey={location.key} caption="BETA"
+      focusTargetId={matchExistingRoute(location.pathname) === 'settings' && location.hash === `#${CONNECTED_APPS_ANCHOR}`
+        ? CONNECTED_APPS_ANCHOR : undefined}
       identity={<><strong>{displayNameFor(user)}</strong><p>{displayValue(user.email, 'Email not provided')}</p></>}
       utilities={<>
         <label htmlFor="shell-theme">Theme (this session)</label>
