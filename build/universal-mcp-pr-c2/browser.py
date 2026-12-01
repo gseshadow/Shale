@@ -38,7 +38,15 @@ def browser_targets(value):
     return callbacks[0]
 
 
-async def run(actor, expected, decision, stages):
+async def sign_in(page, actor):
+    await page.get_by_role('heading', name='Sign in', exact=True).wait_for(timeout=20_000)
+    await page.get_by_label('Email', exact=True).fill(ACCOUNTS[actor])
+    password = (ROOT / 'work/pr-c2-sql-runtime/browser-password').read_text()
+    await page.get_by_label('Password', exact=True).fill(password)
+    await page.get_by_role('button', name='Sign in', exact=True).click()
+
+
+async def run(actor, expected, decision, signed_in, stages):
     from playwright.async_api import async_playwright
 
     started = time.monotonic()
@@ -69,13 +77,16 @@ async def run(actor, expected, decision, stages):
             await page.route('**/*', lambda route: route.continue_()
                 if route.request.url.startswith(('https://shale.test/', callback + '?')) else route.abort())
 
+            if signed_in:
+                await page.goto('https://shale.test/login')
+                await sign_in(page, actor)
+                await page.get_by_role('heading', name='Sign in', exact=True).wait_for(
+                    state='hidden', timeout=20_000)
+                passed('EXISTING_WEB_SESSION')
             await page.goto(url)
             passed('AUTHORIZE_NAVIGATION')
-            await page.get_by_role('heading', name='Sign in', exact=True).wait_for(timeout=20_000)
-            await page.get_by_label('Email', exact=True).fill(ACCOUNTS[actor])
-            password = (ROOT / 'work/pr-c2-sql-runtime/browser-password').read_text()
-            await page.get_by_label('Password', exact=True).fill(password)
-            await page.get_by_role('button', name='Sign in', exact=True).click()
+            if not signed_in:
+                await sign_in(page, actor)
 
             approval = page.get_by_role('button', name='Approve tenant application', exact=True)
             consent = page.get_by_role('button', name='Approve access', exact=True)
@@ -98,6 +109,7 @@ async def run(actor, expected, decision, stages):
                 await page.get_by_role('button', name='Deny', exact=True).click()
             else:
                 await consent.click()
+            passed('PERSONAL_DECISION')
             await page.wait_for_url(re.compile('^' + re.escape(callback) + r'\?'), timeout=20_000)
             keys = parse_qs(urlsplit(page.url).query)
             if decision == 'deny':
@@ -116,6 +128,7 @@ def main():
     parser.add_argument('--expected', choices=('approve-application', 'approved', 'pending'),
                         default='approve-application')
     parser.add_argument('--decision', choices=('approve', 'deny'), default='approve')
+    parser.add_argument('--signed-in', action='store_true')
     args = parser.parse_args()
     if args.expected == 'approve-application' and args.actor not in ('a', 'b'):
         parser.error('Tenant approval requires a seeded administrator actor.')
@@ -123,10 +136,15 @@ def main():
     os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(ROOT / 'work/pr-c2-browsers'))
     stages = []
     try:
-        asyncio.run(run(args.actor, args.expected, args.decision, stages))
-    except Exception:
+        asyncio.run(run(args.actor, args.expected, args.decision, args.signed_in, stages))
+    except Exception as failure:
         # Browser traces can contain password fields and callback query values.
-        stages.append({'stage': 'BROWSER_FLOW', 'status': 'FAIL'})
+        detail = str(failure)
+        category = ('ASSERTION' if isinstance(failure, AssertionError)
+                    else 'TIMEOUT' if 'Timeout' in type(failure).__name__
+                    else 'CALLBACK_CONNECTION' if 'CONNECTION_REFUSED' in detail
+                    else 'BROWSER_FLOW')
+        stages.append({'stage': category, 'status': 'FAIL'})
     (RUN / f'browser-{args.actor}.json').write_text(json.dumps(stages, indent=2))
     print(json.dumps(stages))
     return int(stages[-1]['status'] != 'PASS')

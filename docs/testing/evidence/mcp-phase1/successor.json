@@ -1,0 +1,128 @@
+{
+  "baseline": "0c7946e96882d74a026965f64a856143e5e85f2d",
+  "fixture": {
+    "sha256": "4b64b50da531ebc6a2eb9dc26c6555ef555621df371fe9d8a5cf994fb6e8417f",
+    "verifiedCopies": 2,
+    "bytesPerCopy": 328542
+  },
+  "hermesRelease": "v2026.9.24",
+  "protocol": "2026-07-28",
+  "stockConnections": [
+    {
+      "mechanism": "CIMD",
+      "role": "ADMIN",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 4231,
+      "configurationSaveElapsedMs": 1926,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": false
+    },
+    {
+      "mechanism": "CIMD",
+      "role": "EMPLOYEE",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 5835,
+      "configurationSaveElapsedMs": 1886,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": false
+    },
+    {
+      "mechanism": "CIMD",
+      "role": "EMPLOYEE",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 5297,
+      "configurationSaveElapsedMs": 1907,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": false
+    },
+    {
+      "mechanism": "DCR",
+      "role": "ADMIN",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 5453,
+      "configurationSaveElapsedMs": 2067,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": true
+    },
+    {
+      "mechanism": "DCR",
+      "role": "EMPLOYEE",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 3071,
+      "configurationSaveElapsedMs": 1877,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": false
+    },
+    {
+      "mechanism": "DCR",
+      "role": "EMPLOYEE",
+      "personalConsent": "PASS",
+      "stockSave": "PASS",
+      "freshProcess": "PASS",
+      "callbackElapsedMs": 3281,
+      "configurationSaveElapsedMs": 1853,
+      "search": "PASS",
+      "overview": "PASS",
+      "naturalExpiryRefreshRotated": false
+    }
+  ],
+  "freshDcrPendingEmployees": 2,
+  "otherTenantCimdPending": "PASS",
+  "signedInBrowserDenialNoToken": "PASS",
+  "aggregateAudits": {
+    "browserCimdApprovalGrants": 1,
+    "browserCimdPersonalActors": 3,
+    "browserDcrPersonalActors": 3,
+    "browserCimdAuditedHandoffActors": 3,
+    "browserDcrAuditedHandoffActors": 3,
+    "browserDcrApprovedApplications": 1,
+    "browserDcrRegistrations": 3
+  },
+  "httpLifecycle": [
+    {
+      "stage": "INDIVIDUAL_OAUTH_REVOCATION",
+      "status": "PASS"
+    },
+    {
+      "stage": "TENANT_APPLICATION_REVOCATION",
+      "status": "PASS"
+    },
+    {
+      "stage": "PRE_REGISTERED_PUBLIC_CONTINUITY",
+      "status": "PASS",
+      "elapsedMs": 347
+    }
+  ],
+  "nativeSuccessor": {
+    "passed": 8,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "preRegisteredConfidentialEndpoint": "PASS",
+  "naturalExpiryStockRefresh": [
+    "DCR",
+    "CIMD"
+  ],
+  "fixtureTeardown": {
+    "status": "PASS",
+    "remainingDatabases": 0,
+    "remainingLogins": 0
+  },
+  "phase1IsolatedAcceptance": "PASS"
+}

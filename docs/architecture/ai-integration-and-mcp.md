@@ -3,8 +3,8 @@
 ## MCP operating guide and implementation map
 
 This section owns current setup, component boundaries and tool-development guidance. Use the [November 30 audit](#mcp-interoperability-and-user-onboarding-audit--2026-11-30) for the protocol and client matrices and [Phase 1 results](../testing/mcp-phase1-acceptance.md) for the verification limits. Dated rollout evidence describes specific deployed artifacts and settings.
-The remaining Phase 1 SQL and stock OAuth acceptance is blocked on the private, hash-pinned schema candidate.
-Use the [verified provenance and operator recovery steps](../testing/mcp-phase1-acceptance.md#fixture-recovery-and-operator-handoff) before starting the isolated fixture.
+The [resumed Phase 1 acceptance](../testing/mcp-phase1-acceptance.md#resumed-successor-acceptance--november-30-2026) used the approved private candidate and passed the isolated successor matrix.
+Use the [verified provenance and operator recovery steps](../testing/mcp-phase1-acceptance.md#fixture-recovery-and-operator-handoff) when obtaining inputs for a repeat run.
 
 ### Endpoints and components
 
@@ -31,7 +31,7 @@ Implementation owners and configuration details are in [server transport](../../
 2. In the approved assistant, add the remote MCP URL `https://api.myshale.com/mcp` and select OAuth if prompted. For Hermes, use its remote server setup with that URL and OAuth. Use an interactive browser authorization for first use or when admin review is needed. A short connection test can time out at that screen. A compatible automatic-registration client needs no Shale client secret or scope entry from the employee. Other clients may need an operator-provided registration or a modern protocol setting. See the [client matrix](#e-independent-client-compatibility).
 3. In the browser, sign in to Shale normally or resume your current session. Confirm your tenant and account before consenting. If Shale shows **Check approval** and requests administrator action, ask your Shale administrator to review that exact application and scopes. Check once approval is complete, or start a fresh connection if the browser request or callback window expired. A fresh DCR registration can produce a different identity from the one they just approved, so retain the registered client profile while retrying.
 4. On **Authorize integration**, review the application, data access and account. Select **Approve access** or **Deny**. The assistant then exchanges the code and lists only enabled tools in scope. Case access remains subject to your Shale permissions, and the provider's downstream data handling remains governed by your organization's policy.
-5. Keep the saved connection profile for normal restart. The server supports renewing valid remembered authority after a browser sign-out, and only a successful tool handoff extends the 30-day idle deadline. This phase did not independently verify stock client restart on the successor. Use Shale web Settings **Connected apps** to disconnect your own connection, including when removing the entry from the assistant. Disconnect revokes future Shale access and cannot recall data the provider already received.
+5. Keep the saved connection profile for normal restart. The server supports renewing valid remembered authority after a browser sign-out, and only a successful tool handoff extends the 30-day idle deadline. Isolated successor acceptance verified saved stock Hermes restart and automatic OAuth rotation after natural access expiry through both CIMD and DCR. Use Shale web Settings **Connected apps** to disconnect your own connection, including when removing the entry from the assistant. Disconnect revokes future Shale access and cannot recall data the provider already received.
 
 ### Enable and manage as an administrator
 

@@ -1,11 +1,44 @@
 # MCP Phase 1 acceptance — November 30, 2026
 
-Phase 1 used `origin/codex/latest` at
+The initial Phase 1 run used `origin/codex/latest` at
 [`bba40a1b46b8844d27ac4209dc0327f695d6754e`](https://github.com/gseshadow/Shale/commit/bba40a1b46b8844d27ac4209dc0327f695d6754e).
 This is the test and evidence record for the [canonical architecture and operating guide](../architecture/ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map).
 No production endpoint, account, record, configuration, registration, deployment or tool change was involved.
 
-## Outcome and evidence levels
+## Resumed successor acceptance — November 30, 2026
+
+The resumed run started from `codex/latest` at `0c7946e96882d74a026965f64a856143e5e85f2d`, the merge of [PR #2010](https://github.com/gseshadow/Shale/pull/2010). Both supplied copies were 328,542 bytes and matched the pinned candidate SHA-256. The file remained private and the existing restricted schema parser ran against the approved bytes. The run used the TEST server identity on `shale.test`, loopback-only Developer SQL Server 2022 with verified TLS, nonce databases, restricted SQL identities and synthetic users and Case rows. The certificate, browser, client and evidence helpers stayed on the isolated fixture paths. Public Hermes CIMD metadata was fetched through the existing numeric-address fixture proxy with TLS verification. This is isolated acceptance evidence. SQL Server image digest was `sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f`.
+
+| Phase 1 requirement | Evidence |
+| --- | --- |
+| Fresh CIMD and DCR | Stock Hermes `v2026.9.24` completed the DCR discovery, registration, browser authorization, code exchange and modern tool discovery path. With CIMD advertised, stock Hermes used its published client identity and completed the same lifecycle. The legacy probe correctly gave way to modern discovery. |
+| Administrator and two employees | For each mechanism, the administrator approved the application once and separately consented. Two ordinary employees reached personal consent without a second tenant approval. Restricted SQL evidence independently attributed completed tool handoffs to all three principals in each mechanism. The other tenant saw a pending application for the same CIMD identity. |
+| Retained versus fresh DCR | A positive stock control copied only the synthetic public client's registration metadata into the two separate employee profiles. Each obtained its own consent and token. No personal credential or session was copied. Two other untouched profiles automatically received different client IDs and stopped at tenant approval. SQL recorded three DCR registrations and one approved application. Reusing a public registration this way was a controlled comparison. Ordinary employees should keep their own saved profile and follow their operator's approved setup. |
+| Actual authorized tool delivery | Stock Hermes handlers returned a verified nonempty synthetic search and the expected minimized synthetic overview for the administrator and both employees. The output bodies stayed private. Aggregate SQL evidence joined three distinct actors per mechanism to consumed handoffs and committed allowed-read audits. |
+| Existing web session and user denial | A synthetic employee signed into Shale in the same browser tab before initiating OAuth. The page reused the existing session, the employee denied consent, and the stock client received no credential. |
+| Restart and automatic refresh | New stock processes loaded the saved CIMD and retained DCR profiles and discovered both tools without a browser prompt. After access expired naturally, fresh stock processes rotated both stored OAuth credentials and delivered both tools for the DCR administrator and a CIMD employee. |
+| Individual and tenant revocation | The isolated live HTTP paths revoked one remembered OAuth connection while the other employee retained access, then revoked the DCR application as the current tenant administrator. The affected DCR access and refresh were denied and the independent CIMD connection still worked. The native owner Disconnect test separately checks the self-management path and owner boundary. |
+| Refresh reuse protection, deactivation and cross-tenant data denial | Eight targeted authoritative SQL tests passed. The successor rejected reuse of a rotated refresh token and denied the revoked descendant access. Account deactivation blocked tool admission and refresh for that employee while a second employee retained access. The second tenant retained its own authority and could not read the first tenant’s Case. |
+| Existing pre-registered flows | The already-registered public client completed a fresh S256 authorization and an authorized tool call over HTTP on the same successor fixture. A separate TLS-validated loopback SQL endpoint test passed the existing pre-registered pinned RS256 proof, S256, refresh rotation, assertion reuse checks and rejection contract. |
+| Fixture teardown | The browser and loopback front end exited and the private stock profiles were retired. Before removing the task-owned SQL Server container, read-only catalog checks confirmed zero remaining fixture databases and logins. |
+
+The first native test attempt failed closed at deployment-timezone verification before scenario assertions. The fixture's SQL Server used UTC and the Maven JVM initially inherited a different timezone. The rerun used `TZ=Etc/UTC` and `-Duser.timezone=Etc/UTC` to match the fixture. The initial scripted stock enable-tools prompt timed out after successful token issuance and discovery. A stock save from the existing OAuth cache completed without another personal consent. One initial retained-DCR browser attempt ended after consent presentation and before a confirmed callback. The retained-registration cases subsequently completed for both employees. Prior PR #2009 component and transport results remain historical evidence at their recorded scope.
+
+**Phase 1 passes at isolated successor scope.** The [closed successor evidence](evidence/mcp-phase1/successor.json) retains outcome labels, counts and timing without credentials, callback values, application or user identifiers, or synthetic Case output. No production change, deployment or Phase 2 implementation occurred.
+
+### Targeted reproduction
+
+Use the [C2 successor instructions](../../build/universal-mcp-pr-c2/README.md#phase-1-successor-mode), RSA certificate and truststore in a private local directory, and the approved candidate. Set the existing `LOCAL_DISPOSABLE_AI` opt-in and exact fixture SHA. Match the JVM timezone to the disposable SQL Server timezone. Use method-only selection so the authoritative suite does not repeat unrelated historical scenarios:
+
+```sh
+TZ=Etc/UTC mvn -B -ntp -Duser.timezone=Etc/UTC -pl shale-data -am \
+  '-Dtest=AiUntilRevokedPublicLocalSqlServerTest#untilRevokedNativeOAuthCaseRefreshLogoutAndTenantRevocation+untilRevokedMissingGrantAndRequiredAuditFailureStayDenied+untilRevokedCimdPublicationUsesPersistentBrowserTokenAndCaseAuthority+sameDcrApplicationNeedsOneTenantApprovalAndThreeIndependentConsents+freshDcrRegistrationsWithIdenticalMetadataHaveSeparateTenantTrust+cimdSamePublishedIdentityReusesApprovalForSeparateEmployees+rememberedTwoTenantToolsRotationAndWebsiteLogout+deactivatedEmployeeLosesToolAndRefreshWhileAnotherEmployeeRetainsAccess' \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The additional confidential continuity invocation used `-pl shale-server -am -Dshale.acceptance.production=true -Dtest=OAuthAuthorizationFlowTest#maintainedConfidentialEndpointRequiresPinnedJwtAndPkceAndRejectsReplayAcrossCodes -Dsurefire.failIfNoSpecifiedTests=false`, with the disposable CA in the forked JVM truststore. The production-mode flag selects the existing local TLS test composition. The database target stayed loopback. The two Phase 1 browser/ingress guard tests and `git diff --check` passed.
+
+## Initial PR #2009 outcomes and evidence levels
 
 | Stage | Result and boundary |
 | --- | --- |
@@ -13,7 +46,7 @@ No production endpoint, account, record, configuration, registration, deployment
 | Focused wire and authorization policies | PASS for the executed Java suite. It covers protected-resource and AS discovery, feature gates, scoped catalog behavior, actual modern wire, legacy rejection, token/PKCE/resource rules, pinned assertions, DCR request/response profile, consent transport and the remembered owner controller. These are component and local transport cases. |
 | Employee browser flow | PASS for four added React tests with mocked service responses. Each of two employee actors goes directly from an approved CIMD or DCR response to a separate personal consent, without a tenant approval mutation. Existing tests cover pending ordinary employee, administrator approval, explicit denial, session teardown and callback behavior. They do not establish that SQL or the stock client produced those responses. |
 | Tenant trust and separate employee grants on current schema | BLOCKED before SQL. Added current-contract scenarios for one admin followed by two employees on shared CIMD and retained DCR identities, independent attribution, scoped owner Disconnect, a different tenant and persisted service composition across logout and refresh. Maven compiles them. The existing suite stopped at its fixture assumption, with zero native successor tests executed. |
-| Fresh DCR installations | The source assigns a new registration ID and application row to each successful registration. Independent fresh profiles with identical metadata are expected to trigger separate approvals if each performs DCR. The added native test verifies this at the SQL boundary when the fixture is available. The current stock end-to-end result is open. |
+| Fresh DCR installations | The source assigns a new registration ID and application row to each successful registration. Independent fresh profiles with identical metadata are expected to trigger separate approvals if each performs DCR. The added native test verifies this at the SQL boundary when the fixture is available. Stock end-to-end confirmation was still open at that checkpoint. |
 | Real browser, current SQL and tools | BLOCKED. Fresh stock CIMD, DCR, pre-registered public/confidential continuity, login with real synthetic accounts, resumed WEB authorization, employee revocation and attribution, real tool handoff, refresh/reuse, deactivation and restart without browser login or personal re-consent on the current contract require the disposable fixture. Existing predecessor and local policy evidence remains valid at its own scope. |
 
 The fixture expects the approved schema-only SQL export with SHA-256
@@ -24,7 +57,7 @@ substitute schema was used. Docker could fetch SQL Server, but no SQL container 
 
 ## Fixture recovery and operator handoff
 
-**Phase 1 remains blocked before SQL.** The recovery review used `codex/latest` at
+**Historical operator handoff.** Phase 1 was blocked before the candidate was supplied. The recovery review used `codex/latest` at
 `855e4691ac3b6cd2e0f472ede34c93a3db24fb58`, the merge of [PR #2009](https://github.com/gseshadow/Shale/pull/2009).
 It checked both prior attachment locations, available workspace and scratch files by name, size and hash, and the available Git history for the two artifact names. Neither approved file was accessible. The Windows location below is a recorded operator path and has not been checked from this environment. No Azure or SQL connection or new acceptance run occurred. Previously recorded test results above retain their original scope.
 Offline validation confirmed that the PowerShell block rejects a wrong-hash file and stops without a verified file, and that the existing preparer rejects a wrong source before writing derived SQL.
@@ -128,7 +161,6 @@ The existing local JDK 21/Maven wrapper was used. Run these from the repository 
 
 The [sanitized evidence](evidence/mcp-phase1/summary.json) contains only approved execution stages
 and timings. For the blocked run, follow the [successor fixture instructions](../../build/universal-mcp-pr-c2/README.md#phase-1-successor-mode).
-Run the existing `AiUntilRevokedPublicLocalSqlServerTest` and the stock browser matrix once the exact
-export and disposable TLS setup are available. Preserve no raw logs, callback URLs, private profiles,
+The resumed run above records execution of the targeted `AiUntilRevokedPublicLocalSqlServerTest` methods and the stock browser matrix with the exact export and disposable TLS setup. Preserve no raw logs, callback URLs, private profiles,
 credentials or Case results in Git. The next bounded prompt in the canonical guide gates changes on
 this remaining evidence.

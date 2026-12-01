@@ -1,6 +1,6 @@
 import json,ssl,urllib.request,urllib.parse,urllib.error,time,secrets,hashlib,base64
 from pathlib import Path
-root=Path('/workspace/Shale');p=root/'work/pr-c2-harness';base='https://shale.test'
+root=Path(__file__).resolve().parents[2];p=root/'work/pr-c2-harness';base='https://shale.test'
 context=ssl.create_default_context(cafile=str(p/'ca.crt'));client=urllib.request.build_opener(urllib.request.ProxyHandler({'https':'http://127.0.0.1:18081'}),urllib.request.HTTPSHandler(context=context))
 def request(path,body=None,bearer=None,kind='form'):
  global last_retry_after;last_retry_after=None

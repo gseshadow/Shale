@@ -138,6 +138,29 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         }
     }
 
+    @Test void deactivatedEmployeeLosesToolAndRefreshWhileAnotherEmployeeRetainsAccess() throws Exception {
+        var registration = register();
+        var client = registration.identifier().value();
+        approve(registration, 7, 71, 71);
+        var first = dcrRedeem(client, dcrConsent(client, 7, 72));
+        var second = dcrRedeem(client, dcrConsent(client, 7, 73));
+
+        try (var cases = externalCases()) {
+            disclosure(cases, first.accessToken(), 7, 72, 100);
+            try (var c = owner(db); var statement = c.prepareStatement(
+                    "UPDATE dbo.Users SET is_deleted=1 WHERE ShaleClientId=? AND Id=?")) {
+                statement.setInt(1, 7);
+                statement.setInt(2, 72);
+                assertEquals(1, statement.executeUpdate(), "Deactivate exactly the synthetic employee");
+            }
+            assertThrows(RuntimeException.class, () -> cases.authenticate(first.accessToken(),
+                    System.nanoTime() + 8_000_000_000L));
+            assertThrows(RuntimeException.class, () -> external("v2issuer", 7, 72)
+                    .refresh(first.refreshToken(), client, null, null, null, null));
+            disclosure(cases, second.accessToken(), 7, 73, 100);
+        }
+    }
+
     @Test void freshDcrRegistrationsWithIdenticalMetadataHaveSeparateTenantTrust() throws Exception {
         var approved = register();
         approve(approved, 7, 71, 71);
