@@ -64,6 +64,14 @@ describe('authenticated responsive shell composition', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
     expect(api.getCurrentUser).not.toHaveBeenCalled();
   });
+  it('focuses Connected apps when the desktop destination opens in a verified web session', async () => {
+    beta('/settings#connected-apps');
+    const heading = await screen.findByRole('heading', { name: 'Connected apps' });
+    expect(document.activeElement).toBe(heading);
+    expect(window.location.hash).toBe('#connected-apps');
+    expect(api.getCurrentUser).toHaveBeenCalledWith('test-token', expect.any(AbortSignal));
+    expect(api.login).not.toHaveBeenCalled();
+  });
   it('keeps task completion authoritative and separate from native card navigation', async () => {
     vi.mocked(api.listAssignedTasks).mockResolvedValue([{ id: 12, caseId: 1, title: 'Synthetic task', caseName: 'Example', priorityId: null, dueAt: null, completedAt: null }]);
     vi.mocked(api.completeTask).mockResolvedValue({ id: 12, completedAt: '2026-10-08T10:00:00' } as api.TaskDetail);
@@ -282,6 +290,16 @@ describe('verified login return restoration', () => {
   beforeEach(() => {
     vi.mocked(browserCredentialStore.read).mockReturnValue(null);
     vi.mocked(api.login).mockResolvedValue({ authenticated: true, tokenType: 'Bearer', expiresInSeconds: 3600, user, accessToken: 'new-test-token' });
+  });
+  it('returns to Connected apps after ordinary verified sign-in from the desktop destination', async () => {
+    beta('/settings#connected-apps');
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(screen.queryByRole('region', { name: 'Connected apps' })).toBeNull();
+    submitLogin();
+    const heading = await screen.findByRole('heading', { name: 'Connected apps' });
+    expect(document.activeElement).toBe(heading);
+    expect(window.location.pathname + window.location.hash).toBe('/settings#connected-apps');
+    expect(api.getCurrentUser).toHaveBeenCalledWith('new-test-token', expect.any(AbortSignal));
   });
   it.each([
     ['/cases/7?page=2#details', 'Case Detail', api.getCaseDetail],

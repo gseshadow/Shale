@@ -40,6 +40,10 @@
         <SettingsManagementRow fx:id="devicesSessionsRow" title="My Sessions"
             description="Review and sign out your durable Shale sessions." actionText="Open"/>
         <VBox fx:id="devicesSessionsContent" visible="false" managed="false" styleClass="settings-inline-content"/>
+        <SettingsManagementRow fx:id="aiConnectionsRow" title="AI Connections"
+            description="Review or disconnect your own AI connections in Shale Web." actionText="Open in browser"/>
+        <Label fx:id="aiConnectionsStatusLabel" visible="false" managed="false" wrapText="true"
+            styleClass="settings-state-message"/>
         <SettingsManagementRow fx:id="customDictionaryRow" title="Custom Dictionary"
             description="Manage words accepted by Shale’s spelling tools." actionText="Manage"/>
         <SettingsManagementRow fx:id="automaticUpdatesRow" title="Automatic Updates" description="Allow overnight evaluation while Shale is left running and idle." actionText="Open"/>

@@ -5,8 +5,8 @@ import { activeDestination, destinations } from './navigation';
 import type { NavigationAdapter } from './navigation';
 import { routes } from '../app/routeRegistry';
 
-export function ResponsiveShell({ children, path, navigationKey = path, navigationAdapter, utilities, identity, caption }: {
-  children: ReactNode; path: string; navigationKey?: string; navigationAdapter?: NavigationAdapter; utilities?: ReactNode; identity: ReactNode; caption?: ReactNode;
+export function ResponsiveShell({ children, path, navigationKey = path, navigationAdapter, utilities, identity, caption, focusTargetId }: {
+  children: ReactNode; path: string; navigationKey?: string; navigationAdapter?: NavigationAdapter; utilities?: ReactNode; identity: ReactNode; caption?: ReactNode; focusTargetId?: string;
 }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
@@ -29,9 +29,11 @@ export function ResponsiveShell({ children, path, navigationKey = path, navigati
     if (previousNavigation.current !== navigationKey) {
       previousNavigation.current = navigationKey;
       if (isCompact && disclosure.current) disclosure.current.open = false;
-      main.current?.focus({ preventScroll: true });
+      const target = focusTargetId ? document.getElementById(focusTargetId) : null;
+      if (target && main.current?.contains(target)) target.focus();
+      else main.current?.focus({ preventScroll: true });
     }
-  }, [navigationKey, isCompact]);
+  }, [navigationKey, isCompact, focusTargetId]);
   const current = navigationAdapter ? navigationAdapter.activeDestination(path) : activeDestination(path);
   const linkTo = navigationAdapter?.linkTo;
   return <div className="shale-shell">

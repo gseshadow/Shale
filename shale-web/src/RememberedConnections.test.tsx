@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RememberedConnections } from './RememberedConnections';
 import * as api from './api';
@@ -45,7 +45,8 @@ it('loads only on request and disconnects only after a separate explicit click',
  expect(api.disconnectRememberedConnection).not.toHaveBeenCalled();
  vi.mocked(api.listRememberedConnections).mockResolvedValue([{...row,state:'DISCONNECTED'}]);
  fireEvent.click(screen.getByRole('button',{name:'Disconnect Hermes'}));
- await screen.findByText('DISCONNECTED');
+ await screen.findByText('Disconnected', { exact: true });
+ expect(screen.getByText(/Hermes is disconnected/).getAttribute('role')).toBe('status');
  expect(api.disconnectRememberedConnection).toHaveBeenCalledWith('synthetic',row.connectionId,expect.any(AbortSignal));
  expect(screen.queryByRole('button',{name:'Disconnect Hermes'})).toBeNull();
 });
@@ -59,6 +60,81 @@ it('reports an uncertain disconnect without claiming success or retrying', async
  expect(screen.queryByText('synthetic private detail')).toBeNull();
  expect(api.disconnectRememberedConnection).toHaveBeenCalledTimes(1);
  expect(api.listRememberedConnections).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('button',{name:'Disconnect Hermes'})).toBeNull();
+ vi.mocked(api.listRememberedConnections).mockResolvedValue([{...row, state:'DISCONNECTED'}]);
+ fireEvent.click(screen.getByRole('button',{name:'Reload connections'}));
+ await screen.findByText('Disconnected', { exact: true });
+ expect(api.disconnectRememberedConnection).toHaveBeenCalledTimes(1);
+});
+
+it('shows each connection’s authoritative consent, granted scopes, last use and status', async () => {
+  const lastUsedAt = '2026-11-15T16:00:00Z';
+  vi.mocked(api.listRememberedConnections).mockResolvedValue([
+    {...row, scopeMask:1, lastUsedAt},
+    {...row, connectionId:'22222222-2222-4222-8222-222222222222', clientName:'Expired App', scopeMask:2, state:'EXPIRED'},
+    {...row, connectionId:'33333333-3333-4333-8333-333333333333', clientName:'Revoked App', state:'DISCONNECTED'},
+  ]);
+  render(<RememberedConnections accessToken="synthetic" />);
+  fireEvent.click(screen.getByRole('button', {name:'Reload connections'}));
+  const [active, expired, revoked] = within(await screen.findByRole('list', {name:'Your remembered AI connections'})).getAllByRole('listitem').filter(item => item.tagName === 'ARTICLE').map(item => within(item));
+  expect(active.getByText('Active', {exact:true})).toBeTruthy();
+  expect(active.getByText(new Date(row.consentedAt).toLocaleString()).getAttribute('datetime')).toBe(row.consentedAt);
+  expect(active.getByText(new Date(lastUsedAt).toLocaleString()).getAttribute('datetime')).toBe(lastUsedAt);
+  expect(active.getByText(new Date(row.idleExpiresAt).toLocaleString()).getAttribute('datetime')).toBe(row.idleExpiresAt);
+  expect(active.getByText('(cases.search)')).toBeTruthy();
+  expect(active.queryByText('(cases.overview.read)')).toBeNull();
+  expect(active.getByRole('button', {name:'Disconnect Hermes'})).toBeTruthy();
+  expect(expired.getByText('Expired', {exact:true})).toBeTruthy();
+  expect(expired.getByText('(cases.overview.read)')).toBeTruthy();
+  expect(expired.queryByText('(cases.search)')).toBeNull();
+  expect(expired.getByText('No successful use yet')).toBeTruthy();
+  expect(expired.queryByRole('button')).toBeNull();
+  expect(revoked.getByText('Disconnected', {exact:true})).toBeTruthy();
+  expect(revoked.getByText('(cases.search)')).toBeTruthy();
+  expect(revoked.getByText('(cases.overview.read)')).toBeTruthy();
+  expect(revoked.queryByRole('button')).toBeNull();
+});
+
+it('keeps confirmed revocation distinct from a network interruption during readback', async () => {
+  vi.mocked(api.listRememberedConnections).mockResolvedValueOnce([row]).mockRejectedValueOnce(new TypeError('interrupted'));
+  vi.mocked(api.disconnectRememberedConnection).mockResolvedValue();
+  render(<RememberedConnections accessToken="synthetic" />);
+  fireEvent.click(screen.getByRole('button', {name:'Reload connections'}));
+  const disconnect = await screen.findByRole('button', {name:'Disconnect Hermes'});
+  fireEvent.click(disconnect);
+  fireEvent.click(disconnect);
+  expect((await screen.findByRole('alert')).textContent).toContain('network connection was interrupted');
+  expect(screen.getByText(/Hermes is disconnected/).getAttribute('role')).toBe('status');
+  expect(screen.queryByRole('button', {name:'Disconnect Hermes'})).toBeNull();
+  expect(api.disconnectRememberedConnection).toHaveBeenCalledTimes(1);
+});
+
+it('clears the active action after confirmed disconnection while readback is still pending', async () => {
+  let finishReadback!: (rows: api.RememberedConnection[]) => void;
+  vi.mocked(api.listRememberedConnections).mockResolvedValueOnce([row])
+    .mockImplementationOnce(() => new Promise(resolve => { finishReadback = resolve; }));
+  vi.mocked(api.disconnectRememberedConnection).mockResolvedValue();
+  render(<RememberedConnections accessToken="synthetic" />);
+  fireEvent.click(screen.getByRole('button', {name:'Reload connections'}));
+  fireEvent.click(await screen.findByRole('button', {name:'Disconnect Hermes'}));
+  await screen.findByText('Disconnected', {exact:true});
+  expect(screen.queryByRole('button', {name:'Disconnect Hermes'})).toBeNull();
+  expect(screen.getByText(/Hermes is disconnected/)).toBeTruthy();
+  await act(async () => finishReadback([{...row, state:'DISCONNECTED'}]));
+});
+
+it('reports a lost disconnect response as uncertain without confirming or replaying it', async () => {
+  vi.mocked(api.listRememberedConnections).mockResolvedValue([row]);
+  vi.mocked(api.disconnectRememberedConnection).mockRejectedValue(new TypeError('network dropped after request'));
+  render(<RememberedConnections accessToken="synthetic" />);
+  fireEvent.click(screen.getByRole('button', {name:'Reload connections'}));
+  fireEvent.click(await screen.findByRole('button', {name:'Disconnect Hermes'}));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('network connection was interrupted');
+  expect(alert.textContent).toContain('Disconnect could not be confirmed');
+  expect(screen.queryByText(/Hermes is disconnected/)).toBeNull();
+  expect(api.disconnectRememberedConnection).toHaveBeenCalledTimes(1);
+  expect(api.listRememberedConnections).toHaveBeenCalledTimes(1);
 });
 it('discards an old owner response after session replacement', async () => {
  let resolve!: (value:typeof row[])=>void;
