@@ -109,6 +109,10 @@ Review these exact SQL batches in execution order. Supply parameters through the
 Use the same Web deployment CLI private token process for release and rollback. Publish only the reviewed build to the confirmed existing production Web resource.
 
 ```powershell
+$currentManifest = @(Get-ChildItem -LiteralPath $webCandidate -Recurse -File | Sort-Object FullName | Get-FileHash)
+if (Compare-Object -ReferenceObject $webManifest -DifferenceObject $currentManifest -Property Path,Hash) {
+    throw 'Candidate Web files changed after review'
+}
 $webSecret = Read-Host 'Existing production Static Web Apps deployment token (private)' -AsSecureString
 try {
     $env:SWA_CLI_DEPLOYMENT_TOKEN = [pscredential]::new('swa', $webSecret).GetNetworkCredential().Password
@@ -134,7 +138,7 @@ Run the [Hermes and ChatGPT acceptance steps](#5-synthetic-only-live-client-acce
 
 ## 5. Synthetic-only live client acceptance
 
-1. Confirm the retained synthetic tenant and approved test account in the production Shale Web UI before opening either OAuth flow. Reconcile the exact tenant association, Case access and synthetic canary record with the operator. Use a test account whose visible Case set contains only reviewed synthetic data. Use a separate signed-out browser profile. Stop at a tenant, account, scope, client identity, or Case-data mismatch. Never use a real Shale tenant login, broad prompt, real Case identifier, or real user data in ChatGPT. Verify the selected private ChatGPT workspace and its data-handling controls before authorizing.
+1. Confirm the retained synthetic tenant and approved test account in the production Shale Web UI before opening either OAuth flow. Reconcile the exact tenant association, Case access and synthetic canary record with the operator. Use a test account whose visible Case set contains only reviewed synthetic data. Verify every exposed field of the canary, including assigned user display names. Use a separate signed-out browser profile. Stop at a tenant, account, scope, client identity, or Case-data mismatch. Never use a real Shale tenant login, broad prompt, real Case identifier, or real user data in ChatGPT. Verify the selected private ChatGPT workspace and its data-handling controls before authorizing.
 2. On MedicalLNC use a fresh approved test-only Hermes profile and preserve the existing entry. Read the installed version and help, then use the stock interactive path to avoid the short test timeout. If the installed release has different flags, use its documented equivalents and record them.
 
    ```powershell
@@ -148,12 +152,12 @@ Run the [Hermes and ChatGPT acceptance steps](#5-synthetic-only-live-client-acce
 
    If `mcp add` already completed browser sign-in, continue with discovery using that saved identity. Approve the exact synthetic tenant application as its admin and separately consent with the synthetic employee. Retain the saved profile for restart. Note the observed CIMD or DCR mechanism. Do not change production advertisement to force the other mechanism.
 3. In the selected private ChatGPT workspace, choose **Plugins → + → Add custom MCP server**, paste `https://api.myshale.com/mcp`, select OAuth and prefer CIMD when offered. Use the approved private draft/tool scan surface. Reuse the same plugin during approvals. Before any Case call, verify the effective Shale tenant, actor and Case-only scopes and the discovered names `search_cases` and `get_case_overview`. Keep the connector private. Confirm the expected client document/callback and issuer/resource without storing sensitive URLs or credentials.
-4. In each client, search by the one preverified synthetic canary, limiting the request to one hit. Open its overview only after confirming the hit and intended Case identifier. If the canary is absent/ambiguous or any output appears outside the synthetic envelope, stop and close the affected draft/connection using Shale's scoped Disconnect. Treat any potential real disclosure as an incident. Compare only approved synthetic fields against expectations. A Shale-authorized observer reconciles the committed Case read and handoff audit to the synthetic actor, tenant, client and operation. Retain only sanitized pass/fail, client version, mechanism, protocol/status, timing and internal correlation.
+4. In each client, request `search_cases` with `{"query":"<verified unique synthetic Case name>","page":0}`. Expect exactly one result and `hasMore=false`. Avoid pagination. Confirm that the returned Case ID matches the operator’s preverified synthetic ID, then request `get_case_overview` with that integer as `caseId`. If the canary is absent/ambiguous or any output appears outside the synthetic envelope, stop and close the affected draft/connection using Shale's scoped Disconnect. Treat any potential real disclosure as an incident. Compare only approved synthetic fields against expectations. A Shale-authorized observer reconciles the committed Case read and handoff audit to the synthetic actor, tenant, client and operation. Retain only sanitized pass/fail, client version, mechanism, protocol/status, timing and internal correlation.
 5. Reopen each client from its own saved authorization after natural access expiry and repeat the exact synthetic read to verify rotation. After separate approval, disconnect only the new synthetic acceptance connection and confirm no next call succeeds. Leave the original operator grant, app approvals and tenant policy in place. Test replay, cross-tenant queries, faults, account deactivation and tenant disable only in isolated SQL.
 
 ## 6. Containment and rollback
 
-If activation or a stage fails, use the latest state directory with the same Windows account. Run OFF recovery first. It tries independently to fence SQL and restore app OFF, so failure in one branch does not skip the other. Date/record the result. Never load the historical standing OFF packet for this change. That packet can disable a tenant and revoke its downstream authority.
+If activation or a stage fails, use the latest state directory with the same Windows account. Run OFF recovery first. A failed reactivation attempts automatic OFF containment. The explicit OFF stage also tries independently to fence SQL and restore app OFF, so failure in one branch does not skip the other. Date/record the result. Never load the historical standing OFF packet for this change. That packet can disable a tenant and revoke its downstream authority.
 
 ```powershell
 & $runner -Stage RecoverOff -StateDirectory $state
