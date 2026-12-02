@@ -12,6 +12,14 @@ public final class McpCatalogVerifierServingChecks {
     public static void run(String url,String token,Phase3b7FaultSource.Owner owner,String ai,String catalog)throws Exception {
         try(var client=HttpClient.newHttpClient()) {
             assertEquals(200,send(client,url,token).statusCode());
+            for(String tool:List.of("search_cases","get_case_overview")) {
+                var response=send(client,url,token,tool);
+                assertEquals(200,response.statusCode(),"The enabled MCP transport must serve "+tool);
+                var result=new tools.jackson.databind.ObjectMapper().readTree(response.body()).path("result");
+                assertFalse(result.path("isError").asBoolean(),"The authorized synthetic Case call must succeed");
+                assertTrue(result.path("structuredContent").toString().contains("Direct overview"),
+                        "The enabled tool must return the authorized synthetic Case");
+            }
             for(String[] fault:authorityFaults(ai,catalog)) {
                 try(var c=owner.open();var s=c.createStatement()){s.execute(fault[0]);}
                 try {
@@ -24,9 +32,9 @@ public final class McpCatalogVerifierServingChecks {
             String[] fault=publicFaults().getFirst();
             try(var connection=owner.open();var statement=connection.createStatement()){statement.execute(fault[0]);}
             try {
-                assertThrows(IllegalStateException.class,McpConfinedClientFixture::recheckInstallation);
-                for(boolean overview:List.of(false,true)) {
-                    var denied=send(client,url,token,overview);assertEquals(503,denied.statusCode());
+                McpConfinedClientFixture.recheckInstallation();
+                for(String operation:List.of("server/discover","get_case_overview")) {
+                    var denied=send(client,url,token,operation);assertEquals(503,denied.statusCode());
                     assertFalse(denied.body().contains("structuredContent"));assertFalse(denied.body().contains("Direct overview"));
                 }
             } finally {try(var connection=owner.open();var statement=connection.createStatement()){statement.execute(fault[1]);}}
@@ -63,15 +71,20 @@ public final class McpCatalogVerifierServingChecks {
                 new String[]{"GRANT SELECT ON dbo.Cases TO public WITH GRANT OPTION","REVOKE SELECT ON dbo.Cases FROM public CASCADE"});
     }
     private static HttpResponse<String> send(HttpClient client,String url,String token)throws Exception {
-        return send(client,url,token,false);
+        return send(client,url,token,"server/discover");
     }
-    private static HttpResponse<String> send(HttpClient client,String url,String token,boolean overview)throws Exception {
-        String method=overview?"tools/call":"server/discover";
+    private static HttpResponse<String> send(HttpClient client,String url,String token,String operation)throws Exception {
+        boolean toolCall=!operation.equals("server/discover");
+        String method=toolCall?"tools/call":operation;
         var params=new java.util.LinkedHashMap<String,Object>();
         params.put("_meta",Map.of("io.modelcontextprotocol/protocolVersion",McpGate.PROTOCOL,"io.modelcontextprotocol/clientCapabilities",Map.of()));
-        if(overview){params.put("name","get_case_overview");params.put("arguments",Map.of("caseId",100));}
+        if(toolCall) {
+            params.put("name",operation);
+            params.put("arguments",operation.equals("search_cases")?Map.of("query","Direct overview","page",0):Map.of("caseId",100));
+        }
         String body=new tools.jackson.databind.ObjectMapper().writeValueAsString(Map.of("jsonrpc","2.0","id","catalog-drift","method",method,"params",params));
-        var request=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Accept","application/json").header("MCP-Protocol-Version",McpGate.PROTOCOL).header("Mcp-Method",method).POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        return client.send(request,HttpResponse.BodyHandlers.ofString());
+        var request=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Accept","application/json").header("MCP-Protocol-Version",McpGate.PROTOCOL).header("Mcp-Method",method).POST(HttpRequest.BodyPublishers.ofString(body));
+        if(toolCall)request.header("Mcp-Name",operation);
+        return client.send(request.build(),HttpResponse.BodyHandlers.ofString());
     }
 }

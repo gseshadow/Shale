@@ -14,9 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Scoped two-client regression over production proof/SQL/transport. Explicit loopback fixture TLS only. */
 public final class McpConfinedClientFixture {
-    private static final ThreadLocal<McpAiCaseData> INSPECTION=new ThreadLocal<>();
-    public static void inspectInstallation() { INSPECTION.get().attestation(System.nanoTime()+10_000_000_000L).verify(); }
-    public static void recheckInstallation() { INSPECTION.get().ready(System.nanoTime()+10_000_000_000L); }
+    private record Installation(McpAiCaseData data,McpInstallationMonitor monitor) {}
+    private static final ThreadLocal<Installation> INSPECTION=new ThreadLocal<>();
+    public static void inspectInstallation() { INSPECTION.get().data().attestation(System.nanoTime()+10_000_000_000L).verify(); }
+    public static void recheckInstallation() { INSPECTION.get().monitor().refresh(); }
 
     @FunctionalInterface public interface ServingCheck { void run(String url)throws Exception; }
     public static void verify(DataSource ai,DataSource catalog,List<DataSource> forbidden,String database,String token,String expiryToken,String kind,Path temp)throws Exception {
@@ -75,11 +76,17 @@ public final class McpConfinedClientFixture {
             var body=new FilterDef();body.setFilterName("body");body.setAsyncSupported("true");body.setFilter(new McpBodyFilter());tc.addFilterDef(body);
             var bodyMapping=new FilterMap();bodyMapping.setFilterName("body");bodyMapping.addURLPattern("/mcp");bodyMapping.setDispatcher("REQUEST");bodyMapping.setDispatcher("ASYNC");tc.addFilterMapBefore(bodyMapping);
             tomcat.start();String url="http://127.0.0.1:"+tomcat.getConnector().getLocalPort()+"/mcp";
-            INSPECTION.set(context.getBean(McpAiCaseData.class));
+            var monitor=context.getBean(McpInstallationMonitor.class);
+            if(production) {
+                monitor.refresh();
+                assertEquals("ready",context.getBean(McpCaseReadiness.class).state(),
+                        "The actual monitor must renew the production Case proof on the approved fixture");
+            }
+            INSPECTION.set(new Installation(context.getBean(McpAiCaseData.class),monitor));
             try { check.run(url); } finally { INSPECTION.remove(); }
             if(production) {
                 available.set(false);
-                assertThrows(IllegalStateException.class,()->context.getBean(McpAiCaseData.class).ready(System.nanoTime()+10_000_000_000L));
+                monitor.refresh();
                 assertEquals("not-ready",context.getBean(McpCaseReadiness.class).state());
                 try(var client=java.net.http.HttpClient.newHttpClient()) {
                     var request=java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).header("Authorization","Bearer "+"a".repeat(43)).header("Content-Type","application/json").header("Accept","application/json").POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build();

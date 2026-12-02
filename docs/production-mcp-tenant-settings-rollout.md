@@ -4,6 +4,8 @@
 
 Shale employees continue using the existing API and website. The current MCP operator is the sole live acceptance participant. Use the existing synthetic tenant on `https://api.myshale.com/mcp`. Keep the separate Azure acceptance application stopped. Destructive cases, fault injection, replay, two-tenant denial and disable tests belong to disposable SQL. This rollout offers tenant opt-in to eligible administrators. Tenant policy, exact application approval, personal consent and live Case authorization still govern each use. The catalog remains `search_cases` and `get_case_overview`.
 
+For a server-only release of PR #2018, use the [MCP lifecycle deployment and activation sequence](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery). Use the Hermes and ChatGPT procedures below for live synthetic acceptance after separate activation authorization. The Settings installation stages apply only to a separately scoped Settings rollout.
+
 ## 1. Review and build
 
 Start in the reviewed clean repository checkout on MedicalLNC, using PowerShell 7.5+, Java 21, Maven, the existing Windows Azure CLI and the approved Node/npm/SWA CLI versions. Use a checkout at the reviewed release SHA. Run each later command individually and require its stated evidence before continuing.

@@ -21,7 +21,8 @@ final class McpAiCaseData implements AutoCloseable {
     McpAiCaseData(Environment env,McpOAuthProperties identity,DataSources sources) {
         this(configuredData(env,sources),source(env,"shale.ai.data.verifier"),
                 List.of(sources.auth(),sources.runtime(),source(env,"shale.ai.oauth.bootstrap")),
-                env.getRequiredProperty("shale.ai.data.database"),identity,contract(env),com.shale.server.oauth.CimdRuntimeEligibility.contract(env));
+                env.getRequiredProperty("shale.ai.data.database"),identity,contract(env),com.shale.server.oauth.CimdRuntimeEligibility.contract(env),
+                env.getProperty("shale.ai.cimd.enabled",Boolean.class,false));
     }
     McpAiCaseData(DataSource data,DataSource verifier,List<DataSource> forbidden,String database,McpOAuthProperties identity) {
         this(data,verifier,forbidden,database,identity,AiCaseDataAttestation.Contract.V1);
@@ -30,16 +31,26 @@ final class McpAiCaseData implements AutoCloseable {
         this(data,verifier,forbidden,database,identity,contract,AiExternalContract.CIMD_V1);
     }
     McpAiCaseData(DataSource data,DataSource verifier,List<DataSource> forbidden,String database,McpOAuthProperties identity,AiCaseDataAttestation.Contract contract,AiExternalContract externalContract) {
+        this(data,verifier,forbidden,database,identity,contract,externalContract,false);
+    }
+    private McpAiCaseData(DataSource data,DataSource verifier,List<DataSource> forbidden,String database,McpOAuthProperties identity,
+            AiCaseDataAttestation.Contract contract,AiExternalContract externalContract,boolean combinedStartup) {
         this.externalContract=java.util.Objects.requireNonNull(externalContract);
         this.contract=java.util.Objects.requireNonNull(contract);
         this.data=java.util.Objects.requireNonNull(data);this.verifier=java.util.Objects.requireNonNull(verifier);
         this.forbidden=List.copyOf(forbidden);this.database=java.util.Objects.requireNonNull(database);this.identity=java.util.Objects.requireNonNull(identity);
         McpPayloadLogFilter.installSqlProtection();
-        ready(com.shale.data.config.InstallationVerificationBudget.deadline());
+        // The external composition attests this same predecessor before either boundary is published.
+        if(!combinedStartup)ready(com.shale.data.config.InstallationVerificationBudget.deadline());
     }
     void ready(long deadline) {
         installation.requireOpen();
-        try { attestation(deadline).verify();installation.verified(); }
+        try {
+            attestation(deadline).verify();
+            if(deadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted())
+                throw new AiInstallationReadiness.Unavailable();
+            installation.verified();
+        }
         catch(RuntimeException | Error failure) { installation.close();throw failure; }
     }
     void requireInstallationReady() { installation.requireReady(); }
@@ -48,7 +59,7 @@ final class McpAiCaseData implements AutoCloseable {
     @Override public void close() { installation.close(); }
     AiCaseDataAttestation attestation(long deadline) {
         return new AiCaseDataAttestation(McpJdbcDeadline.installation(data,deadline),McpJdbcDeadline.installation(verifier,deadline),
-                forbidden.stream().map(d->McpJdbcDeadline.installation(d,deadline)).toList(),database,identity.issuer(),identity.resource(),
+                forbidden.stream().map(d->McpJdbcDeadline.identityProbe(d,deadline)).toList(),database,identity.issuer(),identity.resource(),
                 identity.identity()==McpOAuthProperties.Identity.PRODUCTION,contract,externalContract);
     }
     AiCaseDataRequest authenticate(String token,long deadline) {

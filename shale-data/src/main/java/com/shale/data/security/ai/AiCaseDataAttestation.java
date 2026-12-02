@@ -92,14 +92,14 @@ public final class AiCaseDataAttestation {
             }
             // VIEW DEFINITION is a prerequisite, not an inference from an empty catalog.
             identityStep="VERIFIER_VISIBILITY";
-            requireOne(review,"SELECT HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION')");
+            requireCatalogVisibility(review);
             if(platform==Platform.AZURE_SQL_DATABASE) {
                 identityStep="CALLER_CONTAINED_AUTH";
                 contained(caller,review,identity);
                 identityStep="VERIFIER_CONTAINED_AUTH";
                 contained(review,review,catalogIdentity);
                 identityStep="AZURE_ISOLATION";
-                azureIsolation(review);
+                azureExternalRoutes(review);
             }
             identityStep="PUBLIC_AUTHORITY";
             publicAuthority(review);
@@ -191,10 +191,7 @@ public final class AiCaseDataAttestation {
             stage="MODULE_BODIES";
             verifyModules(review,definitions);
             stage="OWNERSHIP";
-            for(int token:tokens)try(var p=review.prepareStatement("SELECT (SELECT COUNT(*) FROM sys.schemas WHERE principal_id=?)+(SELECT COUNT(*) FROM sys.objects WHERE principal_id=?)+(SELECT COUNT(*) FROM sys.database_principals WHERE owning_principal_id=?)+(SELECT COUNT(*) FROM sys.database_permissions WHERE grantee_principal_id=? AND state='W')")) {
-                p.setQueryTimeout(AcceptanceVerificationBudget.querySeconds(3));for(int n=1;n<=4;n++)p.setInt(n,token);
-                try(var r=p.executeQuery()){if(!r.next()||r.getInt(1)!=0)throw refused();}
-            }
+            requireNoTokenOwnership(review,tokens);
             // Reject positive grants to the login itself, including column exceptions to role DENY.
             // Complete metadata comes from the verifier; AI metadata visibility is intentionally limited.
             try(var p=review.prepareStatement("SELECT COUNT(*) FROM sys.database_permissions WHERE grantee_principal_id=? AND NOT(class=0 AND permission_name='CONNECT' AND state='G')")) {
@@ -225,6 +222,26 @@ public final class AiCaseDataAttestation {
                     +" origin="+failureOrigin(failure)
                     +" elapsedMillis="+elapsedMillis+" interrupted="+Thread.currentThread().isInterrupted()+"]",
                     AiInstallationVerificationFailure.diagnostic(stage,(stage.equals("IDENTITY")||stage.equals("PLATFORM"))?identityStep:"NONE",kind,failureOrigin(failure),failure instanceof SQLException sql?sql.getErrorCode():0,elapsedMillis),null);
+        }
+    }
+    static void requireNoTokenOwnership(Connection review,List<Integer> tokens)throws SQLException {
+        // Use the caller's actual tokens with independent catalog visibility. Check each catalog
+        // once and stop looking as soon as any ownership or grant-option edge is found.
+        String values=String.join(",",Collections.nCopies(tokens.size(),"(?)"));
+        String sql="""
+                WITH CallerTokens(Id) AS (SELECT Id FROM (VALUES %s) AS v(Id))
+                SELECT CASE WHEN EXISTS(SELECT 1 FROM sys.schemas WHERE principal_id IN(SELECT Id FROM CallerTokens))
+                  OR EXISTS(SELECT 1 FROM sys.objects WHERE principal_id IN(SELECT Id FROM CallerTokens))
+                  OR EXISTS(SELECT 1 FROM sys.database_principals WHERE owning_principal_id IN(SELECT Id FROM CallerTokens))
+                  OR EXISTS(SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id IN(SELECT Id FROM CallerTokens) AND state='W')
+                THEN 1 ELSE 0 END
+                """.formatted(values);
+        try(var query=review.prepareStatement(sql)) {
+            query.setQueryTimeout(AcceptanceVerificationBudget.querySeconds(3));
+            for(int i=0;i<tokens.size();i++)query.setInt(i+1,tokens.get(i));
+            try(var rows=query.executeQuery()) {
+                if(!rows.next()||rows.getInt(1)!=0||rows.wasNull()||rows.next())throw refused();
+            }
         }
     }
     /** Same independently visible bodies and execution/ownership checks, with bounded transport. */
@@ -306,8 +323,11 @@ public final class AiCaseDataAttestation {
     static Platform platform(Connection c)throws SQLException {
         try(var s=statement(c);var r=s.executeQuery("SELECT CONVERT(int,SERVERPROPERTY('EngineEdition'))")) {
             if(!r.next())throw refused();int edition=r.getInt(1);if(r.wasNull()||r.next())throw refused();
-            return switch(edition) {case 2,3,4,8 -> Platform.SQL_SERVER_OR_MI;case 5 -> Platform.AZURE_SQL_DATABASE;default -> throw refused();};
+            return platform(edition);
         }
+    }
+    static Platform platform(int edition) {
+        return switch(edition) {case 2,3,4,8 -> Platform.SQL_SERVER_OR_MI;case 5 -> Platform.AZURE_SQL_DATABASE;default -> throw refused();};
     }
     private static Identity identity(Connection c,Platform platform)throws SQLException {
         return identity(c,platform,true);
@@ -342,15 +362,26 @@ public final class AiCaseDataAttestation {
         }
     }
     static void azureIsolation(Connection review)throws SQLException {
+        requireCatalogVisibility(review);
+        azureExternalRoutes(review);
+    }
+    private static void requireCatalogVisibility(Connection review)throws SQLException {
+        requireOne(review,"SELECT HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION')");
+    }
+    private static void azureExternalRoutes(Connection review)throws SQLException {
         // VIEW DEFINITION covers these catalogs. Credentials have a different visibility rule:
         // never query their filtered catalog here and claim absence (see Stage 0 operator gate).
-        requireOne(review,"SELECT HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION')");
-        requireZero(review,"SELECT COUNT(*) FROM sys.external_data_sources");
-        requireZero(review,"SELECT COUNT(*) FROM sys.external_tables");
         // Reject all synonyms, including unresolved names; do not parse identifier strings.
-        requireZero(review,"SELECT COUNT(*) FROM sys.synonyms");
-        requireZero(review,"SELECT COUNT(*) FROM sys.sql_expression_dependencies WHERE referenced_server_name IS NOT NULL OR referenced_database_name IS NOT NULL");
-        requireZero(review,"SELECT COUNT(*) FROM sys.databases WHERE database_id=DB_ID() AND (is_trustworthy_on<>0 OR is_db_chaining_on<>0)");
+        requireZero(review,"""
+                SELECT CASE WHEN EXISTS(SELECT 1 FROM sys.external_data_sources)
+                  OR EXISTS(SELECT 1 FROM sys.external_tables)
+                  OR EXISTS(SELECT 1 FROM sys.synonyms)
+                  OR EXISTS(SELECT 1 FROM sys.sql_expression_dependencies
+                            WHERE referenced_server_name IS NOT NULL OR referenced_database_name IS NOT NULL)
+                  OR EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID()
+                            AND (is_trustworthy_on<>0 OR is_db_chaining_on<>0))
+                THEN 1 ELSE 0 END
+                """);
     }
     static void publicAuthority(Connection review)throws SQLException {
         // Exact verifier role/own grants do not exclude authority inherited through public.

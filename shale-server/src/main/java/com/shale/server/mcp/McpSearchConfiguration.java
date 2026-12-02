@@ -13,8 +13,8 @@ public class McpSearchConfiguration {
     @Bean McpSearchHandler mcpSearchHandler(McpCaseCompositionPolicy policy,McpAiCaseData data,
             org.springframework.beans.factory.ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> cimd) {
         policy.requireHandler("shale.ai.mcp.search-cases-enabled");
-        data.requireInstallationReady();
         var external=cimd==null?null:cimd.getIfAvailable();
+        data.requireInstallationReady();
         return new McpSearchHandler((deadline,request)->external!=null&&external.accepts(request)?external.reader(request,deadline):data.reader(deadline,request));
     }
 }

@@ -214,11 +214,12 @@ class AiCaseDataAttestationTest {
     @Test void everyExternalRouteAndAmbiguousResultFailsClosed()throws Exception {
         var queries=new ArrayList<String>();
         AiCaseDataAttestation.azureIsolation(connection(q->{queries.add(q);return rows(q.contains("HAS_PERMS")?1:0);}));
-        assertEquals(6,queries.size());
-        for(String fault:queries.subList(1,queries.size())) {
-            assertThrows(IllegalStateException.class,()->AiCaseDataAttestation.azureIsolation(connection(q->rows(q.equals(fault)?1:q.contains("HAS_PERMS")?1:0))),fault);
-            assertThrows(IllegalStateException.class,()->AiCaseDataAttestation.azureIsolation(connection(q->q.equals(fault)?rows(null):rows(q.contains("HAS_PERMS")?1:0))),fault);
-        }
+        assertEquals(2,queries.size(),"Visibility and the five external-route checks use two queries");
+        for(String surface:List.of("sys.external_data_sources","sys.external_tables","sys.synonyms",
+                "sys.sql_expression_dependencies","sys.databases"))
+            assertTrue(queries.get(1).contains(surface),"Missing external-route check for "+surface);
+        for(Integer result:Arrays.asList(1,null))
+            assertThrows(IllegalStateException.class,()->AiCaseDataAttestation.azureIsolation(connection(q->rows(q.contains("HAS_PERMS")?Integer.valueOf(1):result))));
         assertThrows(SQLException.class,()->AiCaseDataAttestation.azureIsolation(connection(q->{throw new QueryFailure();})),"Missing catalog is not an empty pass");
     }
     @Test void publicFindingCannotBeIgnored()throws Exception {

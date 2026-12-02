@@ -15,16 +15,19 @@ public final class AiInstallationReadiness implements AutoCloseable {
         if(maximumAge<=0)throw new IllegalArgumentException("Positive verification lifetime required.");
         this.clock=java.util.Objects.requireNonNull(clock);this.maximumAge=maximumAge;
     }
-    public synchronized void requireOpen() { if(closed)throw new Unavailable(); }
-    public synchronized void verified() {
-        requireOpen();
-        long now=clock.getAsLong();
+    public synchronized void requireOpen() { requireOpenAt(clock.getAsLong()); }
+    private void requireOpenAt(long now) {
+        if(closed)throw new Unavailable();
         if(verified && now-verifiedAt>=maximumAge) { closed=true;throw new Unavailable(); }
+    }
+    public synchronized void verified() {
+        long now=clock.getAsLong();
+        requireOpenAt(now);
         verifiedAt=now;verified=true;
     }
     public synchronized void requireReady() {
         requireOpen();
-        if(!verified || clock.getAsLong()-verifiedAt>=maximumAge) { closed=true;throw new Unavailable(); }
+        if(!verified) { closed=true;throw new Unavailable(); }
     }
     @Override public synchronized void close() { closed=true; }
     public static final class Unavailable extends IllegalStateException {

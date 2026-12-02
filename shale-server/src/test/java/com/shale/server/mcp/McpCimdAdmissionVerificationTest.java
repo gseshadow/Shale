@@ -6,12 +6,49 @@ import java.sql.*;
 import java.util.concurrent.atomic.*;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** Scripted transport only: fresh SQL credential resolution, never a claim of native catalog validity. */
 class McpCimdAdmissionVerificationTest {
+    @Test void combinedStartupVerifiesThePredecessorOnceBeforePublishingEitherBoundary()throws Exception {
+        var env=new MockEnvironment();
+        env.setActiveProfiles("azure");
+        env.setProperty("shale.ai.cimd.enabled","true");
+        env.setProperty("shale.ai.cimd.contract-version","DCR_V3");
+        env.setProperty("shale.ai.data.contract-version","V2");
+        env.setProperty("shale.ai.data.database","db");
+        for(String prefix:java.util.List.of("shale.ai.data","shale.ai.data.verifier","shale.ai.oauth.bootstrap")) {
+            env.setProperty(prefix+".jdbc-url","jdbc:sqlserver://127.0.0.1:1;databaseName=db");
+            env.setProperty(prefix+".username","unused");
+            env.setProperty(prefix+".password","unused");
+        }
+        var sources=mock(com.shale.data.config.DataSources.class);
+        var unused=mock(DataSource.class);
+        when(sources.aiCaseData()).thenReturn(unused);
+        when(sources.auth()).thenReturn(unused);
+        when(sources.runtime()).thenReturn(unused);
+        var identity=new com.shale.server.oauth.McpOAuthProperties("https://shale.example",
+                com.shale.server.oauth.McpOAuthProperties.Identity.PRODUCTION,false);
+        var queries=new AtomicInteger();var drift=new AtomicBoolean();
+        var caller=source(false,queries,drift);var reviewer=source(true,queries,drift);
+        var connections=new CimdCaseConnections(d->caller,d->reviewer);
+        try(var attestations=mockConstruction(AiCaseDataAttestation.class);
+            var predecessor=new McpAiCaseData(env,identity,sources)) {
+            assertTrue(attestations.constructed().isEmpty(),"The combined verifier owns the startup pass");
+            try(var external=new McpCimdConfiguration().cimdCaseData(predecessor,connections,identity,env)) {
+                assertEquals(1,attestations.constructed().size());
+                verify(attestations.constructed().getFirst()).verify();
+                assertEquals(6,queries.get());
+                predecessor.requireInstallationReady();
+                external.requireInstallationReady();
+            }
+            verifyNoInteractions(unused);
+        }
+    }
+
     @Test void lifecycleUsesSeparateInspectionProvidersWhileAdmissionKeepsRequestSource()throws Exception {
         var queries=new AtomicInteger();var drift=new AtomicBoolean();
         var requestSource=mock(DataSource.class);var requestCatalog=mock(DataSource.class);
@@ -21,14 +58,14 @@ class McpCimdAdmissionVerificationTest {
             var data=new AiCimdCaseData(d->predecessor,d->requestSource,d->requestCatalog,"db",
                 "https://shale.test/oauth/mcp","https://shale.test/mcp",AiExternalContract.DCR_V3,
                 d->installSource,d->installCatalog)) {
-            assertTrue(queries.get()>0);verifyNoInteractions(requestSource,requestCatalog);
+            assertEquals(6,queries.get(),"Azure external verification uses four identity probes, reviewer authority and one catalog batch");verifyNoInteractions(requestSource,requestCatalog);
             long deadline=System.nanoTime()+10_000_000_000L;
             var proof=mock(AiCaseDataRequest.class);
             access.when(()->AiCaseDataAccess.authenticate(requestSource,"token","https://shale.test/oauth/mcp",
                 "https://shale.test/mcp",deadline,AiCaseDataAccess.Namespace.EXTERNAL_V2)).thenReturn(proof);
             assertSame(proof,data.authenticate("token",deadline));
             int before=queries.get();data.ready(com.shale.data.config.InstallationVerificationBudget.deadline());
-            assertTrue(queries.get()>before);verifyNoInteractions(requestSource,requestCatalog);
+            assertEquals(6,queries.get()-before);verifyNoInteractions(requestSource,requestCatalog);
         }
     }
 
@@ -64,11 +101,8 @@ class McpCimdAdmissionVerificationTest {
             });
             when(statement.executeQuery(anyString())).thenAnswer(query->{
                 queries.incrementAndGet();String sql=query.getArgument(0);
-                if(sql.contains("EngineEdition"))return rows(new Object[]{5});
-                if(sql.startsWith("SELECT DB_NAME"))return rows(new Object[]{"db",review?"reviewer":"caller",10,0,0,null,null});
+                if(sql.startsWith("SELECT DB_NAME"))return rows(new Object[]{"db",review?"reviewer":"caller",10,0,0,null,null,5,"synthetic-server",new byte[]{(byte)(review?2:1)}});
                 if(sql.contains("sys.user_token"))return rows(new Object[]{review?"reviewer":"caller"},new Object[]{"public"},new Object[]{review?"AiCimdAuthorizationCatalogV1":"AiExternalCaseRuntimeV2"});
-                if(sql.contains("ServerName"))return rows(new Object[]{"synthetic-server"});
-                if(sql.startsWith("SELECT sid"))return rows(new Object[]{new byte[]{(byte)(review?2:1)}});
                 throw new AssertionError("Unexpected metadata query in scripted verifier");
             });return statement;
         });return data;

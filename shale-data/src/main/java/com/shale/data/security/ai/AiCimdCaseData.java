@@ -69,14 +69,13 @@ public final class AiCimdCaseData implements AutoCloseable {
             stage="IDENTITY";
             try(Connection review=installationCatalog.apply(deadline).getConnection();
                 Connection caller=installationData.apply(deadline).getConnection()) {
-                identity(caller,contract.untilRevokedApproval()?"AiPersistentCaseRuntimeV1":contract==AiExternalContract.REMEMBERED_V1?"AiRememberedCaseRuntimeV1":contract==AiExternalContract.CIMD_V1?"AiCimdCaseRuntimeV1":"AiExternalCaseRuntimeV2",deadline);
-                identity(review,"AiCimdAuthorizationCatalogV1",deadline);
-                if(AiCaseDataAttestation.platform(caller)!=AiCaseDataAttestation.platform(review))throw unavailable();
-                if(!server(caller).equals(server(review)))throw unavailable();
+                var callerIdentity=identity(caller,contract.untilRevokedApproval()?"AiPersistentCaseRuntimeV1":contract==AiExternalContract.REMEMBERED_V1?"AiRememberedCaseRuntimeV1":contract==AiExternalContract.CIMD_V1?"AiCimdCaseRuntimeV1":"AiExternalCaseRuntimeV2",deadline);
+                var reviewerIdentity=identity(review,"AiCimdAuthorizationCatalogV1",deadline);
+                if(callerIdentity.platform()!=reviewerIdentity.platform()
+                        || !callerIdentity.server().equals(reviewerIdentity.server())
+                        || Arrays.equals(callerIdentity.sid(),reviewerIdentity.sid()))throw unavailable();
                 stage="REVIEWER";
-                reviewerPermissions(review,deadline);
-                byte[] callerSid=sid(caller),reviewSid=sid(review);
-                if(Arrays.equals(callerSid,reviewSid))throw unavailable();
+                reviewerPermissions(review,reviewerIdentity.platform(),deadline);
                 stage="CATALOG";
                 // Catalog checks include exact new role/member permissions and source/receipt/RLS
                 // facts. There is no owner-context gate, signing certificate or receipt refresh.
@@ -128,21 +127,37 @@ public final class AiCimdCaseData implements AutoCloseable {
         return request!=null&&request.namespace()==namespace;
     }
 
-    private void identity(Connection c,String role,long deadline)throws SQLException {
+    private record Identity(AiCaseDataAttestation.Platform platform,String server,byte[] sid) {}
+
+    private Identity identity(Connection c,String role,long deadline)throws SQLException {
         c.setNetworkTimeout(Runnable::run,millis(deadline));
+        String user;
+        Identity identity;
         try(var s=c.createStatement()) {
             s.setQueryTimeout(seconds(deadline));
-            try(var r=s.executeQuery("SELECT DB_NAME(),USER_NAME(),USER_ID(),@@TRANCOUNT,@@OPTIONS,SESSION_CONTEXT(N'ShaleClientId'),SESSION_CONTEXT(N'PrincipalUserId')")) {
+            try(var r=s.executeQuery("""
+                    SELECT DB_NAME(),USER_NAME(),USER_ID(),@@TRANCOUNT,@@OPTIONS,
+                           SESSION_CONTEXT(N'ShaleClientId'),SESSION_CONTEXT(N'PrincipalUserId'),
+                           CONVERT(int,SERVERPROPERTY('EngineEdition')),
+                           CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')),sid
+                    FROM sys.database_principals WHERE principal_id=USER_ID()
+                    """)) {
                 if(!r.next()||!database.equals(r.getString(1))||r.getInt(3)<=4||r.getInt(4)!=0||(r.getInt(5)&2)!=0||r.getObject(6)!=null||r.getObject(7)!=null)throw unavailable();
-                String user=r.getString(2);
-                try(var tokens=c.createStatement();var rows=tokens.executeQuery("SELECT name FROM sys.user_token")) {
-                    var names=new HashSet<String>();while(rows.next())names.add(rows.getString(1));
-                    if(!names.equals(Set.of(user,"public",role)))throw unavailable();
-                }
+                user=r.getString(2);
+                var platform=AiCaseDataAttestation.platform(r.getInt(8));
+                String server=r.getString(9);
+                byte[] sid=r.getBytes(10);
+                if(server==null||sid==null||sid.length==0||r.next())throw unavailable();
+                identity=new Identity(platform,server,sid);
+            }
+            try(var rows=s.executeQuery("SELECT name FROM sys.user_token")) {
+                var names=new HashSet<String>();while(rows.next())names.add(rows.getString(1));
+                if(!names.equals(Set.of(user,"public",role)))throw unavailable();
             }
         }
+        return identity;
     }
-    private static void reviewerPermissions(Connection c,long deadline)throws SQLException {
+    private static void reviewerPermissions(Connection c,AiCaseDataAttestation.Platform platform,long deadline)throws SQLException {
         // No Case/control/credential visibility. The historical reviewer is not granted anything.
         String sql="""
             DECLARE @role int=DATABASE_PRINCIPAL_ID(N'AiCimdAuthorizationCatalogV1');
@@ -161,21 +176,10 @@ public final class AiCimdCaseData implements AutoCloseable {
              THROW 59520,'CIMD reviewer authority mismatch.',1;
             """;
         try(var s=c.createStatement()) { s.setQueryTimeout(seconds(deadline));s.execute(sql); }
-        if(AiCaseDataAttestation.platform(c)!=AiCaseDataAttestation.Platform.AZURE_SQL_DATABASE) {
+        if(platform!=AiCaseDataAttestation.Platform.AZURE_SQL_DATABASE) {
             try(var s=c.createStatement();var r=s.executeQuery("SELECT permission_name FROM sys.fn_my_permissions(NULL,'SERVER')")) {
                 while(r.next())if(!Set.of("CONNECT SQL","VIEW ANY DATABASE","VIEW ANY DEFINITION","VIEW ANY SECURITY DEFINITION","VIEW ANY PERFORMANCE DEFINITION").contains(r.getString(1)))throw unavailable();
             }
-        }
-    }
-    private static String server(Connection c)throws SQLException {
-        try(var s=c.createStatement();var r=s.executeQuery("SELECT CONVERT(nvarchar(128),SERVERPROPERTY('ServerName'))")) {
-            if(!r.next()||r.getString(1)==null)throw unavailable();return r.getString(1);
-        }
-    }
-    private static byte[] sid(Connection c)throws SQLException {
-        try(var s=c.createStatement();var r=s.executeQuery("SELECT sid FROM sys.database_principals WHERE principal_id=USER_ID()")) {
-            if(!r.next())throw unavailable();byte[] sid=r.getBytes(1);
-            if(sid==null||sid.length==0||r.next())throw unavailable();return sid;
         }
     }
     private static void checkDeadline(long deadline) { if(deadline-System.nanoTime()<=0||Thread.currentThread().isInterrupted())throw unavailable(); }
