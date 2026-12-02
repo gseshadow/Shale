@@ -1,5 +1,7 @@
 # Production MCP deployment preflight
 
+The [Settings successor preflight and rollout](production-mcp-tenant-settings-rollout.md) governs the release after PR #2015. The following checks describe earlier production packages.
+
 ## Binding preparation update — 2026-11-09
 
 Identity verification is operator-reported PASS for all three dedicated contained users. Accept that

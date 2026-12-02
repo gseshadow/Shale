@@ -83,6 +83,22 @@ class CimdRuntimeConfigurationTest {
         assertEquals("AiTenantPolicySettingsRoleV1", CimdRuntimeConnections.roles(env).get("tenant-policy-settings"));
     }
 
+    @Test void productionEnvironmentNamesBindTheDedicatedSettingsIdentity() throws SQLException {
+        var env = eligible();
+        env.setProperty("shale.ai.cimd.contract-version", "UNTIL_REVOKED_V1");
+        env.getPropertySources().addFirst(new org.springframework.core.env.SystemEnvironmentPropertySource("systemEnvironment",
+                Map.of("SHALE_AI_TENANT_POLICY_SETTINGS_ENABLED", "true",
+                        "SHALE_AI_CIMD_RUNTIME_TENANT_POLICY_SETTINGS_JDBC_URL", "jdbc:sqlserver://sql.example;databaseName=Synthetic",
+                        "SHALE_AI_CIMD_RUNTIME_TENANT_POLICY_SETTINGS_USERNAME", "dedicated_settings",
+                        "SHALE_AI_CIMD_RUNTIME_TENANT_POLICY_SETTINGS_PASSWORD", "synthetic-dedicated-settings")));
+        org.springframework.boot.context.properties.source.ConfigurationPropertySources.attach(env);
+        assertEquals("AiTenantPolicySettingsRoleV1", CimdRuntimeConnections.roles(env).get("tenant-policy-settings"));
+        var source = CimdRuntimeConnections.source(env, "shale.ai.cimd.runtime.tenant-policy-settings")
+                .unwrap(SQLServerDataSource.class);
+        assertEquals("dedicated_settings", source.getUser());
+        assertEquals("jdbc:sqlserver://sql.example;databaseName=Synthetic", source.getURL());
+    }
+
     @Test void rememberedSelectionIsExplicitAndUsesFourDedicatedCapabilities() {
         var env=eligible();env.setProperty("shale.ai.cimd.contract-version","REMEMBERED_V1");
         CimdRuntimeEligibility.require(env,true);

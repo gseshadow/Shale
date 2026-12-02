@@ -37,6 +37,11 @@ installation = """SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOT
 IF @@TRANCOUNT<>0 THROW 59832,'Fresh owner installation lease required.',1;
 BEGIN TRY
  BEGIN TRANSACTION;
+ DECLARE @SettingsLockResult int;
+ EXEC @SettingsLockResult=sys.sp_getapplock @Resource=N'AiSchemaV1',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=3000;
+ IF @SettingsLockResult<0 THROW 59832,'Settings schema lock unavailable.',1;
+ EXEC @SettingsLockResult=sys.sp_getapplock @Resource=N'AiCapabilityV1',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=3000;
+ IF @SettingsLockResult<0 THROW 59832,'Settings capability lock unavailable.',1;
  IF OBJECT_ID(N'dbo.AiPersistentCompatibilityV1',N'P') IS NULL
   THROW 59832,'The verified until-revoked installation is required.',1;
  IF EXISTS(SELECT 1 FROM dbo.AiProductCapability WHERE Enabled<>0)

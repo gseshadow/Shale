@@ -18,18 +18,22 @@ public final class UntilRevokedInstallationCheck {
  public static void main(String[] args){
   long started=System.nanoTime();String phase="INPUT";
   try{
-   if(args.length>1||args.length==1&&!"--validate-input-only".equals(args[0]))throw new IllegalArgumentException();
+   boolean withSettings=Arrays.asList(args).contains("--with-settings");
+   boolean inputOnly=Arrays.asList(args).contains("--validate-input-only");
+   if(args.length!=(withSettings?1:0)+(inputOnly?1:0))throw new IllegalArgumentException();
+   int identityCount=USERS.length+(withSettings?1:0);
    UntilRevokedInstallationSources.protectLogs();
    var in=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.UTF_8));
    if(!GATE.equals(in.readLine()))throw new IllegalArgumentException();
    List<String[]> credentials=new ArrayList<>();Set<String> names=new HashSet<>(),passwords=new HashSet<>();
-   for(int i=0;i<18;i++){
+   for(int i=0;i<identityCount;i++){
     String user=field(in),password=field(in);
-    if(!user.matches("[A-Za-z0-9_]{1,128}")||Set.of("brian","dbo","sa").contains(user.toLowerCase(Locale.ROOT))||USERS[i]!=null&&!USERS[i].equals(user)||password.isEmpty()||password.length()>128||!names.add(user)||!passwords.add(password))throw new IllegalArgumentException();
+    String expected=i<USERS.length?USERS[i]:"shale_prod_ai_tenant_policy_settings_v1";
+    if(!user.matches("[A-Za-z0-9_]{1,128}")||Set.of("brian","dbo","sa").contains(user.toLowerCase(Locale.ROOT))||expected!=null&&!expected.equals(user)||password.isEmpty()||password.length()>128||!names.add(user)||!passwords.add(password))throw new IllegalArgumentException();
     credentials.add(new String[]{user,password});
    }
    if(in.readLine()!=null)throw new IllegalArgumentException();
-   if(args.length==1){System.out.println("INPUT_ONLY|PASS|18");return;}
+   if(inputOnly){System.out.println("INPUT_ONLY|PASS|"+identityCount);return;}
    if(!"UTC".equals(java.time.ZoneId.systemDefault().getId()))throw new IllegalArgumentException();
    List<DataSource> sources=new ArrayList<>();
    for(String[] pair:credentials){
@@ -39,11 +43,16 @@ public final class UntilRevokedInstallationCheck {
    phase="IDENTITIES";System.out.println("PHASE|IDENTITIES|START");
    long deadline=InstallationVerificationBudget.deadline();
    Map<String,DataSource> capabilitySources=new LinkedHashMap<>();Map<String,String> roles=new LinkedHashMap<>();
-   for(int i=0;i<13;i++){capabilitySources.put(CAPS[i],UntilRevokedInstallationSources.bound(sources.get(i+5),deadline));roles.put(CAPS[i],ROLES[i]);}
+   for(int i=0;i<CAPS.length;i++){capabilitySources.put(CAPS[i],UntilRevokedInstallationSources.bound(sources.get(i+5),deadline));roles.put(CAPS[i],ROLES[i]);}
+   if(withSettings){
+    capabilitySources.put("tenant-policy-settings",UntilRevokedInstallationSources.bound(sources.get(USERS.length),deadline));
+    roles.put("tenant-policy-settings","AiTenantPolicySettingsRoleV1");
+   }
    var runtime=new CimdRuntimeConnections(capabilitySources,"Shale");
    runtime.verifyIsolation(roles,List.of(UntilRevokedInstallationSources.bound(sources.get(0),deadline),UntilRevokedInstallationSources.bound(sources.get(2),deadline),UntilRevokedInstallationSources.bound(sources.get(3),deadline),UntilRevokedInstallationSources.bound(sources.get(1),deadline),UntilRevokedInstallationSources.bound(sources.get(4),deadline)));
    System.out.println("PHASE|IDENTITIES|PASS");phase="CATALOG";System.out.println("PHASE|CATALOG|START");
    UntilRevokedInstallationSources.verify(sources);
+   if(withSettings)CimdRuntimeConfiguration.verifyTenantPolicySettings(runtime);
    System.out.println("PHASE|CATALOG|PASS");System.out.println("RESULT|PASS|"+((System.nanoTime()-started)/1000000)+"|0");
   }catch(Throwable failure){
    int code=0;for(Throwable t=failure;t!=null;t=t.getCause()){if(t instanceof SQLException s){code=s.getErrorCode();break;}var m=java.util.regex.Pattern.compile("sqlCode=(-?[0-9]+)").matcher(String.valueOf(t.getMessage()));if(m.find())code=Integer.parseInt(m.group(1));}
