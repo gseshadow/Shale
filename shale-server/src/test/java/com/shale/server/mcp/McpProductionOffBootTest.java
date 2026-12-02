@@ -112,6 +112,8 @@ class McpProductionOffBootTest {
             assertFalse(context.containsBean("cimdLifecycle"));
             assertFalse(context.containsBean("dcrVerifiedComposition"));
             assertTrue(context.getBeansOfType(McpAiCaseData.class).isEmpty());
+            assertTrue(context.getBeansOfType(McpInstallationMonitor.class).isEmpty(),
+                    "All-OFF production Boot must not register a recurring installation verifier");
             assertTrue(context.getBeansOfType(McpSearchHandler.class).isEmpty());
             assertTrue(context.getBeansOfType(McpOverviewHandler.class).isEmpty());
             for(String bean:List.of("mcpServlet","oauthCodeBootstrap","mcpAccessAuthenticator"))assertFalse(context.containsBean(bean),bean);

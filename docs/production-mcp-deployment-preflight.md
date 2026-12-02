@@ -279,8 +279,9 @@ Restart/drain through the approved lifecycle and observe the bounded `AI_CASE_SQ
 startup marker. Missing configuration or failed initial attestation blocks construction/startup.
 **READ ONLY — SAFE PREFLIGHT.** Verify ordinary health/auth/session compatibility, effective OFF settings,
 SQL receipts/permissions, deployment binding and real public TLS/proxy/Origin/logging policy. The marker
-is a startup observation; internal `McpCaseReadiness.state()` reattests, and protected requests always
-reattest. No new public readiness endpoint or background monitor is introduced.
+is a startup observation. Internal `McpCaseReadiness.state()` reads the bounded in-memory proof. This
+readiness-only mode has no background monitor. An active MCP transport with Case composition verifies
+on startup and by scheduled refresh. Protected requests continue to establish live SQL authority.
 
 ## Stage 6 No disclosure smoke
 
@@ -297,6 +298,8 @@ activation commands. OAuth composition/authorization/exchange, application capab
 handler, SQL global capability, tenant and integration/grant authority remain independent controls.
 
 ## Monitoring and containment
+
+For PR #2018, use the [server-only rollout and activation sequence](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery) for the existing installed contract. The historical schema and identity steps above are separate changes. The previous Azure acceptance application remains stopped.
 
 Follow the [production SQL saturation acceptance and recovery procedure](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery). Readiness-only attestation is a one-shot startup check and its state ages out. For ordinary-service containment and rollback, stop every replica with an active monitor and restart with Case composition and serving controls OFF. Preserve the existing public SQL connectivity required by deployed desktop clients.
 

@@ -24,7 +24,7 @@ public final class McpCatalogVerifierServingChecks {
             String[] fault=publicFaults().getFirst();
             try(var connection=owner.open();var statement=connection.createStatement()){statement.execute(fault[0]);}
             try {
-                assertThrows(IllegalStateException.class,McpConfinedClientFixture::recheckInstallation);
+                McpConfinedClientFixture.recheckInstallation();
                 for(boolean overview:List.of(false,true)) {
                     var denied=send(client,url,token,overview);assertEquals(503,denied.statusCode());
                     assertFalse(denied.body().contains("structuredContent"));assertFalse(denied.body().contains("Direct overview"));
