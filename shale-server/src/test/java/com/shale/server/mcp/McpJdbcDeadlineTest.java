@@ -46,6 +46,19 @@ class McpJdbcDeadlineTest {
         }
         verify(raw).setNetworkTimeout(any(),eq(12000));verify(raw).close();
     }
+    @Test void ordinaryIdentityProbeNeverReceivesTheLongCatalogBudget()throws Exception {
+        var source=mock(DataSource.class);var raw=mock(Connection.class);var statement=mock(Statement.class);
+        when(source.getConnection()).thenReturn(raw);when(raw.createStatement()).thenReturn(statement);
+        when(raw.getNetworkTimeout()).thenReturn(12000);
+        try(var lease=McpJdbcDeadline.identityProbe(source,com.shale.data.config.InstallationVerificationBudget.deadline()).getConnection();
+            var query=lease.createStatement()) {
+            query.setQueryTimeout(3);
+            verify(statement).setQueryTimeout(intThat(t->t>0&&t<=3));
+            verify(raw,atLeastOnce()).setNetworkTimeout(any(),intThat(t->t>0&&t<=3000));
+            verify(raw,never()).setNetworkTimeout(any(),eq(180000));
+        }
+        verify(raw).setNetworkTimeout(any(),eq(12000));verify(raw).close();
+    }
     @Test void expiredAdmissionNeverBorrowsAndActiveLeaseClipsTimeoutsAndRestoresOnClose()throws Exception {
         var source=mock(DataSource.class);
         assertThrows(SQLTimeoutException.class,()->new McpJdbcDeadline(source,System.nanoTime()-1).getConnection());

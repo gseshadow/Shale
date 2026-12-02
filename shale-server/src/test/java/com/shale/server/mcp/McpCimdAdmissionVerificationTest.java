@@ -21,14 +21,14 @@ class McpCimdAdmissionVerificationTest {
             var data=new AiCimdCaseData(d->predecessor,d->requestSource,d->requestCatalog,"db",
                 "https://shale.test/oauth/mcp","https://shale.test/mcp",AiExternalContract.DCR_V3,
                 d->installSource,d->installCatalog)) {
-            assertTrue(queries.get()>0);verifyNoInteractions(requestSource,requestCatalog);
+            assertEquals(6,queries.get(),"Azure external verification uses four identity probes, reviewer authority and one catalog batch");verifyNoInteractions(requestSource,requestCatalog);
             long deadline=System.nanoTime()+10_000_000_000L;
             var proof=mock(AiCaseDataRequest.class);
             access.when(()->AiCaseDataAccess.authenticate(requestSource,"token","https://shale.test/oauth/mcp",
                 "https://shale.test/mcp",deadline,AiCaseDataAccess.Namespace.EXTERNAL_V2)).thenReturn(proof);
             assertSame(proof,data.authenticate("token",deadline));
             int before=queries.get();data.ready(com.shale.data.config.InstallationVerificationBudget.deadline());
-            assertTrue(queries.get()>before);verifyNoInteractions(requestSource,requestCatalog);
+            assertEquals(6,queries.get()-before);verifyNoInteractions(requestSource,requestCatalog);
         }
     }
 
@@ -64,11 +64,8 @@ class McpCimdAdmissionVerificationTest {
             });
             when(statement.executeQuery(anyString())).thenAnswer(query->{
                 queries.incrementAndGet();String sql=query.getArgument(0);
-                if(sql.contains("EngineEdition"))return rows(new Object[]{5});
-                if(sql.startsWith("SELECT DB_NAME"))return rows(new Object[]{"db",review?"reviewer":"caller",10,0,0,null,null});
+                if(sql.startsWith("SELECT DB_NAME"))return rows(new Object[]{"db",review?"reviewer":"caller",10,0,0,null,null,5,"synthetic-server",new byte[]{(byte)(review?2:1)}});
                 if(sql.contains("sys.user_token"))return rows(new Object[]{review?"reviewer":"caller"},new Object[]{"public"},new Object[]{review?"AiCimdAuthorizationCatalogV1":"AiExternalCaseRuntimeV2"});
-                if(sql.contains("ServerName"))return rows(new Object[]{"synthetic-server"});
-                if(sql.startsWith("SELECT sid"))return rows(new Object[]{new byte[]{(byte)(review?2:1)}});
                 throw new AssertionError("Unexpected metadata query in scripted verifier");
             });return statement;
         });return data;

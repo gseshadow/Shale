@@ -298,6 +298,8 @@ handler, SQL global capability, tenant and integration/grant authority remain in
 
 ## Monitoring and containment
 
+Follow the [production SQL saturation acceptance and recovery procedure](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery). Readiness-only attestation is a one-shot startup check and its state ages out. For ordinary-service containment and rollback, stop every replica with an active monitor and restart with Case composition and serving controls OFF. Preserve the existing public SQL connectivity required by deployed desktop clients.
+
 Before pilot establish safe OAuth/MCP authentication/authority denial rates, quota/throttling, audit
 failure, SQL attestation and ai-case-data-pool readiness, final-handoff denial, unexpected activation,
 5xx/timeouts and ordinary regressions. Do not log proofs, bearer/assertion/code parameters, PHI, SQL

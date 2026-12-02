@@ -65,7 +65,7 @@ class McpProductionReadinessLocalSqlServerTest {
             try(var context=new SpringApplicationBuilder(ShaleServerApplication.class).profiles("azure").initializers(c->c.getEnvironment().getPropertySources().addFirst(new MapPropertySource("owned-production-readiness",properties))).run("--server.port=0","--server.address=127.0.0.1")) {
                 assertEquals(List.of("azure"),List.of(context.getEnvironment().getActiveProfiles()));
                 var readiness=context.getBean(McpCaseReadiness.class);assertEquals("ready",readiness.state());
-                for(String bean:List.of("mcpServlet","mcpSearchHandler","mcpOverviewHandler","oauthCodeBootstrap","mcpAccessAuthenticator"))assertFalse(context.containsBean(bean),bean);
+                for(String bean:List.of("mcpServlet","mcpSearchHandler","mcpOverviewHandler","oauthCodeBootstrap","mcpAccessAuthenticator","mcpInstallationMonitor"))assertFalse(context.containsBean(bean),bean);
                 // Effective denial tests use the actual dedicated AI SQL login, not owner/EXECUTE AS.
                 try(var c=DriverManager.getConnection(url+";encrypt=true;trustServerCertificate=false",ai,aiSecret)) {
                     for(String table:List.of("Cases","Users","auditLog","AiOAuthCredential","AiDelegatedSession","AiProductCapability"))denied(c,"SELECT * FROM dbo."+table);

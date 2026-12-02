@@ -59,6 +59,8 @@ class McpCaseCompositionTest {
                 assertEquals(common&&(mask&8)!=0, !context.getBeansOfType(McpSearchHandler.class).isEmpty());
                 assertEquals(common&&(mask&16)!=0, !context.getBeansOfType(McpOverviewHandler.class).isEmpty());
                 assertEquals(transport,context.containsBean("mcpServlet"));
+                assertEquals(common,context.containsBean("mcpInstallationMonitor"),
+                        "Only an active MCP transport may schedule verification");
                 assertFalse(context.containsBean("mcpAccessAuthenticator"));
             }
         }
@@ -105,6 +107,7 @@ class McpCaseCompositionTest {
     @Test void productionOffModeNeverTouchesAnyDatasourceAndRetainsOrdinaryRoutes()throws Exception {
         for(String profile:List.of("azure","prod"))try(var context=context(profile,Map.of(),null)) {
             assertFalse(context.containsBean("mcpAiCaseData"));
+            assertFalse(context.containsBean("mcpInstallationMonitor"));
             assertTrue(context.getBeansOfType(McpSearchHandler.class).isEmpty());
             assertTrue(context.getBeansOfType(McpOverviewHandler.class).isEmpty());
             assertFalse(context.containsBean("mcpServlet"));
@@ -164,6 +167,8 @@ class McpCaseCompositionTest {
         try(var context=context("azure",Map.of(McpCaseCompositionPolicy.COMPOSITION,"true",
                 "shale.ai.oauth.public-origin","https://shale.example"),data)) {
             assertEquals("ready",context.getBean(McpCaseReadiness.class).state());
+            assertFalse(context.containsBean("mcpInstallationMonitor"),"An explicit startup readiness probe must not schedule SQL");
+            verify(data,never()).ready(anyLong());
             verify(data,atLeastOnce()).requireInstallationReady();
             verify(data,never()).authenticate(anyString(),anyLong());
             assertFalse(context.containsBean("mcpServlet"));

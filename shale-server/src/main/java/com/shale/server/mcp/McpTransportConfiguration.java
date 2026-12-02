@@ -69,7 +69,9 @@ public class McpTransportConfiguration {
     }
 
     @Bean(initMethod="report")
-    McpCaseReadiness mcpCaseReadiness(McpCaseCompositionPolicy policy, ObjectProvider<McpAiCaseData> boundary) {
+    McpCaseReadiness mcpCaseReadiness(McpCaseCompositionPolicy policy, ObjectProvider<McpAiCaseData> boundary,
+            ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> external) {
+        if (policy.boundaryRequired()) external.getIfAvailable(); // Complete the combined startup proof before reporting.
         return new McpCaseReadiness(policy, boundary);
     }
     static JacksonMcpJsonMapper mapper() {
@@ -137,11 +139,11 @@ public class McpTransportConfiguration {
         return new McpAiCaseData(env,identity,sources);
     }
     @Bean(destroyMethod="close")
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${shale.ai.mcp.case-data-composition-enabled:false}' == 'true' || ('${shale.ai.enabled:false}' == 'true' && '${shale.ai.mcp.enabled:false}' == 'true' && ('${shale.ai.mcp.search-cases-enabled:false}' == 'true' || '${shale.ai.mcp.get-case-overview-enabled:false}' == 'true'))")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${shale.ai.enabled:false}' == 'true' && '${shale.ai.mcp.enabled:false}' == 'true' && ('${shale.ai.mcp.case-data-composition-enabled:false}' == 'true' || '${shale.ai.mcp.search-cases-enabled:false}' == 'true' || '${shale.ai.mcp.get-case-overview-enabled:false}' == 'true')")
     McpInstallationMonitor mcpInstallationMonitor(McpAiCaseData predecessor,
             ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> externalProvider) {
         var external=externalProvider.getIfAvailable();
-        return new McpInstallationMonitor(()->{
+        return new McpInstallationMonitor(external==null ? McpInstallationMonitor.Scope.CASE : McpInstallationMonitor.Scope.CASE_AND_EXTERNAL,()->{
             long deadline=com.shale.data.config.InstallationVerificationBudget.deadline();
             if(external==null)predecessor.ready(deadline);
             else { external.ready(deadline);predecessor.verifiedByExternalRefresh(); }

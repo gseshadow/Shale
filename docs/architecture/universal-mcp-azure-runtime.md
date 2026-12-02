@@ -38,8 +38,9 @@ Planned schema, module, identity, grant, permission, binding or credential chang
 MCP first and restart afterward. No new control-plane mutation endpoint is introduced. Unexpected
 drift is detected on a periodic recheck rather than immediately before every request; the retained
 positive installation proof expires after fifteen minutes. This is the accepted security tradeoff,
-not a claim of immediate drift detection. The monitor is conditional on explicit Case composition,
-is stopped with its Spring context, and never starts SQL work in ordinary all-OFF composition.
+not a claim of immediate drift detection. The monitor requires active global AI and MCP transport with a Case boundary and stops with its Spring
+context. Explicit readiness-only composition performs one startup attestation. See the
+[production SQL lifecycle and incident record](ai-integration-and-mcp.md#production-sql-saturation-and-mcp-verification-lifecycle--december-2-2026).
 
 Audit review: SQL authentication, approval/consent and Case transaction owners remain authoritative;
 no audit schema, SQL module, receipt, grant or permission migration is required. Data-free integrity

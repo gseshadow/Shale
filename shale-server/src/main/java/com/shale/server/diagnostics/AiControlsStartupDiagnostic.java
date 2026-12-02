@@ -91,11 +91,14 @@ public final class AiControlsStartupDiagnostic implements ApplicationRunner {
                 overview, AI, MCP, OVERVIEW);
         Value boundary = expected.get(CASE_DATA).or(search).or(overview);
         condition(values, report, MCP_CONFIG + "mcpAiCaseData", "OnExpressionCondition", boundary, MCP_CONTROLS);
+        Value monitor = expected.get(AI).and(expected.get(MCP)).and(boundary);
+        condition(values, report, MCP_CONFIG + "mcpInstallationMonitor", "OnExpressionCondition", monitor, MCP_CONTROLS);
         condition(values, report, "com.shale.server.oauth.OAuthCodeBootstrapConfiguration#oauthCodeBootstrap",
                 "OnPropertyCondition", expected.get(OAUTH_EXCHANGE), OAUTH_EXCHANGE);
 
         registration(values, expected.get(MCP), initialized("mcpServlet"), MCP);
         registration(values, expected.get(MCP), initialized("mcpBodyAdmission"), MCP);
+        registration(values, monitor, initialized("mcpInstallationMonitor"), MCP_CONTROLS);
         registration(values, expected.get(OAUTH_EXCHANGE), initialized("oauthCodeBootstrap"), OAUTH_EXCHANGE);
         var registrations = transport == null ? Map.<Control, Value>of()
                 : transport.startupBoundaryRegistrations(context.getBeanFactory());

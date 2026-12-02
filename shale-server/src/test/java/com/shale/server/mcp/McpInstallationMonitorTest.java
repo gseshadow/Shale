@@ -8,23 +8,50 @@ import static org.mockito.Mockito.*;
 class McpInstallationMonitorTest {
     @Test void backgroundRefreshDoesNotBlockStartupAndCloseStopsFurtherWork() {
         var executor=mock(ScheduledExecutorService.class);var verify=new AtomicInteger();var withdraw=new AtomicInteger();
-        var monitor=new McpInstallationMonitor(verify::incrementAndGet,withdraw::incrementAndGet,executor);
+        var monitor=new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,verify::incrementAndGet,withdraw::incrementAndGet,executor);
         var task=ArgumentCaptor.forClass(Runnable.class);
         verify(executor).scheduleWithFixedDelay(task.capture(),eq(5L),eq(5L),eq(TimeUnit.MINUTES));
         assertEquals(0,verify.get());task.getValue().run();assertEquals(1,verify.get());assertEquals(0,withdraw.get());
         monitor.close();task.getValue().run();assertEquals(1,verify.get());assertEquals(1,withdraw.get());
         verify(executor).shutdownNow();
     }
+    @Test void concurrentRefreshCannotStartAnotherSqlVerification() throws Exception {
+        var scheduler=mock(ScheduledExecutorService.class);
+        var entered=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var calls=new AtomicInteger();
+        try(var monitor=new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{
+            calls.incrementAndGet();
+            entered.countDown();
+            try {
+                assertTrue(release.await(5,TimeUnit.SECONDS));
+            } catch(InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(failure);
+            }
+        },()->{},scheduler);var executor=Executors.newSingleThreadExecutor()) {
+            var first=executor.submit(monitor::refresh);
+            try {
+                assertTrue(entered.await(5,TimeUnit.SECONDS));
+                monitor.refresh();
+                assertEquals(1,calls.get(),"Concurrent refresh must not open another verification");
+            } finally {
+                release.countDown();
+            }
+            first.get(5,TimeUnit.SECONDS);
+        }
+    }
+
     @Test void failedRefreshWithdrawsOnceAndNeverAutomaticallyReopensTheWorker() {
         var executor=mock(ScheduledExecutorService.class);var withdraw=new AtomicInteger();var calls=new AtomicInteger();
-        new McpInstallationMonitor(()->{calls.incrementAndGet();throw new IllegalStateException("PRIVATE_SENTINEL");},withdraw::incrementAndGet,executor);
+        new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{calls.incrementAndGet();throw new IllegalStateException("PRIVATE_SENTINEL");},withdraw::incrementAndGet,executor);
         var task=ArgumentCaptor.forClass(Runnable.class);verify(executor).scheduleWithFixedDelay(task.capture(),anyLong(),anyLong(),any());
         task.getValue().run();task.getValue().run();assertEquals(1,calls.get());assertEquals(1,withdraw.get());verify(executor).shutdownNow();
     }
     @Test void schedulerFailureCannotLeaveAnUnmonitoredReadyWorker() {
         var executor=mock(ScheduledExecutorService.class);var withdraw=new AtomicInteger();
         when(executor.scheduleWithFixedDelay(any(),anyLong(),anyLong(),any())).thenThrow(new RejectedExecutionException());
-        assertThrows(RejectedExecutionException.class,()->new McpInstallationMonitor(()->{},withdraw::incrementAndGet,executor));
+        assertThrows(RejectedExecutionException.class,()->new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{},withdraw::incrementAndGet,executor));
         assertEquals(1,withdraw.get());verify(executor).shutdownNow();
     }
     @Test void externalRefreshVerifiesItsPredecessorOnceAndRenewsBothBoundaries() {
@@ -63,7 +90,7 @@ class McpInstallationMonitorTest {
                     com.shale.data.security.ai.AiInstallationVerificationFailure.Kind.CONNECTION,
                     com.shale.data.security.ai.AiInstallationVerificationFailure.Origin.NETWORK_TIMEOUT,0,3));
             var executor=mock(ScheduledExecutorService.class);var withdrawn=new AtomicInteger();
-            var monitor=new McpInstallationMonitor(()->{throw failure;},withdrawn::incrementAndGet,executor);
+            var monitor=new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{throw failure;},withdrawn::incrementAndGet,executor);
             monitor.refresh();monitor.refresh();assertEquals(1,withdrawn.get());
             assertEquals(1,events.list.size());var event=events.list.getFirst();
             assertTrue(event.getFormattedMessage().contains("stage=PREDECESSOR step=NONE kind=DEPENDENCY origin=NETWORK_TIMEOUT"));

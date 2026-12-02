@@ -21,6 +21,12 @@ class AiInstallationReadinessTest {
         assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
         assertThrows(AiInstallationReadiness.Unavailable.class,state::requireReady);
     }
+    @Test void expiredInstallationRefusesAnotherCatalogRefreshBeforeAnySql() {
+        var clock=new AtomicLong();var state=new AiInstallationReadiness(clock::get,100);
+        state.requireOpen();state.verified();clock.set(100);
+        assertThrows(AiInstallationReadiness.Unavailable.class,state::requireOpen);
+        assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
+    }
     @Test void closeDuringVerificationPermanentlyWithholdsReadiness() {
         var state=new AiInstallationReadiness(()->0,100);state.verified();state.close();
         assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);

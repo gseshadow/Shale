@@ -14,14 +14,24 @@ final class McpJdbcDeadline implements DataSource {
     private final long deadline;
     private final boolean independentAudit;
     private final boolean installation;
+    private final boolean identityProbe;
     McpJdbcDeadline(DataSource source,long deadline) { this(source,deadline,false); }
     private McpJdbcDeadline(DataSource source,long deadline,boolean independentAudit) {
         this(source,deadline,independentAudit,false);
     }
     private McpJdbcDeadline(DataSource source,long deadline,boolean independentAudit,boolean installation) {
+        this(source,deadline,independentAudit,installation,false);
+    }
+    private McpJdbcDeadline(DataSource source,long deadline,boolean independentAudit,boolean installation,boolean identityProbe) {
         this.source=source;this.deadline=deadline;this.independentAudit=independentAudit;this.installation=installation;
+        this.identityProbe=identityProbe;
     }
     static DataSource installation(DataSource source,long deadline) { return new McpJdbcDeadline(source,deadline,false,true); }
+    static DataSource identityProbe(DataSource source,long deadline) {
+        // The ordinary pools provide only a live identity sample. Never give it the catalog budget.
+        // Start the short budget lazily so earlier, unrelated verifier queries do not consume it.
+        return new McpJdbcDeadline(source,deadline,false,false,true);
+    }
     static DataSource failureAudit(DataSource source) { return new McpJdbcDeadline(source,0,true); }
     private int remaining() throws SQLException {
         long nanos=deadline-System.nanoTime();
@@ -30,6 +40,11 @@ final class McpJdbcDeadline implements DataSource {
     }
     @Override public Connection getConnection()throws SQLException {
         if(independentAudit)return new McpJdbcDeadline(source,System.nanoTime()+3_000_000_000L).getConnection();
+        if(identityProbe) {
+            long now=System.nanoTime();
+            long budget=Math.min(deadline-now,3_000_000_000L);
+            return new McpJdbcDeadline(source,now+budget).getConnection();
+        }
         Connection connection;
         int budget=remaining();
         if(source instanceof com.zaxxer.hikari.HikariDataSource pool) {
