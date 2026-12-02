@@ -1,12 +1,15 @@
 #Requires -Version 7.5
 [CmdletBinding()]
 param(
-    [ValidateSet('Review','Capture','Quiesce','Schema','Identity','Configure','Deploy','Attest','Reactivate','RecoverOff','RestoreServer')]
+    [ValidateSet('Review','Capture','CaptureResume','Quiesce','Schema','Identity','Configure','Deploy','Attest','Reactivate','RecoverOff','RestoreServer')]
     [string]$Stage = 'Review',
     [string]$StateDirectory,
     [string]$ServerJar,
     [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ServerSHA256,
-    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$OriginalSHA256
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$OriginalSHA256,
+    [string]$OriginalStartupFile,
+    [string]$OriginalSettingsBackup,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$OriginalSettingsBackupSHA256
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -53,6 +56,9 @@ $locks = [Collections.Generic.List[IDisposable]]::new()
 $activationOffsets = @{}
 $offOffsets = @{}
 $lastBootDiagnostic = $null
+$resumeRelease = '7c13b63f3b3ec24c3946e5491632fb593ade5a52'
+$resumeHash = '17B82058D340128ED01D6502862E31924F545D55F1793049DD301BA22C76E944'
+$resume = $Stage -ceq 'CaptureResume'
 
 function Get-CheckpointPath([string]$Name) { return Join-Path $state ($Name + '.dpapi.json') }
 function Write-Checkpoint([string]$Name, $Values) {
@@ -91,16 +97,18 @@ function Get-ApiStartup {
     return [string]$web['appCommandLine']
 }
 function Get-DeployedJarHash([string]$Name) {
-    if ($Name -cnotmatch '^shale-mcp-(?:dormant-[a-f0-9]{32}|settings-[a-f0-9]{64})\.jar$') { throw 'UNREVIEWED_JAR_NAME' }
+    $pattern = if ($resume) { '^shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar$' }
+        else { '^shale-mcp-(?:dormant-[a-f0-9]{32}|settings-[a-f0-9]{64})\.jar$' }
+    if ($Name -cnotmatch $pattern) { throw 'UNREVIEWED_JAR_NAME' }
     $result = (Invoke-PilotScm "sha256sum /home/site/wwwroot/$Name").Trim()
-    if ($result -cnotmatch '^[a-f0-9]{64}  /home/site/wwwroot/') { throw 'JAR_HASH_READBACK_REQUIRED' }
+    if ($result -cnotmatch ('^[a-f0-9]{64}  /home/site/wwwroot/' + [regex]::Escape($Name) + '$')) { throw 'JAR_HASH_READBACK_REQUIRED' }
     return $result.Substring(0, 64).ToUpperInvariant()
 }
 function Set-ApiStartup([string]$Before, [string]$After) {
     if ((Get-ApiStartup) -cne $Before) { throw 'STARTUP_POINTER_DRIFT' }
     $null = Invoke-PrivateConfigurationApi 'PATCH' ($arm + '/config/web?api-version=2024-11-01') @{properties=@{appCommandLine=$After}}
     if ((Get-ApiStartup) -cne $After) { throw 'STARTUP_READBACK_FAILED' }
-    $null = Invoke-PrivateConfigurationApi 'POST' ($arm + '/restart?api-version=2024-11-01')
+    if (-not $resume) { $null = Invoke-PrivateConfigurationApi 'POST' ($arm + '/restart?api-version=2024-11-01') }
 }
 function Publish-CandidateJar([string]$Path, [string]$Name, [string]$Expected) {
     if ((Get-FileHash -LiteralPath $Path).Hash -cne $Expected) { throw 'CANDIDATE_ARTIFACT_DRIFT' }
@@ -156,7 +164,10 @@ function Invoke-RolloutSql([string]$Sql, $Parameters = @{}) {
     } catch { throw 'PRODUCTION_SQL_STAGE_FAILED_RECONCILE_BEFORE_RETRY' }
     finally { $connection.Dispose() }
 }
-function Invoke-GlobalControls([bool]$From, $To = [DBNull]::Value, $Snapshot = $null) {
+function Invoke-GlobalControls($From, $To = [DBNull]::Value, $Snapshot = $null) {
+    if ($null -eq $From -and $To -ne [DBNull]::Value) { throw 'CONTROL_WRITE_REQUIRES_OBSERVED_STATE' }
+    # A SQL NULL skips the batch's expected-state comparison while the five-row uniformity check still runs.
+    $fromParameter = if ($null -eq $From) { [DBNull]::Value } else { [bool]$From }
     $version = [DBNull]::Value
     $digest = [DBNull]::Value
     if ($Snapshot) {
@@ -164,11 +175,55 @@ function Invoke-GlobalControls([bool]$From, $To = [DBNull]::Value, $Snapshot = $
         $digest = [Convert]::FromHexString($Snapshot['PolicyDigest'])
     }
     $rows = @(Invoke-RolloutSql (Get-Content -Raw (Join-Path $files 'controls.sql')) @{
-        FromEnabled=@('Bit',0,$From); ToEnabled=@('Bit',0,$To); ExpectedVersion=@('VarBinary',8,$version)
+        FromEnabled=@('Bit',0,$fromParameter); ToEnabled=@('Bit',0,$To); ExpectedVersion=@('VarBinary',8,$version)
         ExpectedPolicyDigest=@('VarBinary',32,$digest); Correlation=@('UniqueIdentifier',0,[guid]::NewGuid())
     })
-    if ($rows.Count -ne 1) { throw 'CONTROL_READBACK_REQUIRED' }
-    return @{ProductVersion=[Convert]::ToHexString($rows[0]['ProductVersion']); PolicyDigest=[Convert]::ToHexString($rows[0]['PolicyDigest'])}
+    if ($rows.Count -ne 1 -or $rows[0]['Enabled'] -isnot [bool] -or
+        ($To -ne [DBNull]::Value -and $rows[0]['Enabled'] -ne $To)) { throw 'CONTROL_READBACK_REQUIRED' }
+    $enabled = if ($rows[0]['Enabled']) { 'true' } else { 'false' }
+    return @{Enabled=$enabled; ProductVersion=[Convert]::ToHexString($rows[0]['ProductVersion']); PolicyDigest=[Convert]::ToHexString($rows[0]['PolicyDigest'])}
+}
+function Confirm-ResumeSqlOff {
+    $captured = Read-Checkpoint 'original-sql'
+    $now = Invoke-GlobalControls $null ([DBNull]::Value) $captured
+    if ($now['Enabled'] -cne $captured['Enabled']) { throw 'CONTROL_CONCURRENT_DRIFT' }
+    if ($now['Enabled'] -ceq 'true') {
+        Write-Checkpoint 'sql-off-intent' $now
+        $now = Invoke-GlobalControls $true $false $now
+        Write-Output 'Five SQL global controls transitioned to OFF with product audit.'
+    } else {
+        Write-Output 'Five SQL global controls verified OFF. No SQL control write required.'
+    }
+    Write-Checkpoint 'sql-off' $now
+}
+function Assert-RolloutOffHttp {
+    Assert-PilotOffHttp
+    if ($resume -and ((Invoke-PilotHttp '/mcp' 'POST' @{}).Status -ne 404 -or
+            (Invoke-PilotHttp '/oauth/mcp/token' 'POST' @{}).Status -ne 404)) {
+        throw 'API_OFF_ROUTES_NOT_CONFIRMED'
+    }
+}
+function Assert-RolloutCaptureSettings($Settings) {
+    if ($Settings['SPRING_PROFILES_ACTIVE'] -cne 'azure' -or $Settings['SHALE_AI_CIMD_CONTRACTVERSION'] -cne 'UNTIL_REVOKED_V1' -or
+        $Settings['SHALE_AI_ACCEPTANCE_SLOWVERIFICATION'] -cne 'false' -or
+        $Settings['SHALE_AI_DATA_CONTRACTVERSION'] -cne 'V2' -or
+        $Settings['SHALE_AI_DATA_DATABASE'] -cne 'Shale' -or $Settings['SHALE_AI_OAUTH_IDENTITY'] -cne 'PRODUCTION' -or
+        $Settings['SHALE_AI_OAUTH_PUBLICORIGIN'] -cne $origin -or $Settings['SHALE_AI_OAUTH_BROWSERORIGIN'] -cne 'https://app.myshale.com') {
+        throw 'REVIEWED_PRODUCTION_CONFIGURATION_REQUIRED'
+    }
+    $settingsFlag = (Get-TenantSettingsKeys)[0]
+    foreach ($key in $Settings.Keys) {
+        $normalized = $key -replace '[^a-zA-Z0-9]', ''
+        if ($resume -and $key -ceq $settingsFlag -and $Settings[$key] -ceq 'false') { continue }
+        if ($normalized -imatch '^SHALEAI(?:TENANTPOLICYSETTINGS|CIMDRUNTIMETENANTPOLICYSETTINGS)' -or
+            ($key -imatch '^(JAVA_OPTS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|SPRING_APPLICATION_JSON|SPRING_CONFIG_.*|SPRING_MAIN_.*)$' -and $Settings[$key])) {
+            throw 'PREEXISTING_SETTINGS_OR_OVERRIDE_REQUIRES_REVIEW'
+        }
+    }
+}
+function Assert-RolloutBaselineArtifact {
+    if ($resume) { Assert-Candidate $plan['CandidateStartup'] }
+    else { Assert-Original }
 }
 function Assert-SettingsMatch($Expected) {
     if ((Get-SettingsFingerprint (Get-PilotSettings)) -cne (Get-SettingsFingerprint $Expected)) { throw 'APP_SETTINGS_DRIFT' }
@@ -190,21 +245,20 @@ function Assert-Original {
 }
 function Restore-RolloutAppOff($Off, $On) {
     $current = Get-SettingsFingerprint (Get-PilotSettings)
-    if ($current -ceq (Get-SettingsFingerprint $Off)) { Assert-PilotOffHttp; return }
+    if ($current -ceq (Get-SettingsFingerprint $Off)) { Assert-RolloutOffHttp; return }
     if ($current -cne (Get-SettingsFingerprint $On)) { throw 'UNKNOWN_SETTINGS_DRIFT_NO_OVERWRITE' }
     $script:offOffsets = (Get-PilotWorker @{} -CaptureOnly)['Offsets']
     Set-ReviewedSettings $On $Off
-    Wait-PilotBoot $false -FailOnFatal
+    Wait-PilotBoot $false -FailOnFatal -AllowWarmup:$resume
+    Assert-RolloutOffHttp
 }
 function Invoke-RolloutOffRecovery {
     $fail = $false
     try {
         if (Test-Checkpoint 'sql-recovered-off') { $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-recovered-off') }
         elseif ((Test-Checkpoint 'sql-on') -or (Test-Checkpoint 'sql-on-intent') -or (Test-Checkpoint 'sql-off-intent')) {
-            $now = $null
-            try { $now = Invoke-GlobalControls $true }
-            catch { $null = Invoke-GlobalControls $false }
-            if ($now) {
+            $now = Invoke-GlobalControls $null
+            if ($now['Enabled'] -ceq 'true') {
                 if ((Test-Checkpoint 'sql-on') -and
                     $now['ProductVersion'] -cne (Read-Checkpoint 'sql-on')['ProductVersion']) { throw 'CONTROL_CONCURRENT_DRIFT' }
                 # Explicit recovery can fence a lost SQL acknowledgement at the current version.
@@ -212,15 +266,28 @@ function Invoke-RolloutOffRecovery {
                 Write-Checkpoint 'sql-recovered-off' (Invoke-GlobalControls $true $false $now)
             }
         }
+        elseif ($resume -and -not (Test-Checkpoint 'sql-off')) {
+            $captured = Read-Checkpoint 'original-sql'
+            $now = Invoke-GlobalControls $null ([DBNull]::Value) $captured
+            if ($now['Enabled'] -cne $captured['Enabled']) { throw 'CONTROL_CONCURRENT_DRIFT' }
+            if ($now['Enabled'] -ceq 'true') {
+                Write-Checkpoint 'sql-off-intent' $now
+                Write-Checkpoint 'sql-recovered-off' (Invoke-GlobalControls $true $false $now)
+            }
+        }
         else { $null = Invoke-GlobalControls $false }
     } catch { $fail = $true; Write-Warning 'SQL OFF unconfirmed. Reconcile before proceeding.' }
     try {
-        if (Test-Checkpoint 'candidate-app-on') {
+        if ($resume -and (Get-SettingsFingerprint (Get-PilotSettings)) -cin @(
+                (Get-SettingsFingerprint (Read-Checkpoint 'original-app-off')),
+                (Get-SettingsFingerprint (Read-Checkpoint 'resume-app-off')))) {
+            Assert-RolloutOffHttp
+        } elseif (Test-Checkpoint 'candidate-app-on') {
             Restore-RolloutAppOff (Read-Checkpoint 'candidate-app-off') (Read-Checkpoint 'candidate-app-on')
         } elseif (Test-Checkpoint 'candidate-app-off') {
             try { Assert-SettingsMatch (Read-Checkpoint 'candidate-app-off') }
             catch { Assert-SettingsMatch (Read-Checkpoint 'original-app-off') }
-            Assert-PilotOffHttp
+            Assert-RolloutOffHttp
         } else {
             Restore-RolloutAppOff (Read-Checkpoint 'original-app-off') (Read-Checkpoint 'original-app')
         }
@@ -229,6 +296,33 @@ function Invoke-RolloutOffRecovery {
 }
 function Restore-RolloutServer {
     $null = Invoke-GlobalControls $false
+    if ($resume) {
+        $startup = Get-ApiStartup
+        if ($startup -cnotin @($plan['CandidateStartup'],$plan['OriginalStartup'])) { throw 'STARTUP_POINTER_DRIFT' }
+        if ((Get-DeployedJarHash $plan['OriginalName']) -cne $plan['OriginalSHA256']) { throw 'ORIGINAL_ARTIFACT_DRIFT' }
+        $before = Get-PilotSettings
+        $restore = Read-Checkpoint 'original-app-off'
+        $knownOff = Get-SettingsFingerprint $before
+        if ($knownOff -cne (Get-SettingsFingerprint $restore) -and
+            $knownOff -cne (Get-SettingsFingerprint (Read-Checkpoint 'resume-app-off'))) {
+            Assert-SettingsMatch (Read-Checkpoint 'candidate-app-off')
+        }
+        if ($startup -ceq $plan['CandidateStartup']) {
+            Assert-Candidate $startup
+            $offOffsets = (Get-PilotWorker @{} -CaptureOnly)['Offsets']
+            Set-ApiStartup $startup $plan['OriginalStartup']
+            Wait-PilotBoot $false -AllowWarmup
+        }
+        Assert-Original
+        if ($knownOff -cne (Get-SettingsFingerprint $restore)) {
+            $offOffsets = (Get-PilotWorker @{} -CaptureOnly)['Offsets']
+            Set-ReviewedSettings $before $restore
+            Wait-PilotBoot $false -AllowWarmup
+        }
+        Assert-SettingsMatch $restore
+        Assert-RolloutOffHttp
+        return
+    }
     $startup = Get-ApiStartup
     if ($startup -ceq $plan['CandidateStartup']) {
         if ((Get-DeployedJarHash $plan['OriginalName']) -cne $plan['OriginalSHA256']) { throw 'ORIGINAL_ARTIFACT_DRIFT' }
@@ -267,10 +361,17 @@ try {
     $publicClient = [Net.Http.HttpClient]::new($publicHandler)
     $publicClient.Timeout = [TimeSpan]::FromSeconds(30)
 
-    if ($Stage -cne 'Capture') {
+    if ($Stage -cnotin @('Capture','CaptureResume')) {
         if (-not (Get-Acl -LiteralPath $state).AreAccessRulesProtected) { throw 'PRIVATE_DIRECTORY_ACL_NOT_CONFIRMED' }
         $plan = Read-Checkpoint 'plan'
         if ($plan['Source'] -cne $checkout) { throw 'ROLLOUT_SOURCE_DRIFT' }
+        $resume = $plan['Mode'] -ceq 'Resume'
+    }
+    $baselineOff = if ($resume) { 'resume-app-off' } else { 'original-app-off' }
+    if ($resume -and $Stage -ceq 'Deploy') { throw 'RESUME_CANDIDATE_ALREADY_DEPLOYED' }
+    if ($resume -and $Stage -ceq 'CaptureResume') {
+        git -C $root merge-base --is-ancestor $resumeRelease $checkout
+        if ($LASTEXITCODE) { throw 'RESUME_REVIEWED_RELEASE_REQUIRED' }
     }
     switch -CaseSensitive ($Stage) {
         'Capture' {
@@ -285,20 +386,7 @@ try {
                 (Get-FileHash -LiteralPath $ServerJar).Hash -cne $candidateHash) { throw 'REVIEWED_ARTIFACT_HASH_REQUIRED' }
             Assert-PilotOrdinaryHealth
             $settings = Get-PilotSettings
-            if ($settings['SPRING_PROFILES_ACTIVE'] -cne 'azure' -or $settings['SHALE_AI_CIMD_CONTRACTVERSION'] -cne 'UNTIL_REVOKED_V1' -or
-                $settings['SHALE_AI_ACCEPTANCE_SLOWVERIFICATION'] -cne 'false' -or
-                $settings['SHALE_AI_DATA_CONTRACTVERSION'] -cne 'V2' -or
-                $settings['SHALE_AI_DATA_DATABASE'] -cne 'Shale' -or $settings['SHALE_AI_OAUTH_IDENTITY'] -cne 'PRODUCTION' -or
-                $settings['SHALE_AI_OAUTH_PUBLICORIGIN'] -cne $origin -or $settings['SHALE_AI_OAUTH_BROWSERORIGIN'] -cne 'https://app.myshale.com') {
-                throw 'REVIEWED_PRODUCTION_CONFIGURATION_REQUIRED'
-            }
-            foreach ($key in $settings.Keys) {
-                $normalized = $key -replace '[^a-zA-Z0-9]', ''
-                if ($normalized -imatch '^SHALEAI(?:TENANTPOLICYSETTINGS|CIMDRUNTIMETENANTPOLICYSETTINGS)' -or
-                    ($key -imatch '^(JAVA_OPTS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|SPRING_APPLICATION_JSON|SPRING_CONFIG_.*|SPRING_MAIN_.*)$' -and $settings[$key])) {
-                    throw 'PREEXISTING_SETTINGS_OR_OVERRIDE_REQUIRES_REVIEW'
-                }
-            }
+            Assert-RolloutCaptureSettings $settings
             if ((Get-SettingsFingerprint (New-TenantSettingsAppProjection $settings $true '')) -cne (Get-SettingsFingerprint $settings)) {
                 throw 'REVIEWED_STANDING_ON_BASELINE_REQUIRED'
             }
@@ -308,8 +396,66 @@ try {
             Write-Checkpoint 'plan' @{Source=$checkout; OriginalStartup=$original; OriginalName=$old; OriginalSHA256=$OriginalSHA256.ToUpperInvariant();
                 CandidateStartup=$next; CandidateName=$name; CandidateSHA256=$candidateHash}
         }
+        'CaptureResume' {
+            Protect-ProductionStandingDirectory -SettingsDirectory $state
+            Assert-NewCheckpoint 'plan'
+            if (-not $ServerJar -or -not $OriginalSHA256 -or -not $OriginalStartupFile -or -not $OriginalSettingsBackup -or
+                -not $OriginalSettingsBackupSHA256 -or $OriginalSHA256 -ieq $resumeHash -or
+                (Get-FileHash -LiteralPath $ServerJar).Hash -cne $resumeHash) {
+                throw 'RESUME_ARTIFACT_AND_ROLLBACK_INPUTS_REQUIRED'
+            }
+            $original = (Get-Content -LiteralPath $OriginalStartupFile -Raw).TrimEnd("`r","`n")
+            $old = Get-TenantSettingsResumeJar $original
+            $active = Get-ApiStartup
+            $name = Get-TenantSettingsResumeJar $active
+            if ($old -ceq $name -or (Get-DeployedJarHash $name) -cne $resumeHash -or
+                (Get-DeployedJarHash $old) -ine $OriginalSHA256) { throw 'REVIEWED_ARTIFACT_HASH_REQUIRED' }
+
+            $backupCopy = Join-Path $state 'verified-prior-settings.dpapi.json'
+            Assert-NewCheckpoint 'verified-prior-settings'
+            Copy-Item -LiteralPath $OriginalSettingsBackup -Destination $backupCopy
+            if ((Get-FileHash -LiteralPath $backupCopy).Hash -ine $OriginalSettingsBackupSHA256) {
+                throw 'ORIGINAL_SETTINGS_BACKUP_HASH_MISMATCH'
+            }
+            $envelope = Get-Content -LiteralPath $backupCopy -Raw | ConvertFrom-Json -AsHashtable
+            $prior = Read-DormantSettingsBackup $backupCopy $envelope['Binding']
+            Assert-RolloutCaptureSettings $prior
+            $originalOff = New-TenantSettingsAppProjection $prior $false ''
+
+            $settings = Get-PilotSettings
+            Assert-RolloutCaptureSettings $settings
+            Assert-TenantSettingsResumeOff $settings
+            $comparableLive = Copy-TenantSettingsAppSettings $settings
+            $comparablePrior = Copy-TenantSettingsAppSettings $originalOff
+            $settingsFlag = (Get-TenantSettingsKeys)[0]
+            $comparableLive.Remove($settingsFlag)
+            $comparablePrior.Remove($settingsFlag)
+            if ((Get-SettingsFingerprint $comparableLive) -cne (Get-SettingsFingerprint $comparablePrior)) {
+                throw 'RESUME_ROLLBACK_SETTINGS_DRIFT'
+            }
+
+            Assert-RolloutOffHttp
+            $sql = Invoke-GlobalControls $null
+            Assert-SettingsMatch $settings
+            $plan = @{Source=$checkout; Mode='Resume'; OriginalStartup=$original; OriginalName=$old;
+                OriginalSHA256=$OriginalSHA256.ToUpperInvariant(); CandidateStartup=$active; CandidateName=$name;
+                CandidateSHA256=$resumeHash; ReleaseSource=$resumeRelease}
+            Assert-Candidate $active
+            Write-Checkpoint 'original-app-off' $originalOff
+            Write-Checkpoint 'resume-app-off' $settings
+            Write-Checkpoint 'original-sql' $sql
+            Write-Checkpoint 'plan' $plan
+            Write-Output ('Five SQL global controls observed uniformly ' + $(if ($sql['Enabled'] -ceq 'true') { 'ON' } else { 'OFF' }))
+        }
         'Quiesce' {
             Assert-NewCheckpoint 'sql-off'
+            if ($resume) {
+                Assert-RolloutBaselineArtifact
+                Assert-SettingsMatch (Read-Checkpoint $baselineOff)
+                Assert-RolloutOffHttp
+                Confirm-ResumeSqlOff
+                break
+            }
             Assert-Original
             $on = Read-Checkpoint 'original-app'
             Assert-SettingsMatch $on
@@ -321,21 +467,24 @@ try {
         }
         'Schema' {
             Assert-NewCheckpoint 'schema'
-            Assert-PilotOffHttp
-            Assert-SettingsMatch (Read-Checkpoint 'original-app-off')
+            Assert-RolloutOffHttp
+            Assert-RolloutBaselineArtifact
+            Assert-SettingsMatch (Read-Checkpoint $baselineOff)
             $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
             . (Join-Path $files 'Invoke-NativeAttestation.ps1')
-            Invoke-TenantSettingsNativeAttestation $root $state $ServerJar $plan['CandidateSHA256'] (Read-Checkpoint 'original-app-off')
-            Assert-Original
-            Assert-SettingsMatch (Read-Checkpoint 'original-app-off')
+            Invoke-TenantSettingsNativeAttestation $root $state $ServerJar $plan['CandidateSHA256'] (Read-Checkpoint $baselineOff)
+            Assert-RolloutBaselineArtifact
+            Assert-SettingsMatch (Read-Checkpoint $baselineOff)
+            $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
             $null = Invoke-RolloutSql (Get-Content -Raw (Join-Path $sqlRoot 'tenant-policy-settings-v1.sql'))
             Write-Checkpoint 'schema' @{Result='INSTALLED'}
         }
         'Identity' {
             Assert-NewCheckpoint 'identity'
             $null = Read-Checkpoint 'schema'
-            Assert-PilotOffHttp
-            Assert-SettingsMatch (Read-Checkpoint 'original-app-off')
+            Assert-RolloutOffHttp
+            if ($resume) { Assert-RolloutBaselineArtifact }
+            Assert-SettingsMatch (Read-Checkpoint $baselineOff)
             $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
             Assert-NewCheckpoint 'settings-secret'
             $entropy = [byte[]]::new(48)
@@ -351,15 +500,20 @@ try {
         'Configure' {
             Assert-NewCheckpoint 'configured'
             $null = Read-Checkpoint 'identity'
-            Assert-Original
-            Assert-PilotOffHttp
+            Assert-RolloutBaselineArtifact
+            Assert-RolloutOffHttp
             $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
-            $before = Read-Checkpoint 'original-app-off'
+            $before = Read-Checkpoint $baselineOff
             $after = New-TenantSettingsAppProjection $before $false (Read-Checkpoint 'settings-secret')['Password']
             Write-Checkpoint 'candidate-app-off' $after
             $offOffsets = (Get-PilotWorker @{} -CaptureOnly)['Offsets']
             Set-ReviewedSettings $before $after
-            Wait-PilotBoot $false -FailOnFatal
+            Wait-PilotBoot $false -FailOnFatal -AllowWarmup:$resume
+            if ($resume) {
+                Assert-RolloutOffHttp
+                Assert-RolloutBaselineArtifact
+                Assert-SettingsMatch $after
+            }
             Write-Checkpoint 'configured' @{Result='VERIFIED'}
         }
         'Deploy' {
@@ -379,8 +533,9 @@ try {
         }
         'Attest' {
             Assert-NewCheckpoint 'attested'
-            $null = Read-Checkpoint 'deployed'
-            Assert-PilotOffHttp
+            if ($resume) { $null = Read-Checkpoint 'configured' }
+            else { $null = Read-Checkpoint 'deployed' }
+            Assert-RolloutOffHttp
             Assert-Candidate $plan['CandidateStartup']
             $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
             $settings = Read-Checkpoint 'candidate-app-off'
@@ -389,13 +544,17 @@ try {
             Invoke-TenantSettingsNativeAttestation $root $state $ServerJar $plan['CandidateSHA256'] $settings -WithSettings
             Assert-SettingsMatch $settings
             Assert-Candidate $plan['CandidateStartup']
+            $null = Invoke-GlobalControls $false ([DBNull]::Value) (Read-Checkpoint 'sql-off')
             Write-Checkpoint 'attested' @{Result='VERIFIED'}
         }
         'Reactivate' {
             Assert-NewCheckpoint 'sql-on'
             $null = Read-Checkpoint 'attested'
             Assert-Candidate $plan['CandidateStartup']
-            Assert-PilotOffHttp
+            Assert-RolloutOffHttp
+            if ($resume -and (Get-DeployedJarHash $plan['OriginalName']) -cne $plan['OriginalSHA256']) {
+                throw 'ORIGINAL_ARTIFACT_DRIFT'
+            }
             $off = Read-Checkpoint 'candidate-app-off'
             Assert-SettingsMatch $off
             $on = New-TenantSettingsAppProjection $off $true ''
@@ -404,13 +563,17 @@ try {
             Write-Checkpoint 'sql-on' (Invoke-GlobalControls $false $true (Read-Checkpoint 'sql-off'))
             $activationOffsets = (Get-PilotWorker @{} -CaptureOnly)['Offsets']
             Set-ReviewedSettings $off $on
-            Wait-PilotBoot $true
+            Wait-PilotBoot $true -AllowWarmup:$resume
             $metadata = Invoke-PilotHttp '/.well-known/oauth-protected-resource/mcp'
             if ($metadata.Status -ne 200 -or $metadata.Cookie -or $metadata.Json.resource -cne "$origin/mcp" -or
                 @($metadata.Json.authorization_servers).Count -ne 1 -or $metadata.Json.authorization_servers[0] -cne "$origin/oauth/mcp") {
                 throw 'PRODUCTION_RESOURCE_METADATA_BINDING_REQUIRED'
             }
             $null = Invoke-GlobalControls $true ([DBNull]::Value) (Read-Checkpoint 'sql-on')
+            if ($resume) {
+                Assert-Candidate $plan['CandidateStartup']
+                Assert-SettingsMatch $on
+            }
             Write-Checkpoint 'reactivated' @{Result='VERIFIED'}
         }
         'RecoverOff' { Invoke-RolloutOffRecovery }

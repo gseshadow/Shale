@@ -1,6 +1,6 @@
 # Production MCP deployment preflight
 
-The [Settings successor preflight and rollout](production-mcp-tenant-settings-rollout.md) governs the release after PR #2015. The following checks describe earlier production packages.
+The [Settings resume procedure](production-mcp-tenant-settings-rollout.md#resume-the-current-production-rollout) governs continuation from the verified, already-deployed PR #2018 server with application flags OFF. It verifies the live SQL global controls and uses the existing native, identity, rollback and activation gates. The following checks describe earlier production packages.
 
 ## Binding preparation update — 2026-11-09
 
@@ -299,7 +299,7 @@ handler, SQL global capability, tenant and integration/grant authority remain in
 
 ## Monitoring and containment
 
-For PR #2018, use the [server-only rollout and activation sequence](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery) for the existing installed contract. The historical schema and identity steps above are separate changes. The previous Azure acceptance application remains stopped.
+For the Settings successor on PR #2018, use the [resume commands](production-mcp-tenant-settings-rollout.md#resume-the-current-production-rollout). The previous Azure acceptance application remains stopped. Initial live acceptance is limited to Hermes and ChatGPT using the approved synthetic tenant.
 
 Follow the [production SQL saturation acceptance and recovery procedure](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery). Readiness-only attestation is a one-shot startup check and its state ages out. For ordinary-service containment and rollback, stop every replica with an active monitor and restart with Case composition and serving controls OFF. Preserve the existing public SQL connectivity required by deployed desktop clients.
 

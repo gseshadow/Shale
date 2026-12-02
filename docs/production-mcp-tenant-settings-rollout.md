@@ -1,10 +1,87 @@
 # Production MCP tenant Settings rollout
 
-**Status** · Prepared for review as a successor to [PR #2015](https://github.com/gseshadow/Shale/pull/2015), merged at `273982f4c4527ce07634ddd5780e376a834dcfa8`. Production execution and live acceptance require separate authorization.
+**Status** · The PR #2018 server is already deployed with MCP dormant. Use [Resume the current production rollout](#resume-the-current-production-rollout) for the Settings successor. Production execution and live acceptance require separate authorization.
 
 Shale employees continue using the existing API and website. The current MCP operator is the sole live acceptance participant. Use the existing synthetic tenant on `https://api.myshale.com/mcp`. Keep the separate Azure acceptance application stopped. Destructive cases, fault injection, replay, two-tenant denial and disable tests belong to disposable SQL. This rollout offers tenant opt-in to eligible administrators. Tenant policy, exact application approval, personal consent and live Case authorization still govern each use. The catalog remains `search_cases` and `get_case_overview`.
 
-For a server-only release of PR #2018, use the [MCP lifecycle deployment and activation sequence](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery). Use the Hermes and ChatGPT procedures below for live synthetic acceptance after separate activation authorization. The Settings installation stages apply only to a separately scoped Settings rollout.
+## Resume the current production rollout
+
+The operator verified release `7c13b63f3b3ec24c3946e5491632fb593ade5a52` (PR #2018) with the active JAR SHA-256 `17B82058D340128ED01D6502862E31924F545D55F1793049DD301BA22C76E944`. The corrected worker started at 22:00:42 UTC. All 11 existing app flags were OFF. MCP and both OAuth discovery endpoints returned 404. Over 34 minutes of SQL monitoring recorded 1.68% average CPU, 18.74% peak CPU, zero samples above 90%, and no new recurring MCP installation-verification entries. The original artifact and encrypted app settings backup were verified, original SQL firewall access was preserved, and the rollout's four Review hashes matched. The state of the five SQL global controls remains a separate live read.
+
+### Prepare the operator session
+
+On MedicalLNC, use PowerShell 7.5+, Java 21, the existing Azure CLI session, and the same Windows account and machine that can decrypt the retained Settings backup. Start in a clean, approved checkout of the resume procedure based on the deployed release. Review the runner change and compare the four Review hashes to the approved record. Obtain the exact local copy of the deployed JAR from the retained release artifact store for native attestation. Use the private record of the prior startup command, prior JAR SHA-256 and encrypted backup SHA-256. The backup must be the full DPAPI CurrentUser settings envelope from the existing deployment procedure. The startup file must contain the exact prior one-line Java command.
+
+Complete the [ordinary availability, PITR and Web resource checks](#2-verify-availability-and-recovery-material), including the ordinary Web and desktop observations. Close active MCP work and exclude concurrent deploys and policy administration. Keep the existing production host running and the separate Azure acceptance application stopped. Preserve SQL firewall and public connectivity.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$runner = '.\build\production-mcp\Start-TenantSettingsRollout.ps1'
+$release = '7c13b63f3b3ec24c3946e5491632fb593ade5a52'
+$serverHash = '17B82058D340128ED01D6502862E31924F545D55F1793049DD301BA22C76E944'
+git merge-base --is-ancestor $release HEAD
+if ($LASTEXITCODE -or (git status --porcelain --untracked-files=no)) { throw 'Use the approved clean resume checkout' }
+& $runner -Stage Review
+python .\build\sql-confinement\generate-tenant-policy-settings.py --check
+if ($LASTEXITCODE) { throw 'Generated Settings SQL differs from source' }
+$serverJar = Read-Host 'Private path to the retained deployed PR #2018 JAR'
+if ((Get-FileHash -LiteralPath $serverJar).Hash -ine $serverHash) { throw 'Deployed candidate hash mismatch' }
+$oldServerHash = Read-Host 'Reviewed SHA-256 of the retained prior JAR'
+$oldStartup = Read-Host 'Private path to the file containing the exact prior App Service startup command'
+$oldSettings = Read-Host 'Private path to the retained DPAPI app settings backup'
+$oldSettingsHash = Read-Host 'Reviewed SHA-256 of the encrypted app settings backup'
+$previousWebArchive = Read-Host 'Private path to the retained exact production Web archive'
+$previousWebSHA256 = Read-Host 'Reviewed SHA-256 of that archive'
+if ((Get-FileHash -LiteralPath $previousWebArchive).Hash -ine $previousWebSHA256) { throw 'Web rollback hash mismatch' }
+$work = (New-Item -ItemType Directory -Path .\work -Force).FullName
+$state = (New-Item -ItemType Directory -Path (Join-Path $work ('mcp-settings-' + [guid]::NewGuid().ToString('N')))).FullName
+```
+
+### Capture, quiesce and install
+
+Run each command individually and require the matching `SHALE_MCP_SETTINGS_<Stage>: VERIFIED` before continuing. For each authorized stage, type the exact phrase printed by the runner. Enter the existing SQL owner password at the secure prompt. Preserve the protected state directory with the operator's rollback materials.
+
+```powershell
+& $runner -Stage CaptureResume -StateDirectory $state -ServerJar $serverJar -OriginalSHA256 $oldServerHash -OriginalStartupFile $oldStartup -OriginalSettingsBackup $oldSettings -OriginalSettingsBackupSHA256 $oldSettingsHash
+$previousWeb = Join-Path $state 'previous-web'
+Expand-Archive -LiteralPath $previousWebArchive -DestinationPath $previousWeb
+if (-not (Test-Path -LiteralPath (Join-Path $previousWeb 'index.html') -PathType Leaf)) { throw 'Web rollback archive root invalid' }
+Get-ChildItem -LiteralPath $previousWeb -Recurse -File | Sort-Object FullName | Get-FileHash
+```
+
+Compare the extracted manifest to the retained prior release manifest before Quiesce. Identify the currently served index/assets against the verified prior release or the exact reviewed Web candidate if it is already live.
+
+```powershell
+& $runner -Stage Quiesce -StateDirectory $state
+& $runner -Stage Schema -StateDirectory $state -ServerJar $serverJar
+& $runner -Stage Identity -StateDirectory $state
+& $runner -Stage Configure -StateDirectory $state
+& $runner -Stage Attest -StateDirectory $state -ServerJar $serverJar
+```
+
+| Stage | Required evidence |
+| --- | --- |
+| CaptureResume | Pinned active hash and startup, prior startup and retained JAR hash, decryptable hash-matched rollback settings, exact reviewed OFF configuration, ordinary health and OFF routes. Read all five SQL controls in one locked read-only batch. Record uniform ON or OFF, product rowversion and tenant policy digest. Stop on mixed or missing controls, pre-existing Settings credentials or unexpected drift. |
+| Quiesce | Re-read against the captured state and digest. Uniform OFF records a checkpoint without an update. Uniform ON uses the existing audited SQL-only ON → OFF transition with the verified rowversion and digest. Keep the application settings and worker as captured. |
+| Schema and Identity | Native read-only attestation of the 18 configured inputs before installing the additive Settings SQL. Then create the dedicated Settings user with its one role and verify the catalog in the same transaction. |
+| Configure | Add the three dedicated connection settings and set the Settings flag false. Allow App Service to recycle from the settings write. Require fresh Started/OFF evidence and ordinary health within the existing 15-minute observation window. A transient startup error can be followed by a successful warm-up. |
+| Attest | Native isolation and catalog verification of all 19 inputs. Require the same active JAR and configured OFF settings and recheck the SQL OFF snapshot. |
+
+Use the SQL batches and evidence in the [installation table](#3-quiesce-install-and-deploy). The resume path goes directly from Configure to Attest because the candidate startup pointer and deployed hash are already verified. Keep the captured worker in place through SQL-only stages. Reconcile any ambiguous write or startup result before attempting another stage.
+
+### Publish Web, activate and accept
+
+Prepare the reviewed [Web candidate and manifest](#web-build-and-manifest). If the matched production Web resource already serves the exact reviewed candidate, retain the matching release and manifest evidence. Otherwise publish with the [private-token commands](#publish-the-web-candidate). Complete the hosted Web smoke, verify ordinary Shale availability, and review the existing monitoring and recovery gates before separately authorizing Reactivate.
+
+```powershell
+& $runner -Stage Reactivate -StateDirectory $state
+```
+
+Require fresh resident ready evidence, anonymous challenge and discovery, SQL readback and unchanged application settings and artifact. Complete [reactivation verification](#4-reactivate-and-verify), the [enabled monitoring window](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery) and [Hermes and ChatGPT synthetic acceptance](#5-synthetic-only-live-client-acceptance). These are the two clients in the initial live window.
+
+On a failed gate or rollback decision, use the same state directory and follow [containment and rollback](#6-containment-and-rollback). RecoverOff fences SQL and the application using the recorded settings. RestoreServer is for a required return to the prior release after OFF is confirmed. It rechecks the retained original artifact, restores the prior settings with serving OFF and restores the prior startup pointer only if needed. Wait for App Service warm-up after necessary writes. If Web was published, restore the reviewed prior Web release through the same private token process.
+
+## Original rollout from a previous dormant JAR
 
 ## 1. Review and build
 
@@ -38,6 +115,13 @@ if ($server.Count -ne 1) { throw 'Exactly one executable server JAR required' }
 $serverJar = $server[0].FullName
 $serverHash = (Get-FileHash -LiteralPath $serverJar).Hash
 $oldServerHash = '4D06DB4C8C14F496ADFC97EE9CC01D1464C5A617D47A43BD8F75608CB4A2D604'
+```
+
+### Web build and manifest
+
+Build Web from the reviewed release checkout. The resume path uses the retained server JAR and starts the build here.
+
+```powershell
 $overrides = @(Get-ChildItem .\shale-web\.env* -Force -File | Where-Object Name -in '.env','.env.local','.env.production','.env.production.local')
 if ($overrides.Count) { throw 'Local Vite overrides require review' }
 $env:VITE_SHALE_API_BASE_URL = 'https://api.myshale.com'
@@ -108,6 +192,8 @@ Review these exact SQL batches in execution order. Supply parameters through the
 | Configure and deploy | Add only the three Settings connection entries and its false flag. Upload the exact hash-named JAR alongside the retained original. Switch the existing startup pointer. Require fresh Started/OFF evidence and ordinary health. |
 | Attest | Require both native isolation and catalog verification of the deployed candidate, all 19 configured inputs, the sole Settings role member, its exact procedure and grant, and the approved predecessor installations/binding. Require unchanged settings and deployed hash after the check. |
 
+### Publish the Web candidate
+
 Use the same Web deployment CLI private token process for release and rollback. Publish only the reviewed build to the confirmed existing production Web resource.
 
 ```powershell
@@ -166,6 +252,6 @@ If activation or a stage fails, use the latest state directory with the same Win
 & $runner -Stage RestoreServer -StateDirectory $state
 ```
 
-RestoreServer requires global/app OFF, matches the exact observed candidate or original startup and verifies the original JAR. It restores the prior startup and the original app settings snapshot with MCP still OFF. Leave the additive SQL module, dedicated identity, policies and audit history in place. A future cleanup of SQL objects needs dependency and usage review.
+RestoreServer requires global/app OFF, matches the exact observed candidate or original startup and verifies the original JAR. It restores the prior startup and the original app settings snapshot with MCP still OFF. In the resume path, its writes are conditional on the observed settings and pointer. App Service handles warm-up from the changes. Leave the additive SQL module, dedicated identity, policies and audit history in place. A future cleanup of SQL objects needs dependency and usage review.
 
 If the new Web release was published, verify the retained Web manifest, then republish `$previousWeb` through the same private-token block using `swa deploy $previousWeb --env production`. Verify frontend, API and database health, synthetic ordinary-user smoke, OFF HTTP status and production worker readback. Unknown drift, a mixed set of SQL controls or an unconfirmed write needs live readback and operator reconciliation. Use the read-only operation of [controls.sql](../build/production-mcp/tenant-settings/controls.sql) with `@ToEnabled=NULL`. A full PITR restore can discard employee work. Escalate to the database recovery owner if ever required. Any later reactivation of the prior release is a separately reviewed settings/global-only transition and uses its freshly verified artifacts and control state.
