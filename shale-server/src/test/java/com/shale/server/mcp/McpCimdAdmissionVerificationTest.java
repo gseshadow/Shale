@@ -6,12 +6,49 @@ import java.sql.*;
 import java.util.concurrent.atomic.*;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /** Scripted transport only: fresh SQL credential resolution, never a claim of native catalog validity. */
 class McpCimdAdmissionVerificationTest {
+    @Test void combinedStartupVerifiesThePredecessorOnceBeforePublishingEitherBoundary()throws Exception {
+        var env=new MockEnvironment();
+        env.setActiveProfiles("azure");
+        env.setProperty("shale.ai.cimd.enabled","true");
+        env.setProperty("shale.ai.cimd.contract-version","DCR_V3");
+        env.setProperty("shale.ai.data.contract-version","V2");
+        env.setProperty("shale.ai.data.database","db");
+        for(String prefix:java.util.List.of("shale.ai.data","shale.ai.data.verifier","shale.ai.oauth.bootstrap")) {
+            env.setProperty(prefix+".jdbc-url","jdbc:sqlserver://127.0.0.1:1;databaseName=db");
+            env.setProperty(prefix+".username","unused");
+            env.setProperty(prefix+".password","unused");
+        }
+        var sources=mock(com.shale.data.config.DataSources.class);
+        var unused=mock(DataSource.class);
+        when(sources.aiCaseData()).thenReturn(unused);
+        when(sources.auth()).thenReturn(unused);
+        when(sources.runtime()).thenReturn(unused);
+        var identity=new com.shale.server.oauth.McpOAuthProperties("https://shale.example",
+                com.shale.server.oauth.McpOAuthProperties.Identity.PRODUCTION,false);
+        var queries=new AtomicInteger();var drift=new AtomicBoolean();
+        var caller=source(false,queries,drift);var reviewer=source(true,queries,drift);
+        var connections=new CimdCaseConnections(d->caller,d->reviewer);
+        try(var attestations=mockConstruction(AiCaseDataAttestation.class);
+            var predecessor=new McpAiCaseData(env,identity,sources)) {
+            assertTrue(attestations.constructed().isEmpty(),"The combined verifier owns the startup pass");
+            try(var external=new McpCimdConfiguration().cimdCaseData(predecessor,connections,identity,env)) {
+                assertEquals(1,attestations.constructed().size());
+                verify(attestations.constructed().getFirst()).verify();
+                assertEquals(6,queries.get());
+                predecessor.requireInstallationReady();
+                external.requireInstallationReady();
+            }
+            verifyNoInteractions(unused);
+        }
+    }
+
     @Test void lifecycleUsesSeparateInspectionProvidersWhileAdmissionKeepsRequestSource()throws Exception {
         var queries=new AtomicInteger();var drift=new AtomicBoolean();
         var requestSource=mock(DataSource.class);var requestCatalog=mock(DataSource.class);

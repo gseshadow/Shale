@@ -45,7 +45,12 @@ final class McpAiCaseData implements AutoCloseable {
     }
     void ready(long deadline) {
         installation.requireOpen();
-        try { attestation(deadline).verify();installation.verified(); }
+        try {
+            attestation(deadline).verify();
+            if(deadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted())
+                throw new AiInstallationReadiness.Unavailable();
+            installation.verified();
+        }
         catch(RuntimeException | Error failure) { installation.close();throw failure; }
     }
     void requireInstallationReady() { installation.requireReady(); }
