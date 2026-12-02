@@ -7,13 +7,15 @@ import java.net.http.*;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Full production Boot and production-created pools: real TLS, authoritative schema, OFF controls.
+/** Full production Boot and production-created pools: real TLS and authoritative schema with SQL serving controls OFF.
  * Owner connections only provision/inject faults in the nonce-owned disposable database. */
 class McpProductionReadinessLocalSqlServerTest {
     @Test @Timeout(180)
@@ -62,6 +64,7 @@ class McpProductionReadinessLocalSqlServerTest {
                 offChecks=ProductionOrdinarySmoke.run(((WebServerApplicationContext)off).getWebServer().getPort());
             }
             properties.put("shale.ai.mcp.case-data-composition-enabled",true);
+            int readyChecks;
             try(var context=new SpringApplicationBuilder(ShaleServerApplication.class).profiles("azure").initializers(c->c.getEnvironment().getPropertySources().addFirst(new MapPropertySource("owned-production-readiness",properties))).run("--server.port=0","--server.address=127.0.0.1")) {
                 assertEquals(List.of("azure"),List.of(context.getEnvironment().getActiveProfiles()));
                 var readiness=context.getBean(McpCaseReadiness.class);assertEquals("ready",readiness.state());
@@ -130,16 +133,42 @@ class McpProductionReadinessLocalSqlServerTest {
                     assertEquals(0,count(c,"SELECT COUNT(*) FROM dbo.AiProductCapability WHERE Enabled=1"));assertEquals(0,count(c,"SELECT COUNT(*) FROM dbo.TenantAiIntegrationPolicy WHERE Enabled=1"));
                     assertEquals(0,count(c,"SELECT COUNT(*) FROM dbo.AiOAuthCredential"));
                 }
-                int readyChecks=ProductionOrdinarySmoke.run(port);
-                Files.createDirectories(Path.of("../work/phase3b7"));
-                Files.writeString(Path.of("../work/phase3b7/production-ordinary.json"),new tools.jackson.databind.ObjectMapper().writeValueAsString(Map.of("offHttpChecks",offChecks,"readinessHttpChecks",readyChecks,"realBoot",true,"realSql",true))+"\n");
+                readyChecks=ProductionOrdinarySmoke.run(port);
             }
+            int enabledChecks=ordinarySmokeDuringRefresh(properties);
+            Files.createDirectories(Path.of("../work/phase3b7"));
+            Files.writeString(Path.of("../work/phase3b7/production-ordinary.json"),
+                    new tools.jackson.databind.ObjectMapper().writeValueAsString(Map.of("offHttpChecks",offChecks,
+                            "readinessHttpChecks",readyChecks,"enabledHttpChecks",enabledChecks,"realBoot",true,"realSql",true))+"\n");
         } finally {
             previous.forEach((key,value)->{if(value==null)System.clearProperty(key);else System.setProperty(key,value);});
             try{h.cleanup();}finally{try(var c=h.owner("master")) {
                 if(crossDatabase!=null)sql(c,"DROP DATABASE ["+crossDatabase+"]");
                 if(ai!=null)sql(c,"DROP LOGIN ["+ai+"]; DROP LOGIN ["+catalog+"]");
             }}
+        }
+    }
+    private static int ordinarySmokeDuringRefresh(Map<String,Object> readinessProperties)throws Exception {
+        var serving=new HashMap<>(readinessProperties);
+        for(String flag:List.of("shale.ai.enabled","shale.ai.mcp.enabled",
+                "shale.ai.mcp.search-cases-enabled","shale.ai.mcp.get-case-overview-enabled"))serving.put(flag,true);
+        // OAuth, product and tenant controls stay OFF in this fixture. Exercise the actual
+        // enabled verifier while ordinary HTTP uses the production-created auth/runtime pools.
+        try(var context=new SpringApplicationBuilder(ShaleServerApplication.class).profiles("azure")
+                .initializers(c->c.getEnvironment().getPropertySources().addFirst(new MapPropertySource("owned-production-monitor",serving)))
+                .run("--server.port=0","--server.address=127.0.0.1");
+            var worker=Executors.newSingleThreadExecutor()) {
+            var monitor=context.getBean("mcpInstallationMonitor");
+            var started=new CountDownLatch(1);
+            var refresh=worker.submit(()->{
+                started.countDown();
+                ReflectionTestUtils.invokeMethod(monitor,"refresh");
+            });
+            assertTrue(started.await(5,TimeUnit.SECONDS),"Enabled verifier must start alongside ordinary traffic");
+            int checks=ProductionOrdinarySmoke.run(((WebServerApplicationContext)context).getWebServer().getPort());
+            refresh.get(30,TimeUnit.SECONDS);
+            assertEquals("ready",context.getBean(McpCaseReadiness.class).state(),"Enabled verification must complete under ordinary traffic");
+            return checks;
         }
     }
     private static javax.sql.DataSource source(String url,String user,String password) {
