@@ -47,7 +47,7 @@ function New-TenantSettingsAppProjection($Settings, [bool]$Serving, [string]$New
 function Get-TenantSettingsResumeJar([string]$Startup) {
     $java = '(?:exec )?(?:/[a-zA-Z0-9/._-]+/)?java'
     $option = '(?:-Duser\.timezone=[a-zA-Z0-9_./:+-]+|-Xm[sx][0-9]+[kKmMgG]?|-XX:(?:Initial|Max)RAMPercentage=[0-9.]+)'
-    $pointer = [regex]::Match($Startup, "\A$java (?:$option )*-jar /home/site/wwwroot/(shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar)\z")
+    $pointer = [regex]::Match($Startup, "\A$java (?:$option )*-jar /home/site/wwwroot/(shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar)(?: --spring\.profiles\.active=azure)?\z")
     if (-not $pointer.Success) { throw 'REVIEWED_RESUME_STARTUP_REQUIRED' }
     return $pointer.Groups[1].Value
 }

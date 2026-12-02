@@ -79,6 +79,27 @@ Assert-Refused { Get-TenantSettingsResumeJar "$active; true" } 'REVIEWED_RESUME_
 Assert-Refused { Get-TenantSettingsResumeJar "java -jar /tmp/shale-other.jar -jar /home/site/wwwroot/shale-server.jar" } 'REVIEWED_RESUME_STARTUP_REQUIRED'
 Assert-Refused { Get-TenantSettingsResumeJar $active.Replace('-Xmx768m','-Dshale.ai.enabled=true') } 'REVIEWED_RESUME_STARTUP_REQUIRED'
 
+$dormantJar = 'shale-mcp-dormant-7d4375660b4b436297532775abd38ee9.jar'
+$settingsJar = 'shale-mcp-settings-17b82058d340128ed01d6502862e31924f545d55f1793049dd301ba22c76e944.jar'
+foreach ($artifact in @($dormantJar, $settingsJar)) {
+    $command = "java -jar /home/site/wwwroot/$artifact"
+    $azureStartup = "$command --spring.profiles.active=azure"
+    Assert-Equal $artifact (Get-TenantSettingsResumeJar $azureStartup) "Accept the production startup command for $artifact."
+    foreach ($suffix in @(
+        ' --spring.profiles.active=dev'
+        ' --spring.profiles.active=azure,test'
+        ' --springXprofilesXactive=azure'
+        ' --spring.profiles.active=azure --spring.profiles.active=local'
+        ' --spring.profiles.active=azure --spring.profiles.active=azure'
+        ' --spring.profiles.active=azure --spring.config.location=/tmp/other'
+        ' --spring.profiles.active=azure; true'
+        ' --spring.profiles.active=azure && true'
+        " --spring.profiles.active=azure`ntrue"
+    )) {
+        Assert-Refused { Get-TenantSettingsResumeJar ($command + $suffix) } 'REVIEWED_RESUME_STARTUP_REQUIRED'
+    }
+}
+
 $paths = @('Start-TenantSettingsRollout.ps1','tenant-settings/Invoke-NativeAttestation.ps1',
     'TenantSettingsRollout.ps1','ProductionStanding.ps1','ProductionStandingAdapters.ps1')
 foreach ($path in $paths) {
