@@ -49,6 +49,16 @@ Use this server-only sequence for PR #2018 on the existing installed MCP contrac
 4. **Watch ordinary Shale throughout activation.** Capture a matching OFF baseline and enabled window using the existing Azure Monitor and Query Store readers. Compare one-minute average and maximum SQL CPU and DTU, verifier status and elapsed time per replica, ordinary login and Case latency, failures and pool waits. Cover startup and at least two completed scheduled refreshes under representative ordinary traffic. Moderate CPU, brief peaks and small increases in query CPU are acceptable when ordinary service stays within its established latency and error budgets. Sustained saturation, or recurring saturation coincident with ordinary login/Case failures or latency outside those budgets, blocks wider activation. Local CPU readings do not certify Azure S0. If an approved nonproduction S0 target becomes available later, repeat the enabled measurement there first.
 5. **Contain and recover.** On ordinary-service regression, verifier failure, privilege or tenant regression, or missing audit, use the captured global-only OFF recovery. Clear every MCP serving switch and Case composition, and restart or drain the affected replicas. Confirm OFF plus ordinary recovery. Restore the retained JAR with MCP OFF if the ordinary regression persists. Preserve database receipts, firewall rules, tenant controls and audit history. Reconcile uncertain settings or startup writes before retrying.
 
+For the authorized dormant check, the expected public statuses are `200` for `GET https://api.myshale.com/api/health` and `404` for `POST https://api.myshale.com/mcp`, `POST https://api.myshale.com/oauth/mcp/token`, `GET https://api.myshale.com/.well-known/oauth-protected-resource/mcp` and `GET https://api.myshale.com/.well-known/oauth-authorization-server/oauth/mcp`. Read HTTP status without following redirects. Per-replica artifact identity and logs establish that the new workers are dormant.
+
+With the existing operator Azure session, use the recorded UTC bounds for each observation window. Match the SQL resource and retain only aggregates. In Query Store, compare the same time bounds and approved catalog query IDs and correlate them with verifier and ordinary API timestamps.
+
+```powershell
+$sqlId = az sql db show --resource-group Shale --server shale --name Shale --query id -o tsv
+az monitor metrics list --resource $sqlId --metric cpu_percent dtu_consumption_percent `
+  --interval PT1M --aggregation Average Maximum --start-time $startUtc --end-time $endUtc
+```
+
 ### Authoritative local acceptance for PR #2018
 
 Verify the supplied schema-only candidate SHA-256 is `4b64b50da531ebc6a2eb9dc26c6555ef555621df371fe9d8a5cf994fb6e8417f`. Use the owned SQL Server 2022 loopback fixture with certificate validation enabled, ordinary-pool hostname coverage and the certificate in the forked test JVM's truststore. Use UTC for both SQL and Java. Set the existing private `SHALE_AI_SQL_*` and `SHALE_CASE_VERIFY_SCHEMA*` fixture variables and keep the fixture and credentials outside Git. [Fixture and truststore setup](../testing/production-mcp-case-composition.md#reproduction-and-scope)
