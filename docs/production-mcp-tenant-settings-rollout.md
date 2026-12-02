@@ -1,0 +1,169 @@
+# Production MCP tenant Settings rollout
+
+**Status** · Prepared for review as a successor to [PR #2015](https://github.com/gseshadow/Shale/pull/2015), merged at `273982f4c4527ce07634ddd5780e376a834dcfa8`. Production execution and live acceptance require separate authorization.
+
+Shale employees continue using the existing API and website. The current MCP operator is the sole live acceptance participant. Use the existing synthetic tenant on `https://api.myshale.com/mcp`. Keep the separate Azure acceptance application stopped. Destructive cases, fault injection, replay, two-tenant denial and disable tests belong to disposable SQL. This rollout offers tenant opt-in to eligible administrators. Tenant policy, exact application approval, personal consent and live Case authorization still govern each use. The catalog remains `search_cases` and `get_case_overview`.
+
+## 1. Review and build
+
+Start in the reviewed clean repository checkout on MedicalLNC, using PowerShell 7.5+, Java 21, Maven, the existing Windows Azure CLI and the approved Node/npm/SWA CLI versions. Use a checkout at the reviewed release SHA. Run each later command individually and require its stated evidence before continuing.
+
+```powershell
+pwsh -NoProfile -File .\build\production-mcp\Start-TenantSettingsRollout.ps1 -Stage Review
+python .\build\sql-confinement\generate-tenant-policy-settings.py --check
+git status --porcelain --untracked-files=no
+git rev-parse HEAD
+```
+
+The [December 2 isolated SQL result](testing/tenant-ai-policy-settings-verification.md#isolated-successor-sql-acceptance--december-2-2026) covers the reviewed PR #2016 candidate. Before production authorization, confirm that the release source matches that verified scope and retain the native Settings successor result. To reproduce the scenario, use the [approved fixture and TLS setup](testing/mcp-phase1-acceptance.md#targeted-reproduction). Verify the original candidate or source export by its recorded SHA-256. Preserve private fixture bytes outside Git and run on an owned TLS-enabled loopback SQL instance. A build that reports zero tests is blocked. Keep test database teardown and safe evidence with the review.
+
+```powershell
+$env:SHALE_AI_SQL_OPT_IN = 'LOCAL_DISPOSABLE_AI'
+$env:SHALE_CASE_VERIFY_SCHEMA = 'C:\ShalePrivateEvidence\authoritative-fixture-20261028\authoritative-candidate.sql'
+$env:SHALE_CASE_VERIFY_SCHEMA_SHA256 = '4b64b50da531ebc6a2eb9dc26c6555ef555621df371fe9d8a5cf994fb6e8417f'
+if ((Get-FileHash -LiteralPath $env:SHALE_CASE_VERIFY_SCHEMA).Hash -ine $env:SHALE_CASE_VERIFY_SCHEMA_SHA256) { throw 'Fixture hash mismatch' }
+mvn -B -ntp '-Duser.timezone=Etc/UTC' -pl shale-data -am '-Dtest=AiUntilRevokedPublicLocalSqlServerTest#untilRevokedTenantSettingsInstallerAndSharedCaseFlow' '-Dsurefire.failIfNoSpecifiedTests=false' test
+```
+
+Set the existing private loopback port, SQL password, truststore and forked JVM TLS trust before this invocation. Confirm one executed test, zero failures/skips, and nonce fixture teardown. Review the focused, affected and critical tests and the PowerShell checks on the candidate SHA.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+mvn -B -ntp -pl shale-server -am clean package '-DskipTests'
+if ($LASTEXITCODE) { throw 'Server build failed' }
+$server = @(Get-ChildItem .\shale-server\target\shale-server-*.jar -File)
+if ($server.Count -ne 1) { throw 'Exactly one executable server JAR required' }
+$serverJar = $server[0].FullName
+$serverHash = (Get-FileHash -LiteralPath $serverJar).Hash
+$oldServerHash = '4D06DB4C8C14F496ADFC97EE9CC01D1464C5A617D47A43BD8F75608CB4A2D604'
+$overrides = @(Get-ChildItem .\shale-web\.env* -Force -File | Where-Object Name -in '.env','.env.local','.env.production','.env.production.local')
+if ($overrides.Count) { throw 'Local Vite overrides require review' }
+$env:VITE_SHALE_API_BASE_URL = 'https://api.myshale.com'
+npm ci --prefix shale-web
+if ($LASTEXITCODE) { throw 'Web dependency installation failed' }
+npm run build --prefix shale-web
+if ($LASTEXITCODE) { throw 'Web build failed' }
+Remove-Item Env:\VITE_SHALE_API_BASE_URL
+$webCandidate = (Resolve-Path .\shale-web\dist).Path
+$webManifest = @(Get-ChildItem -LiteralPath $webCandidate -Recurse -File | Sort-Object FullName | Get-FileHash)
+$serverHash
+$webManifest
+```
+
+Record SHA, lockfile hash, tool versions, artifact manifest and build provenance in the private change record. Use the last recorded production JAR hash above only if confirmed by the capture stage. A different current artifact requires source and rollback reconciliation before continuing.
+
+## 2. Verify availability and recovery material
+
+Confirm ordinary Shale API/database health, browser and desktop sign-in, and permitted Shale navigation with the existing synthetic account. Maintain independent ordinary API and authenticated Web observation throughout. The existing single-worker host may recycle when configuration or startup changes. Confirm that the approved existing production procedure meets the ordinary Shale availability requirement during those operations. Abort the change if it cannot meet that requirement. Keep the App Service running. Arrange an operator at the console with immediate access to app restoration and SQL OFF recovery.
+
+Verify the existing Azure SQL point-in-time restore window and the retained successful restore evidence for this database in the private change record. Confirm that a usable recovery point at or before the planned change, the required retention and restore permissions meet the incident recovery objective. An earliest-restore timestamp alone is not a successful restore test. Keep SQL recovery evidence private and use the established database recovery procedure if a full recovery is ever necessary.
+
+```powershell
+$subscription = 'cd334e90-1e97-4b68-b4e3-80bf7b438546'
+az account show --subscription $subscription --query id -o tsv
+az sql db show --subscription $subscription --resource-group Shale --server shale --name Shale --query '{id:id,status:status,earliestRestoreDate:earliestRestoreDate}' -o json
+az sql db str-policy show --subscription $subscription --resource-group Shale --server shale --name Shale --query retentionDays -o tsv
+az staticwebapp list --subscription $subscription --query "[?starts_with(defaultHostname,'proud-water-049dc3010.')].{id:id,name:name,resourceGroup:resourceGroup,host:defaultHostname}" -o json
+```
+
+Verify the retained exact prior Web release from the established hosted Web recovery store. Extract it into a private directory. Compare its recorded archive hash, per-file manifest and currently served index/assets. Confirm that the matched Static Web Apps resource owns `app.myshale.com`. Retain both Web versions and the original deployed server JAR. Confirm the deployment token belongs to this existing Web resource and keep it out of command arguments, transcripts and the change record.
+
+```powershell
+$previousWebArchive = Read-Host 'Private path to the retained exact production Web archive'
+$previousWebSHA256 = Read-Host 'Reviewed SHA-256 of that archive'
+if ((Get-FileHash -LiteralPath $previousWebArchive).Hash -ine $previousWebSHA256) { throw 'Web rollback hash mismatch' }
+$state = (New-Item -ItemType Directory -Path (Join-Path (Resolve-Path .\work) ('mcp-settings-' + [guid]::NewGuid().ToString('N')))).FullName
+$runner = '.\build\production-mcp\Start-TenantSettingsRollout.ps1'
+& $runner -Stage Capture -StateDirectory $state -ServerJar $serverJar -ServerSHA256 $serverHash -OriginalSHA256 $oldServerHash
+$previousWeb = Join-Path $state 'previous-web'
+Expand-Archive -LiteralPath $previousWebArchive -DestinationPath $previousWeb
+if (-not (Test-Path -LiteralPath (Join-Path $previousWeb 'index.html') -PathType Leaf)) { throw 'Web rollback archive root invalid' }
+Get-ChildItem -LiteralPath $previousWeb -Recurse -File | Sort-Object FullName | Get-FileHash
+```
+
+Capture records the active artifact, startup, full settings and SQL version/digest. The runner restricts its state directory to the current Windows account and SYSTEM and verifies each DPAPI file by round trip. Preserve that directory and account access for rollback. Stop if existing controls are mixed, a prior Settings binding exists, the policy digest changes unexpectedly, startup/credentials differ from the reviewed installation, or a write result is ambiguous. Reconcile readback before repeating a stage. Close active MCP work and exclude concurrent deployment and policy administration for this window. Existing sessions may naturally expire.
+
+## 3. Quiesce, install and deploy
+
+Each stage prints a fresh approval phrase and requires `VERIFIED`. The runner holds the existing local deployment locks. SQL execution uses the hard-pinned production Azure SQL target via TLS and an in-memory owner credential. The first transition takes the same global lock as the product setter, verifies the recorded product rowversion and tenant policy digest, writes five global switches and the established product audit in one transaction. It never calls the tenant-disable procedure. The app then disables MCP, OAuth, and discovery and must return healthy ordinary routes and OFF responses.
+
+```powershell
+& $runner -Stage Quiesce -StateDirectory $state
+& $runner -Stage Schema -StateDirectory $state -ServerJar $serverJar
+& $runner -Stage Identity -StateDirectory $state
+& $runner -Stage Configure -StateDirectory $state
+& $runner -Stage Deploy -StateDirectory $state -ServerJar $serverJar
+& $runner -Stage Attest -StateDirectory $state -ServerJar $serverJar
+```
+
+Review these exact SQL batches in execution order. Supply parameters through the runner.
+
+| Stage | SQL / required evidence |
+| --- | --- |
+| Quiesce | [controls.sql](../build/production-mcp/tenant-settings/controls.sql) with `@FromEnabled=1`, `@ToEnabled=0`, pinned product rowversion, policy digest and generated audit correlation. |
+| Schema | Candidate-based native read-only verifier on the 18 existing configured inputs, then [tenant-policy-settings-v1.sql](sql/ai-integration/tenant-policy-settings-v1.sql). The SQL takes schema and capability locks and installs only the generated procedure, role and its one EXECUTE grant. |
+| Identity | [install-identity.sql](../build/production-mcp/tenant-settings/install-identity.sql) with the runner-generated secret and [catalog verification](../shale-data/src/main/resources/ai/tenant-policy-settings-v1-verify.sql) in the same transaction. The fixed contained user has one role and no additional runtime grants, broad data role, object ownership or shared credential. |
+| Configure and deploy | Add only the three Settings connection entries and its false flag. Upload the exact hash-named JAR alongside the retained original. Switch the existing startup pointer. Require fresh Started/OFF evidence and ordinary health. |
+| Attest | Require both native isolation and catalog verification of the deployed candidate, all 19 configured inputs, the sole Settings role member, its exact procedure and grant, and the approved predecessor installations/binding. Require unchanged settings and deployed hash after the check. |
+
+Use the same Web deployment CLI private token process for release and rollback. Publish only the reviewed build to the confirmed existing production Web resource.
+
+```powershell
+$currentManifest = @(Get-ChildItem -LiteralPath $webCandidate -Recurse -File | Sort-Object FullName | Get-FileHash)
+if (Compare-Object -ReferenceObject $webManifest -DifferenceObject $currentManifest -Property Path,Hash) {
+    throw 'Candidate Web files changed after review'
+}
+$webSecret = Read-Host 'Existing production Static Web Apps deployment token (private)' -AsSecureString
+try {
+    $env:SWA_CLI_DEPLOYMENT_TOKEN = [pscredential]::new('swa', $webSecret).GetNetworkCredential().Password
+    swa deploy $webCandidate --env production
+    if ($LASTEXITCODE) { throw 'Web publish failed' }
+} finally {
+    Remove-Item Env:\SWA_CLI_DEPLOYMENT_TOKEN -ErrorAction SilentlyContinue
+    $webSecret.Dispose()
+}
+```
+
+Run [hosted Web route and asset smoke](shale-web-deployment.md#routing-validation-follow-up--october-12-2026). Confirm browser login, synthetic Case open and ordinary settings. Confirm workload monitor health and record deployed Web release identity before reactivation.
+
+## 4. Reactivate and verify
+
+```powershell
+& $runner -Stage Reactivate -StateDirectory $state
+```
+
+This stage verifies the current OFF checkpoint and candidate, turns on the five global SQL controls and reviewed app serving flags plus the Settings flag, and requires fresh resident readiness and anonymous discovery. Existing tenant policies and their versions must match the maintenance snapshot. There is no tenant opt-in in the runner. Use ordinary Shale health/login and synthetic Case navigation smoke again. In the synthetic tenant only, verify the current administrator's Settings card and an ordinary employee's lack of the administrator action. Record already-enabled readback if the synthetic policy was already on. Exercise disabled-to-enabled and tenant disable on the private fixture so live rollback never revokes an existing tenant's authority.
+
+Run the [Hermes and ChatGPT acceptance steps](#5-synthetic-only-live-client-acceptance) before recording a live result. Keep revocation scoped to the disposable acceptance connection when separately approved. Keep the saved pre-existing MCP connection.
+
+## 5. Synthetic-only live client acceptance
+
+1. Confirm the retained synthetic tenant and approved test account in the production Shale Web UI before opening either OAuth flow. Reconcile the exact tenant association, Case access and synthetic canary record with the operator. Use a test account whose visible Case set contains only reviewed synthetic data. Verify every exposed field of the canary, including assigned user display names. Use a separate signed-out browser profile. Stop at a tenant, account, scope, client identity, or Case-data mismatch. Never use a real Shale tenant login, broad prompt, real Case identifier, or real user data in ChatGPT. Verify the selected private ChatGPT workspace and its data-handling controls before authorizing.
+2. On MedicalLNC use a fresh approved test-only Hermes profile and preserve the existing entry. Read the installed version and help, then use the stock interactive path to avoid the short test timeout. If the installed release has different flags, use its documented equivalents and record them.
+
+   ```powershell
+   hermes --version
+   hermes profile list
+   hermes profile create shale-test --no-credentials
+   hermes -p shale-test mcp add shale-test --url https://api.myshale.com/mcp --auth oauth --connect-timeout 300
+   hermes -p shale-test mcp login shale-test --flow browser
+   hermes -p shale-test mcp test shale-test
+   ```
+
+   If `mcp add` already completed browser sign-in, continue with discovery using that saved identity. Approve the exact synthetic tenant application as its admin and separately consent with the synthetic employee. Retain the saved profile for restart. Note the observed CIMD or DCR mechanism. Do not change production advertisement to force the other mechanism.
+3. In the selected private ChatGPT workspace, choose **Plugins → + → Add custom MCP server**, paste `https://api.myshale.com/mcp`, select OAuth and prefer CIMD when offered. Use the approved private draft/tool scan surface. Reuse the same plugin during approvals. Before any Case call, verify the effective Shale tenant, actor and Case-only scopes and the discovered names `search_cases` and `get_case_overview`. Keep the connector private. Confirm the expected client document/callback and issuer/resource without storing sensitive URLs or credentials.
+4. In each client, request `search_cases` with `{"query":"<verified unique synthetic Case name>","page":0}`. Expect exactly one result and `hasMore=false`. Avoid pagination. Confirm that the returned Case ID matches the operator’s preverified synthetic ID, then request `get_case_overview` with that integer as `caseId`. If the canary is absent/ambiguous or any output appears outside the synthetic envelope, stop and close the affected draft/connection using Shale's scoped Disconnect. Treat any potential real disclosure as an incident. Compare only approved synthetic fields against expectations. A Shale-authorized observer reconciles the committed Case read and handoff audit to the synthetic actor, tenant, client and operation. Retain only sanitized pass/fail, client version, mechanism, protocol/status, timing and internal correlation.
+5. Reopen each client from its own saved authorization after natural access expiry and repeat the exact synthetic read to verify rotation. After separate approval, disconnect only the new synthetic acceptance connection and confirm no next call succeeds. Leave the original operator grant, app approvals and tenant policy in place. Test replay, cross-tenant queries, faults, account deactivation and tenant disable only in isolated SQL.
+
+## 6. Containment and rollback
+
+If activation or a stage fails, use the latest state directory with the same Windows account. Run OFF recovery first. A failed reactivation attempts automatic OFF containment. The explicit OFF stage also tries independently to fence SQL and restore app OFF, so failure in one branch does not skip the other. Date/record the result. Never load the historical standing OFF packet for this change. That packet can disable a tenant and revoke its downstream authority.
+
+```powershell
+& $runner -Stage RecoverOff -StateDirectory $state
+& $runner -Stage RestoreServer -StateDirectory $state
+```
+
+RestoreServer requires global/app OFF, matches the exact observed candidate or original startup and verifies the original JAR. It restores the prior startup and the original app settings snapshot with MCP still OFF. Leave the additive SQL module, dedicated identity, policies and audit history in place. A future cleanup of SQL objects needs dependency and usage review.
+
+If the new Web release was published, verify the retained Web manifest, then republish `$previousWeb` through the same private-token block using `swa deploy $previousWeb --env production`. Verify frontend, API and database health, synthetic ordinary-user smoke, OFF HTTP status and production worker readback. Unknown drift, a mixed set of SQL controls or an unconfirmed write needs live readback and operator reconciliation. Use the read-only operation of [controls.sql](../build/production-mcp/tenant-settings/controls.sql) with `@ToEnabled=NULL`. A full PITR restore can discard employee work. Escalate to the database recovery owner if ever required. Any later reactivation of the prior release is a separately reviewed settings/global-only transition and uses its freshly verified artifacts and control state.

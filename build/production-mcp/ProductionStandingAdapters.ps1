@@ -120,14 +120,14 @@ function Restore-PilotAppControls {
  $script:offOffsets=(Get-PilotWorker @{} -CaptureOnly)['Offsets'];$script:offRestartExpected=$true;Write-PilotSettings $script:baseline
  if((Get-SettingsFingerprint (Get-PilotSettings)) -cne $script:baselineHash){throw 'APP_OFF_READBACK_FAILED'}
 }
-function Wait-PilotBoot([bool]$Enabled){
+function Wait-PilotBoot([bool]$Enabled,[switch]$FailOnFatal){
  $watch=[Diagnostics.Stopwatch]::StartNew();$offsets=if($Enabled){$script:activationOffsets}else{$script:offOffsets}
  while($watch.Elapsed.TotalSeconds -lt 900){
   $projection=$null;$script:lastBootDiagnostic=@{Enabled=$Enabled;Code='FRESH_STARTUP_MARKER_NOT_OBSERVED';Started=0;Ready=0;Disabled=0;Fatal=0}
   try{
    $projection=Get-PilotWorker $offsets
    $script:lastBootDiagnostic.Started=$projection['Started'];$script:lastBootDiagnostic.Ready=$projection['Ready'];$script:lastBootDiagnostic.Disabled=$projection['Disabled'];$script:lastBootDiagnostic.Fatal=$projection['Fatal']
-   if($Enabled -and $projection['Fatal'] -gt 0){throw 'REVIEWED_SERVER_STARTUP_FAILED'}
+   if(($Enabled -or $FailOnFatal) -and $projection['Fatal'] -gt 0){throw 'REVIEWED_SERVER_STARTUP_FAILED'}
    Assert-PilotOrdinaryHealth
    $marker=if($Enabled){'Ready'}else{'Disabled'}
    if($projection['Started'] -gt 0 -and $projection[$marker] -gt 0){

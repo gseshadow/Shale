@@ -58,3 +58,4 @@ build/mac-handoff/
 # Private acceptance campaign material and evidence (never commit).
 /work/live-mcp-configuration/
 /work/live-mcp-*/
+/work/mcp-settings-*/

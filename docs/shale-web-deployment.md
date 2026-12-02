@@ -1,5 +1,7 @@
 # Hosted web operator handoff — 2026-10-12
 
+For the current MCP tenant Settings release, use the [production API/Web deployment and recovery sequence](production-mcp-tenant-settings-rollout.md). The hosted production Web build binds to `https://api.myshale.com` and is verified while MCP is OFF.
+
 **Current reconciliation:** user-reported publication to Shale-web-beta / https://app.myshale.com is
 recorded below. Earlier preparation/publication-blocked statements describe their original tasks;
 this task performs no deployment. Overall security/operational acceptance remains OPEN.

@@ -1,5 +1,7 @@
 # Universal MCP — Azure rollout readiness
 
+The [production Settings rollout](production-mcp-tenant-settings-rollout.md) supersedes the separate Azure acceptance-host plan for live clients. Use the existing production synthetic tenant after separately authorized deployment. The separate acceptance app stays stopped. Keep fault injection and destructive checks in disposable SQL.
+
 This checklist began as a pre-activation review. Check the [current production ledger](architecture/mcp-until-revoked-approval-v1.md) for already completed successor gates before planning a new operation. The [canonical operating guide](architecture/ai-integration-and-mcp.md#mcp-operating-guide-and-implementation-map) distinguishes current setup from historical requirements.
 
 Reviewed November 12, 2026. Source: `codex/latest` at

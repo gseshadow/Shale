@@ -35,14 +35,17 @@ class CimdRuntimeConfiguration {
         return connections;
     }
 
-    private static void verifyTenantPolicySettings(CimdRuntimeConnections connections) {
+    static void verifyTenantPolicySettings(CimdRuntimeConnections connections) {
         try (var resource = AiTenantPolicySettings.class.getResourceAsStream("/ai/tenant-policy-settings-v1-verify.sql");
              var connection = CimdCaseConnections.installationBounded(connections.source("reviewer"))
                      .apply(com.shale.data.config.InstallationVerificationBudget.deadline()).getConnection();
              var statement = connection.createStatement()) {
             if (resource == null) throw new IllegalStateException("Tenant policy Settings verification resource required.");
             statement.setQueryTimeout(15);
-            boolean result = statement.execute(new String(resource.readAllBytes(), StandardCharsets.UTF_8));
+            boolean result = statement.execute(new String(resource.readAllBytes(), StandardCharsets.UTF_8) + """
+                    IF (SELECT COUNT(*) FROM @SettingsMembers)<>2
+                     THROW 59832,'Exactly one dedicated Settings member is required.',1;
+                    """);
             while (result || statement.getUpdateCount() != -1) {
                 result = statement.getMoreResults(java.sql.Statement.CLOSE_CURRENT_RESULT);
             }

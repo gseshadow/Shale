@@ -1,5 +1,7 @@
 # Shale Server Azure App Service Deployment Guide
 
+Use the [tenant Settings production rollout](production-mcp-tenant-settings-rollout.md) for the successor to PR #2015. The existing API and Web hosts serve the release. The rollout separates global MCP shutdown from tenant policy and keeps the separate Azure acceptance app stopped.
+
 ## Current production reconciliation — 2026-11-06
 
 See the [current MCP readiness assessment](production-mcp-integration-readiness.md).

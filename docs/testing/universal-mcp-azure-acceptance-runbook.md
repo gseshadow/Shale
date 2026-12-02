@@ -1,5 +1,7 @@
 # Azure Universal MCP acceptance on shared infrastructure
 
+This runbook records the isolated Azure campaign. For current live acceptance, use the [production endpoint with the existing synthetic tenant](../production-mcp-tenant-settings-rollout.md#5-synthetic-only-live-client-acceptance). Keep the application described below stopped.
+
 **PREPARATION ONLY — execution NOT authorized; production OFF / NO-GO.**
 Historical matrix baseline: `55deba6c6188c134a053af11c659b60230a1e948`, `codex/latest` including merged
 [#1961](https://github.com/gseshadow/Shale/pull/1961). Read with the

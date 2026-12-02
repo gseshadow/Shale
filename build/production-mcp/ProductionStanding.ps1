@@ -44,9 +44,15 @@ function Test-StandingCompletion($Plan,$Receipt,$Report){
  }catch{return $false}
 }
 
-function Protect-ProductionStandingDirectory {
+function Protect-ProductionStandingDirectory([string]$SettingsDirectory) {
  $full=[IO.Path]::GetFullPath($PSScriptRoot)
- if(-not $IsWindows -or -not $full.StartsWith('C:\Eclipse\Workspace\shale-parent\work\production-mcp-remembered-connection\rollout-standing-',[StringComparison]::OrdinalIgnoreCase)){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
+ if($SettingsDirectory){
+  $full=[IO.Path]::GetFullPath($SettingsDirectory)
+  $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../work'))
+  if((Split-Path $full -Parent) -ine $work -or (Split-Path $full -Leaf) -cnotmatch '^mcp-settings-[a-f0-9]{32}$' -or
+     ((Get-Item -LiteralPath $full).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
+ }elseif(-not $full.StartsWith('C:\Eclipse\Workspace\shale-parent\work\production-mcp-remembered-connection\rollout-standing-',[StringComparison]::OrdinalIgnoreCase)){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
+ if(-not $IsWindows){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
  $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User;$system=[Security.Principal.SecurityIdentifier]::new('S-1-5-18')
  $directory=[IO.DirectoryInfo]::new($full);$acl=[IO.FileSystemAclExtensions]::GetAccessControl($directory,[Security.AccessControl.AccessControlSections]::Access);$acl.SetAccessRuleProtection($true,$false);foreach($rule in @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))){$null=$acl.RemoveAccessRuleSpecific($rule)}
  $inherit=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
