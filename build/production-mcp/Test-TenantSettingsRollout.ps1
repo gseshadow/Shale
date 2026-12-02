@@ -59,11 +59,110 @@ Assert-Refused { Get-TenantSettingsStartup $prior 'shale-server.jar' } 'REVIEWED
 Assert-Refused { Get-TenantSettingsStartup "$prior -Dshale.ai.enabled=true" $file } 'REVIEWED_STARTUP_POINTER_REQUIRED'
 Assert-Refused { Get-TenantSettingsStartup "$prior $prior" $file } 'REVIEWED_STARTUP_POINTER_REQUIRED'
 
+$resumeOff = New-TenantSettingsAppProjection $baseline $false ''
+Assert-TenantSettingsResumeOff $resumeOff
+$resumeOff[$keys[0]] = 'false'
+$resumeConfigured = New-TenantSettingsAppProjection $resumeOff $false $secret
+Assert-Equal ($resumeOff.Count + 3) $resumeConfigured.Count 'Only the dedicated connection is added when Settings is explicitly OFF.'
+Assert-Equal 'false' $resumeConfigured[$keys[0]] 'The explicit Settings flag stays OFF.'
+$resumeOff['shale.ai.mcp.enabled'] = 'false'
+Assert-Refused { Assert-TenantSettingsResumeOff $resumeOff } 'REVIEWED_RESUME_OFF_BASELINE_REQUIRED'
+$resumeOff.Remove('shale.ai.mcp.enabled')
+$resumeOff['SHALE_AI_MCP_ENABLED'] = 'true'
+Assert-Refused { Assert-TenantSettingsResumeOff $resumeOff } 'REVIEWED_RESUME_OFF_BASELINE_REQUIRED'
+Assert-Refused { Assert-TenantSettingsResumeOff @{} } 'REVIEWED_RESUME_OFF_BASELINE_REQUIRED'
+
+$active = 'java -Duser.timezone=America/Denver -Xmx768m -jar /home/site/wwwroot/shale-server-pr2018.jar'
+Assert-Equal 'shale-server-pr2018.jar' (Get-TenantSettingsResumeJar $active) 'Use the reviewed active pointer in place.'
+Assert-Equal 'shale-server.jar' (Get-TenantSettingsResumeJar 'java -jar /home/site/wwwroot/shale-server.jar') 'Retain the original pointer.'
+Assert-Refused { Get-TenantSettingsResumeJar "$active; true" } 'REVIEWED_RESUME_STARTUP_REQUIRED'
+Assert-Refused { Get-TenantSettingsResumeJar "java -jar /tmp/shale-other.jar -jar /home/site/wwwroot/shale-server.jar" } 'REVIEWED_RESUME_STARTUP_REQUIRED'
+Assert-Refused { Get-TenantSettingsResumeJar $active.Replace('-Xmx768m','-Dshale.ai.enabled=true') } 'REVIEWED_RESUME_STARTUP_REQUIRED'
+
 $paths = @('Start-TenantSettingsRollout.ps1','tenant-settings/Invoke-NativeAttestation.ps1',
-    'TenantSettingsRollout.ps1','ProductionStanding.ps1')
+    'TenantSettingsRollout.ps1','ProductionStanding.ps1','ProductionStandingAdapters.ps1')
 foreach ($path in $paths) {
     $parseErrors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $path), [ref]$null, [ref]$parseErrors)
     Assert-Equal 0 $parseErrors.Count "PowerShell parse error in $path"
 }
-'PASS Tenant Settings staged projection, scope, pointer, and script syntax'
+
+# Load only the two runner definitions. The stage entry point never runs on the test host.
+$runnerAst = [System.Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $PSScriptRoot $paths[0]), [ref]$null, [ref]$null)
+foreach ($name in @('Invoke-GlobalControls','Confirm-ResumeSqlOff')) {
+    $definition = $runnerAst.Find({ param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+    }, $false)
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
+$files = Join-Path $PSScriptRoot 'tenant-settings'
+$productVersion = 'A1' * 8
+$policyDigest = 'B2' * 32
+$sqlEvents = [Collections.Generic.List[string]]::new()
+function Read-Checkpoint([string]$Name) {
+    Assert-Equal 'original-sql' $Name 'Quiesce must start from the captured snapshot.'
+    @{Enabled=$capturedEnabled;ProductVersion=$productVersion;PolicyDigest=$policyDigest}
+}
+function Write-Checkpoint([string]$Name, $Value) { $sqlEvents.Add("$Name/$($Value.Enabled)") }
+function Invoke-RolloutSql([string]$Sql, $Parameters) {
+    Assert-Equal $productVersion ([Convert]::ToHexString($Parameters.ExpectedVersion[2])) 'Pin the captured rowversion.'
+    Assert-Equal $policyDigest ([Convert]::ToHexString($Parameters.ExpectedPolicyDigest[2])) 'Pin the tenant policy digest.'
+    $from = $Parameters.FromEnabled[2]
+    $to = $Parameters.ToEnabled[2]
+    if ($to -eq [DBNull]::Value) {
+        Assert-Equal ([DBNull]::Value) $from 'Observe actual uniform state without an expected ON/OFF value.'
+        $sqlEvents.Add('read')
+        if ($mixed) { throw 'PRODUCTION_SQL_STAGE_FAILED_RECONCILE_BEFORE_RETRY' }
+        $enabled = $observedEnabled -ceq 'true'
+    } else {
+        Assert-Equal $true $from 'Transition only from observed ON.'
+        Assert-Equal $false $to 'Quiesce must only transition to OFF.'
+        $sqlEvents.Add('write')
+        $enabled = $false
+    }
+    @{Enabled=$enabled;ProductVersion=[Convert]::FromHexString($productVersion);PolicyDigest=[Convert]::FromHexString($policyDigest)}
+}
+
+$mixed = $false
+$capturedEnabled = $observedEnabled = 'false'
+$null = Confirm-ResumeSqlOff
+Assert-Equal 'read,sql-off/false' ($sqlEvents -join ',') 'Verified OFF must skip the SQL write and intent.'
+$sqlEvents.Clear()
+$capturedEnabled = $observedEnabled = 'true'
+$null = Confirm-ResumeSqlOff
+Assert-Equal 'read,sql-off-intent/true,write,sql-off/false' ($sqlEvents -join ',') 'Observed ON requires the recorded intent before the audited transition.'
+$sqlEvents.Clear()
+$observedEnabled = 'false'
+Assert-Refused { Confirm-ResumeSqlOff } 'CONTROL_CONCURRENT_DRIFT'
+Assert-Equal 'read' ($sqlEvents -join ',') 'State drift must refuse a SQL write.'
+$sqlEvents.Clear()
+$mixed = $true
+Assert-Refused { Confirm-ResumeSqlOff } 'PRODUCTION_SQL_STAGE_FAILED_RECONCILE_BEFORE_RETRY'
+Assert-Equal 'read' ($sqlEvents -join ',') 'A mixed or failed read must refuse a SQL write.'
+Assert-Refused { Invoke-GlobalControls $null $false } 'CONTROL_WRITE_REQUIRES_OBSERVED_STATE'
+
+. (Join-Path $PSScriptRoot 'ProductionStandingAdapters.ps1')
+$offOffsets = @{}
+$activationOffsets = @{}
+$script:observations = 0
+function Start-Sleep([int]$Seconds) {}
+function Get-PilotWorker($Offsets) {
+    $script:observations++
+    if ($script:observations -eq 1) { return @{Started=0;Ready=0;Disabled=0;Fatal=1} }
+    return @{Started=1;Ready=1;Disabled=1;Fatal=1}
+}
+function Assert-PilotOrdinaryHealth { if ($script:observations -eq 1) { throw 'ORDINARY_API_HEALTH_FAILED' } }
+function Assert-PilotOffHttp { Assert-PilotOrdinaryHealth }
+function Invoke-PilotHttp([string]$Path,[string]$Method,$Body) {
+    if ($Path -ceq '/mcp') { return @{Status=401;Cookie=$false} }
+    return @{Status=200;Json=@{issuer='https://api.myshale.com/oauth/mcp'}}
+}
+Assert-Refused { Wait-PilotBoot $false -FailOnFatal } 'REVIEWED_SERVER_STARTUP_FAILED'
+foreach ($enabled in @($false,$true)) {
+    $script:observations = 0
+    Wait-PilotBoot $enabled -AllowWarmup
+    Assert-Equal 2 $script:observations 'Wait for successful Azure warm-up after a transient fatal marker.'
+    Assert-Equal 'VERIFIED' $lastBootDiagnostic.Code 'Warm-up still requires fresh startup, health and readiness/OFF evidence.'
+}
+'PASS Tenant Settings projections, pointer guards, SQL resume decisions, warm-up and script syntax'

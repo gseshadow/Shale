@@ -26,6 +26,7 @@ function New-TenantSettingsAppProjection($Settings, [bool]$Serving, [string]$New
     if ($NewSecret) {
         if ($Serving -or $NewSecret -cnotmatch '^A!a1[A-Za-z0-9+/]{64}$') { throw 'SETTINGS_CONFIGURATION_SCOPE_REFUSED' }
         foreach ($key in $keys) {
+            if ($key -ceq $keys[0] -and $Settings[$key] -ceq 'false') { continue }
             if ($Settings.ContainsKey($key)) { throw 'SETTINGS_CONFIGURATION_ALREADY_PRESENT' }
         }
         foreach ($key in $Settings.Keys) {
@@ -41,6 +42,29 @@ function New-TenantSettingsAppProjection($Settings, [bool]$Serving, [string]$New
         $copy[$keys[0]] = $Serving.ToString().ToLowerInvariant()
     }
     return $copy
+}
+
+function Get-TenantSettingsResumeJar([string]$Startup) {
+    $java = '(?:exec )?(?:/[a-zA-Z0-9/._-]+/)?java'
+    $option = '(?:-Duser\.timezone=[a-zA-Z0-9_./:+-]+|-Xm[sx][0-9]+[kKmMgG]?|-XX:(?:Initial|Max)RAMPercentage=[0-9.]+)'
+    $pointer = [regex]::Match($Startup, "\A$java (?:$option )*-jar /home/site/wwwroot/(shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar)\z")
+    if (-not $pointer.Success) { throw 'REVIEWED_RESUME_STARTUP_REQUIRED' }
+    return $pointer.Groups[1].Value
+}
+
+function Assert-TenantSettingsResumeOff($Settings) {
+    foreach ($key in (Get-ProductionStandingFlags)) {
+        if ($Settings[$key] -cne 'false') { throw 'REVIEWED_RESUME_OFF_BASELINE_REQUIRED' }
+    }
+    $allowed = @(Get-ProductionStandingFlags) + (Get-TenantSettingsKeys)[0]
+    $normalizedAllowed = $allowed -replace '_',''
+    foreach ($key in $Settings.Keys) {
+        $normalized = $key -replace '[^a-zA-Z0-9]', ''
+        if ($normalized -imatch '^SHALEAI.*(?:ENABLED|SLOWVERIFICATION)$' -and
+            (($normalized -iin $normalizedAllowed -and $key -cnotin $allowed) -or $Settings[$key] -cne 'false')) {
+            throw 'REVIEWED_RESUME_OFF_BASELINE_REQUIRED'
+        }
+    }
 }
 
 function Get-TenantSettingsStartup([string]$Startup, [string]$Artifact) {
