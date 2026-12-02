@@ -15,7 +15,7 @@ git status --porcelain --untracked-files=no
 git rev-parse HEAD
 ```
 
-Before production authorization, complete the native Settings successor scenario with the [approved fixture and TLS setup](testing/mcp-phase1-acceptance.md#targeted-reproduction). Verify the original candidate or source export by its recorded SHA-256. Preserve private fixture bytes outside Git and run on an owned TLS-enabled loopback SQL instance. A build that reports zero tests is blocked. Keep test database teardown and safe evidence with the review.
+The [December 2 isolated SQL result](testing/tenant-ai-policy-settings-verification.md#isolated-successor-sql-acceptance--december-2-2026) covers the reviewed PR #2016 candidate. Before production authorization, confirm that the release source matches that verified scope and retain the native Settings successor result. To reproduce the scenario, use the [approved fixture and TLS setup](testing/mcp-phase1-acceptance.md#targeted-reproduction). Verify the original candidate or source export by its recorded SHA-256. Preserve private fixture bytes outside Git and run on an owned TLS-enabled loopback SQL instance. A build that reports zero tests is blocked. Keep test database teardown and safe evidence with the review.
 
 ```powershell
 $env:SHALE_AI_SQL_OPT_IN = 'LOCAL_DISPOSABLE_AI'
