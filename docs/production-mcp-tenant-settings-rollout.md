@@ -35,6 +35,7 @@ $previousWebSHA256 = Read-Host 'Reviewed SHA-256 of that archive'
 if ((Get-FileHash -LiteralPath $previousWebArchive).Hash -ine $previousWebSHA256) { throw 'Web rollback hash mismatch' }
 $work = (New-Item -ItemType Directory -Path .\work -Force).FullName
 $state = (New-Item -ItemType Directory -Path (Join-Path $work ('mcp-settings-' + [guid]::NewGuid().ToString('N')))).FullName
+$continue = @{ StateDirectory = $state }
 ```
 
 ### Capture, quiesce and install
@@ -73,7 +74,7 @@ Use the SQL batches and evidence in the [installation table](#3-quiesce-install-
 
 Use this procedure when CaptureResume and Quiesce are verified and Schema failed before recording a verified result. A missing `schema.dpapi.json` can mean the native check stopped before SQL, the SQL transaction rolled back, or SQL committed before its acknowledgement or the DPAPI checkpoint was written. A missing `native-*` directory is expected after normal verifier cleanup.
 
-On the original Windows machine, use the same Windows account, checkout directory, and existing protected `work\mcp-settings-…` directory. Use `pwsh` 7.5 or newer with the JDK 21 executables on PATH. Open the same checkout at the exact, reviewed correction commit and compare the four Review hashes to the captured run. Run the offline regression script on the operator machine to check local Java command resolution, argument passing and UTF-8 stdin.
+On the original Windows machine, use the same Windows account, checkout directory, and existing protected `work\mcp-settings-…` directory. Use `pwsh` 7.5 or newer with the JDK 21 executables on PATH. Open the same checkout at the exact, reviewed correction commit and compare the four Review hashes to the captured run. Run the offline regression script on the operator machine. It checks local Java command resolution, argument passing and UTF-8 stdin, and exercises the runner against a temporary Git checkout with mocked production dependencies.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -112,6 +113,8 @@ Run the one matching Schema command, then each later stage individually only aft
 & $runner -Stage Attest @continue -ServerJar $serverJar
 ```
 
+The `OperatorPreflight` diagnostic keeps `gate=REVIEWED_CLEAN_CHECKOUT_REQUIRED` and includes a fixed `reason` code. `GIT_APPLICATION_NOT_FOUND` means PowerShell could not resolve the native Git executable. `GIT_PROCESS_START_FAILED` and `GIT_PROCESS_TIMEOUT` identify launch and timeout failures. `GIT_ROOT_COMMAND_FAILED` and `GIT_ROOT_MISMATCH` identify worktree discovery failures. `GIT_HEAD_COMMAND_FAILED`, `GIT_HEAD_EMPTY` and `GIT_HEAD_INVALID` identify HEAD failures. `GIT_STATUS_COMMAND_FAILED` and `GIT_TRACKED_CHANGES` distinguish an unsuccessful status check from tracked changes. Share the fixed diagnostic line with the rollout reviewer. Keep raw output, local paths and repository filenames private.
+
 The source argument explicitly pins the reviewed continuation to the operator's current clean HEAD. For an existing Resume plan, the captured source must be its ancestor and the net diff must contain only the permitted rollout scripts, test and runbook. The original DPAPI source stays intact. On source drift, confirm the reviewed commit and captured ancestry before making any further stage attempt. Use the same source argument for separately authorized recovery or activation stages. If Identity or Configure gives an ambiguous result, preserve `settings-secret` or `candidate-app-off` checkpoints and reconcile the identity catalog or App Service readback before attempting another write.
 
 ### Publish Web, activate and accept
@@ -119,7 +122,7 @@ The source argument explicitly pins the reviewed continuation to the operator's 
 Prepare the reviewed [Web candidate and manifest](#web-build-and-manifest). If the matched production Web resource already serves the exact reviewed candidate, retain the matching release and manifest evidence. Otherwise publish with the [private-token commands](#publish-the-web-candidate). Complete the hosted Web smoke, verify ordinary Shale availability, and review the existing monitoring and recovery gates before separately authorizing Reactivate.
 
 ```powershell
-& $runner -Stage Reactivate -StateDirectory $state
+& $runner -Stage Reactivate @continue
 ```
 
 Require fresh resident ready evidence, anonymous challenge and discovery, SQL readback and unchanged application settings and artifact. Complete [reactivation verification](#4-reactivate-and-verify), the [enabled monitoring window](architecture/ai-integration-and-mcp.md#rollout-monitoring-and-recovery) and [Hermes and ChatGPT synthetic acceptance](#5-synthetic-only-live-client-acceptance). These are the two clients in the initial live window.
@@ -204,6 +207,7 @@ $previousWebArchive = Read-Host 'Private path to the retained exact production W
 $previousWebSHA256 = Read-Host 'Reviewed SHA-256 of that archive'
 if ((Get-FileHash -LiteralPath $previousWebArchive).Hash -ine $previousWebSHA256) { throw 'Web rollback hash mismatch' }
 $state = (New-Item -ItemType Directory -Path (Join-Path (Resolve-Path .\work) ('mcp-settings-' + [guid]::NewGuid().ToString('N')))).FullName
+$continue = @{ StateDirectory = $state }
 $runner = '.\build\production-mcp\Start-TenantSettingsRollout.ps1'
 & $runner -Stage Capture -StateDirectory $state -ServerJar $serverJar -ServerSHA256 $serverHash -OriginalSHA256 $oldServerHash
 $previousWeb = Join-Path $state 'previous-web'
@@ -293,8 +297,8 @@ Run the [Hermes and ChatGPT acceptance steps](#5-synthetic-only-live-client-acce
 If activation or a stage fails, use the latest state directory with the same Windows account. Run OFF recovery first. A failed reactivation attempts automatic OFF containment. The explicit OFF stage also tries independently to fence SQL and restore app OFF, so failure in one branch does not skip the other. Date/record the result. Never load the historical standing OFF packet for this change. That packet can disable a tenant and revoke its downstream authority.
 
 ```powershell
-& $runner -Stage RecoverOff -StateDirectory $state
-& $runner -Stage RestoreServer -StateDirectory $state
+& $runner -Stage RecoverOff @continue
+& $runner -Stage RestoreServer @continue
 ```
 
 RestoreServer requires global/app OFF, matches the exact observed candidate or original startup and verifies the original JAR. It restores the prior startup and the original app settings snapshot with MCP still OFF. In the resume path, its writes are conditional on the observed settings and pointer. App Service handles warm-up from the changes. Leave the additive SQL module, dedicated identity, policies and audit history in place. A future cleanup of SQL objects needs dependency and usage review.

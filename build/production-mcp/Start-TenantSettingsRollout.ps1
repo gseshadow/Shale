@@ -15,7 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $sqlRoot = Join-Path $root 'docs/sql/ai-integration'
 $files = Join-Path $PSScriptRoot 'tenant-settings'
 . (Join-Path $PSScriptRoot 'ProductionStanding.ps1')
@@ -26,9 +26,14 @@ $files = Join-Path $PSScriptRoot 'tenant-settings'
 . (Join-Path $PSScriptRoot 'ProductionStandingAdapters.ps1')
 
 if ($Stage -ceq 'Review') {
-    git -C $root log -1 --format='Review source: %H'
-    if ($LASTEXITCODE) { throw 'SOURCE_COMMIT_REQUIRED' }
-    Get-FileHash (Join-Path $sqlRoot 'tenant-policy-settings-v1.sql'),
+    try {
+        $checkout = Get-TenantSettingsCheckout (Get-TenantSettingsGit) $root
+    } catch {
+        Write-Warning -WarningAction Continue (Format-TenantSettingsFailure $root $Stage 'ReviewSource' $_)
+        throw 'SOURCE_COMMIT_REQUIRED'
+    }
+    Write-Output "Review source: $checkout"
+    Get-FileHash -LiteralPath (Join-Path $sqlRoot 'tenant-policy-settings-v1.sql'),
         (Join-Path $sqlRoot 'until-revoked-mcp-v1-verify.sql'),
         (Join-Path $files 'install-identity.sql'), (Join-Path $files 'controls.sql') |
         Format-List Algorithm,Hash,Path
@@ -178,7 +183,9 @@ function Invoke-RolloutSql([string]$Sql, $Parameters = @{}) {
     $script:rolloutOperation = $operation
 }
 function Invoke-GlobalControls($From, $To = [DBNull]::Value, $Snapshot = $null) {
-    if ($null -eq $From -and $To -ne [DBNull]::Value) { throw 'CONTROL_WRITE_REQUIRES_OBSERVED_STATE' }
+    # Comparing a Boolean on the left can coerce DBNull to true.
+    $writing = $To -isnot [DBNull]
+    if ($null -eq $From -and $writing) { throw 'CONTROL_WRITE_REQUIRES_OBSERVED_STATE' }
     # A SQL NULL skips the batch's expected-state comparison while the five-row uniformity check still runs.
     $fromParameter = if ($null -eq $From) { [DBNull]::Value } else { [bool]$From }
     $version = [DBNull]::Value
@@ -188,13 +195,13 @@ function Invoke-GlobalControls($From, $To = [DBNull]::Value, $Snapshot = $null) 
         $digest = [Convert]::FromHexString($Snapshot['PolicyDigest'])
     }
     $operation = $script:rolloutOperation
-    $script:rolloutOperation = if ($To -eq [DBNull]::Value) { 'GlobalControlsRead' } else { 'GlobalControlsTransition' }
+    $script:rolloutOperation = if ($writing) { 'GlobalControlsTransition' } else { 'GlobalControlsRead' }
     $rows = @(Invoke-RolloutSql (Get-Content -Raw -LiteralPath (Join-Path $files 'controls.sql')) @{
         FromEnabled=@('Bit',0,$fromParameter); ToEnabled=@('Bit',0,$To); ExpectedVersion=@('VarBinary',8,$version)
         ExpectedPolicyDigest=@('VarBinary',32,$digest); Correlation=@('UniqueIdentifier',0,[guid]::NewGuid())
     })
     if ($rows.Count -ne 1 -or $rows[0]['Enabled'] -isnot [bool] -or
-        ($To -ne [DBNull]::Value -and $rows[0]['Enabled'] -ne $To)) { throw 'CONTROL_READBACK_REQUIRED' }
+        ($writing -and $rows[0]['Enabled'] -ne $To)) { throw 'CONTROL_READBACK_REQUIRED' }
     $enabled = if ($rows[0]['Enabled']) { 'true' } else { 'false' }
     $result = @{Enabled=$enabled; ProductVersion=[Convert]::ToHexString($rows[0]['ProductVersion']); PolicyDigest=[Convert]::ToHexString($rows[0]['PolicyDigest'])}
     $script:rolloutOperation = $operation
@@ -393,6 +400,9 @@ function Invoke-RolloutOffRecovery {
             try { Assert-SettingsMatch (Read-Checkpoint 'candidate-app-off') }
             catch { Assert-SettingsMatch (Read-Checkpoint 'original-app-off') }
             Assert-RolloutOffHttp
+        } elseif ($resume) {
+            # Resume capture records OFF snapshots only.
+            throw 'UNKNOWN_SETTINGS_DRIFT_NO_OVERWRITE'
         } else {
             Restore-RolloutAppOff (Read-Checkpoint 'original-app-off') (Read-Checkpoint 'original-app')
         }
@@ -466,14 +476,12 @@ $stageApproved = $false
 $cleanupFailed = $false
 try {
     if (-not $IsWindows -or -not $StateDirectory) { throw 'WINDOWS_PRIVATE_STATE_DIRECTORY_REQUIRED' }
-    $work = (Resolve-Path (Join-Path $root 'work')).Path
+    $work = (Resolve-Path -LiteralPath (Join-Path $root 'work')).Path
     $state = (Resolve-Path -LiteralPath $StateDirectory).Path
     if ((Split-Path $state -Parent) -ine $work -or (Split-Path $state -Leaf) -notmatch '^mcp-settings-[a-f0-9]{32}$' -or
         ((Get-Item -LiteralPath $state).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'PRIVATE_ROLLOUT_STATE_PATH_REQUIRED' }
-    $checkout = (git -C $root rev-parse HEAD | Select-Object -First 1)
-    if ($LASTEXITCODE -or $checkout -cnotmatch '^[a-f0-9]{40}$') { throw 'REVIEWED_CLEAN_CHECKOUT_REQUIRED' }
-    $trackedChanges = git -C $root status --porcelain --untracked-files=no
-    if ($LASTEXITCODE -or $trackedChanges) { throw 'REVIEWED_CLEAN_CHECKOUT_REQUIRED' }
+    $git = Get-TenantSettingsGit
+    $checkout = Get-TenantSettingsCheckout $git $root -RequireClean
     $approval = Read-Host "Type SHALE_MCP_SETTINGS_${Stage} to run the reviewed production stage"
     if ($approval -cne "SHALE_MCP_SETTINGS_${Stage}") { throw 'STAGE_APPROVAL_REQUIRED' }
     $stageApproved = $true
@@ -492,8 +500,12 @@ try {
         if (-not (Get-Acl -LiteralPath $state).AreAccessRulesProtected) { throw 'PRIVATE_DIRECTORY_ACL_NOT_CONFIRMED' }
         $plan = Read-Checkpoint 'plan'
         $script:rolloutOperation = 'CheckCapturedSource'
-        Assert-TenantSettingsRolloutSource $root $plan $checkout $ReviewedContinuationCommit
+        Assert-TenantSettingsRolloutSource $git $root $plan $checkout $ReviewedContinuationCommit
         $resume = $plan['Mode'] -ceq 'Resume'
+    } elseif ($resume) {
+        $script:rolloutOperation = 'CheckReviewedRelease'
+        $ancestry = Invoke-TenantSettingsGit $git $root @('merge-base','--is-ancestor',$resumeRelease,$checkout)
+        if ($ancestry.ExitCode -ne 0) { throw 'RESUME_REVIEWED_RELEASE_REQUIRED' }
     }
     $script:rolloutOperation = 'AzureAuthentication'
     $token = Invoke-HermesAzureRaw @('account','get-access-token','--resource','https://management.azure.com/','--subscription',($appId.Split('/')[2]),'--query','accessToken','--output','tsv')
@@ -511,10 +523,6 @@ try {
 
     $baselineOff = if ($resume) { 'resume-app-off' } else { 'original-app-off' }
     if ($resume -and $Stage -ceq 'Deploy') { throw 'RESUME_CANDIDATE_ALREADY_DEPLOYED' }
-    if ($resume -and $Stage -ceq 'CaptureResume') {
-        git -C $root merge-base --is-ancestor $resumeRelease $checkout
-        if ($LASTEXITCODE) { throw 'RESUME_REVIEWED_RELEASE_REQUIRED' }
-    }
     switch -CaseSensitive ($Stage) {
         'Capture' {
             $script:rolloutOperation = 'CaptureProtectState'
@@ -640,8 +648,8 @@ try {
                 Write-Checkpoint 'settings-secret' @{Password=('A!a1' + [Convert]::ToBase64String($entropy))}
             } finally { [Security.Cryptography.CryptographicOperations]::ZeroMemory($entropy) }
             $script:rolloutOperation = 'IdentityPrepareSql'
-            $catalog = Get-Content -Raw (Join-Path $root 'shale-data/src/main/resources/ai/tenant-policy-settings-v1-verify.sql')
-            $identitySql = (Get-Content -Raw (Join-Path $files 'install-identity.sql')).Replace('/* SETTINGS_CATALOG_VERIFICATION */', $catalog)
+            $catalog = Get-Content -Raw -LiteralPath (Join-Path $root 'shale-data/src/main/resources/ai/tenant-policy-settings-v1-verify.sql')
+            $identitySql = (Get-Content -Raw -LiteralPath (Join-Path $files 'install-identity.sql')).Replace('/* SETTINGS_CATALOG_VERIFICATION */', $catalog)
             $script:rolloutOperation = 'IdentityInstall'
             $null = Invoke-RolloutSql $identitySql @{SettingsPassword=@('NVarChar',128,(Read-Checkpoint 'settings-secret')['Password'])}
             Write-Checkpoint 'identity' @{Result='INSTALLED'}
