@@ -111,13 +111,14 @@ foreach ($path in $paths) {
 # Load only the two runner definitions. The stage entry point never runs on the test host.
 $runnerAst = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot $paths[0]), [ref]$null, [ref]$null)
-foreach ($name in @('Invoke-GlobalControls','Confirm-ResumeSqlOff')) {
+foreach ($name in @('Invoke-GlobalControls','Confirm-ResumeSqlOff','Invoke-RolloutSchemaStage','Restore-RolloutServer','Get-RolloutSchemaDisposition')) {
     $definition = $runnerAst.Find({ param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
     }, $false)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 $files = Join-Path $PSScriptRoot 'tenant-settings'
+$script:rolloutOperation = 'Test'
 $productVersion = 'A1' * 8
 $policyDigest = 'B2' * 32
 $sqlEvents = [Collections.Generic.List[string]]::new()
@@ -187,3 +188,198 @@ foreach ($enabled in @($false,$true)) {
     Assert-Equal 'VERIFIED' $lastBootDiagnostic.Code 'Warm-up still requires fresh startup, health and readiness/OFF evidence.'
 }
 'PASS Tenant Settings projections, pointer guards, SQL resume decisions, warm-up and script syntax'
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $files 'Invoke-NativeAttestation.ps1')
+$privateSentinel = 'OFFLINE_PRIVATE_SENTINEL'
+try { throw [IO.IOException]::new($privateSentinel) } catch {
+    $report = Format-TenantSettingsFailure $root 'Schema' 'CheckpointRead/plan' $_
+    Assert-Equal 'SHALE_MCP_SETTINGS_FAILURE stage=Schema operation=CheckpointRead/plan category=IO source=Unavailable' $report 'Include only the operation, category and safe script location.'
+}
+try {
+    try { throw [Security.Cryptography.CryptographicException]::new($privateSentinel) }
+    catch { throw [InvalidOperationException]::new($privateSentinel, $_.Exception) }
+} catch {
+    $report = Format-TenantSettingsFailure $root 'Schema' 'CheckpointRead/plan' $_
+    if ($report -cnotmatch 'category=Cryptography' -or $report.Contains($privateSentinel)) { throw 'DPAPI diagnostics lost their category or leaked exception data.' }
+}
+try { Get-TenantSettingsResumeJar $privateSentinel } catch {
+    $report = Format-TenantSettingsFailure $root 'Schema' 'SchemaDeployedArtifactReadback' $_
+    if ($report -cnotmatch 'source=TenantSettingsRollout[.]ps1:[1-9][0-9]*$' -or $report.Contains($root)) {
+        throw 'The report must identify only the allowlisted source basename and line number.'
+    }
+}
+try { throw $privateSentinel } catch {
+    $report = Format-TenantSettingsFailure $root 'Attest' 'NativeVerifierResult' $_
+    if ($report.Contains($privateSentinel)) { throw 'A token-shaped exception message leaked.' }
+}
+
+& {
+    function Invoke-RolloutSql([string]$Sql) {
+        if ($Sql -cnotmatch "AiSchemaV1'.*?'Shared'" -or $Sql -cnotmatch "AiCapabilityV1'.*?'Shared'" -or
+            $Sql -cnotmatch "Settings module or grant drift" -or $Sql -cmatch '(?im)^\s*(?:CREATE|ALTER|DROP|GRANT|UPDATE|DELETE)\s') {
+            throw 'Catalog reconciliation must use shared locks and the exact verifier without persistent writes.'
+        }
+        return $fixtureRows
+    }
+    foreach ($expected in @('ABSENT','INSTALLED')) {
+        $fixtureRows = @(@{Disposition=$expected})
+        Assert-Equal $expected (Get-RolloutSchemaDisposition) 'Only one exact catalog disposition is accepted.'
+    }
+    foreach ($fixtureRows in @(@(),@(@{Disposition='PARTIAL'}),@(@{Disposition='ABSENT'},@{Disposition='INSTALLED'}))) {
+        Assert-Refused { Get-RolloutSchemaDisposition } 'SCHEMA_CATALOG_READBACK_REQUIRED'
+    }
+}
+
+$Stage = 'Schema'
+$baselineOff = 'resume-app-off'
+$plan = @{CandidateSHA256='A' * 64}
+$sqlRoot = Join-Path $root 'docs/sql/ai-integration'
+$schemaEvents = [Collections.Generic.List[string]]::new()
+function Assert-NewCheckpoint([string]$Name) { $schemaEvents.Add("new/$Name") }
+function Assert-SchemaBaseline { $schemaEvents.Add('off/artifact/settings/sql') }
+function Get-RolloutSchemaDisposition {
+    $schemaEvents.Add('catalog')
+    return $disposition
+}
+function Read-Checkpoint([string]$Name) { $schemaEvents.Add("read/$Name"); return @{} }
+function Write-Checkpoint([string]$Name, $Value) { $schemaEvents.Add("write/$Name/$($Value.Result)") }
+function Invoke-TenantSettingsNativeAttestation($Root,$State,$Jar,$Hash,$Settings,[string]$Stage) {
+    $schemaEvents.Add('native18')
+    if ($nativeFailure) { throw 'NATIVE_VERIFIER_DID_NOT_ATTEST' }
+}
+function Invoke-RolloutSql($Sql) {
+    if ($Sql -cnotmatch 'CREATE ROLE AiTenantPolicySettingsRoleV1') { throw 'Expected the existing installer.' }
+    $schemaEvents.Add('install')
+}
+$state = 'unused-state'
+$serverJar = 'unused-jar'
+$nativeFailure = $false
+$ConfirmInstalledSchema = $false
+$disposition = 'ABSENT'
+Invoke-RolloutSchemaStage
+Assert-Equal 'new/schema,off/artifact/settings/sql,catalog,read/resume-app-off,native18,off/artifact/settings/sql,install,write/schema/INSTALLED' ($schemaEvents -join ',') 'Install only after all pre-install and readback gates.'
+$schemaEvents.Clear()
+$disposition = 'INSTALLED'
+Assert-Refused { Invoke-RolloutSchemaStage } 'SCHEMA_ABSENT_REQUIRED'
+Assert-Equal 'new/schema,off/artifact/settings/sql,catalog' ($schemaEvents -join ',') 'An existing catalog must block ordinary Schema before it can run the installer.'
+$schemaEvents.Clear()
+$ConfirmInstalledSchema = $true
+Invoke-RolloutSchemaStage
+Assert-Equal 'new/schema,off/artifact/settings/sql,catalog,read/resume-app-off,native18,off/artifact/settings/sql,catalog,write/schema/INSTALLED' ($schemaEvents -join ',') 'A separately confirmed installation still requires native attestation and a second exact catalog read.'
+$schemaEvents.Clear()
+$nativeFailure = $true
+Assert-Refused { Invoke-RolloutSchemaStage } 'NATIVE_VERIFIER_DID_NOT_ATTEST'
+Assert-Equal 'new/schema,off/artifact/settings/sql,catalog,read/resume-app-off,native18' ($schemaEvents -join ',') 'A failed native attestation must block DDL and the checkpoint even after catalog reconciliation.'
+$ConfirmInstalledSchema = $true
+$disposition = 'ABSENT'
+Assert-Refused { Invoke-RolloutSchemaStage } 'SCHEMA_INSTALLED_REQUIRED'
+'PASS sanitized failures and Schema retry decisions'
+
+& {
+    $resume = $true
+    $plan = @{CandidateStartup='candidate';OriginalStartup='original';OriginalSHA256='original-hash'}
+    $script:offOffsets = @{}
+    $script:fixtureStartup = 'candidate'
+    function Invoke-GlobalControls($From) { Assert-Equal $false $From 'Restore requires SQL OFF.' }
+    function Get-ApiStartup { return $script:fixtureStartup }
+    function Get-DeployedJarHash($Name) { return 'original-hash' }
+    function Assert-Candidate($Startup) { Assert-Equal 'candidate' $Startup 'Restore must confirm the running candidate.' }
+    function Assert-Original { Assert-Equal 'original' $script:fixtureStartup 'Restore must read back the original startup.' }
+    function Get-PilotSettings { return @{Flag='false'} }
+    function Get-SettingsFingerprint($Settings) { return $Settings.Flag }
+    function Read-Checkpoint($Name) { return @{Flag='false'} }
+    function Assert-SettingsMatch($Settings) { Assert-Equal 'false' $Settings.Flag 'Restore requires known OFF settings.' }
+    function Assert-RolloutOffHttp {}
+    function Get-PilotWorker($Offsets,[switch]$CaptureOnly) {
+        if (-not $CaptureOnly) { throw 'Expected to capture offsets before restoring the pointer.' }
+        return @{Offsets=@{TestOffset=42}}
+    }
+    function Set-ApiStartup($Before,$After) { $script:fixtureStartup = $After }
+    function Wait-PilotBoot([bool]$Enabled,[switch]$AllowWarmup) {
+        Assert-Equal $false $Enabled 'Wait for OFF evidence.'
+        Assert-Equal 42 $script:offOffsets['TestOffset'] 'Restore must pass the just-captured offsets to boot verification.'
+    }
+    Restore-RolloutServer
+}
+'PASS RestoreServer requires fresh worker evidence after pointer restore'
+
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('shale rollout test ' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $fixture
+try {
+    if ($IsWindows) {
+        . (Join-Path $PSScriptRoot 'ProductionDormantConfiguration.ps1')
+        $backup = Join-Path $fixture 'checkpoint.dpapi.json'
+        $null = Save-DormantSettingsBackup @{Value=$privateSentinel} $backup 'fixture/plan'
+        $decoded = Read-DormantSettingsBackup $backup 'fixture/plan'
+        Assert-Equal $privateSentinel $decoded['Value'] 'CurrentUser DPAPI must round-trip the bound test checkpoint.'
+        Assert-Refused { Read-DormantSettingsBackup $backup 'fixture/schema' } 'SETTINGS_BACKUP_BINDING_REFUSED'
+        if ([IO.File]::ReadAllText($backup).Contains($privateSentinel)) { throw 'The DPAPI checkpoint contains plaintext.' }
+    }
+
+    git -C $fixture init --quiet
+    $null = New-Item -ItemType Directory -Path (Join-Path $fixture 'build/production-mcp')
+    Set-Content -LiteralPath (Join-Path $fixture 'build/production-mcp/Start-TenantSettingsRollout.ps1') -Value 'base'
+    git -C $fixture add .
+    git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m base
+    $captured = git -C $fixture rev-parse HEAD
+    $plan = @{Source=$captured; Mode='Resume'}
+    Assert-TenantSettingsRolloutSource $fixture $plan $captured ''
+    Set-Content -LiteralPath (Join-Path $fixture 'build/production-mcp/Start-TenantSettingsRollout.ps1') -Value 'correction'
+    git -C $fixture add .
+    git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m correction
+    $correction = git -C $fixture rev-parse HEAD
+    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture $plan $correction '' } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-TenantSettingsRolloutSource $fixture $plan $correction $correction
+    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture @{Source=$captured} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
+    Set-Content -LiteralPath (Join-Path $fixture 'unapproved.sql') -Value 'fixture'
+    git -C $fixture add .
+    git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m unapproved
+    $unapproved = git -C $fixture rev-parse HEAD
+    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture $plan $unapproved $unapproved } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture @{Source=$unapproved;Mode='Resume'} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
+
+    & {
+        function Get-Command([string]$Name, $CommandType) {
+            Assert-Equal 'Application' $CommandType 'Resolve direct native applications.'
+            $expectedName = if ($IsWindows) { 'java.exe' } else { 'java' }
+            Assert-Equal $expectedName $Name 'Use the native Windows executable to avoid command wrappers.'
+            [pscustomobject]@{Source='first path'}
+            [pscustomobject]@{Source='second path'}
+        }
+        Assert-Equal 'first path' (Get-TenantSettingsJavaTool 'java') 'More than one PATH match must still resolve to a single executable.'
+    }
+    $source = Join-Path $fixture 'InputProbe.java'
+    @'
+class InputProbe {
+    public static void main(String[] args) throws Exception {
+        byte[] expected = "PRIVATE_INPUT".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] actual = System.in.readNBytes(expected.length);
+        if (!java.util.Arrays.equals(expected, actual)
+                || System.getenv("SHALE_NATIVE_FIXTURE_SECRET") != null
+                || args.length != 1 || !args[0].equals("argument with spaces")) System.exit(1);
+        System.out.print("PASS");
+    }
+}
+'@ | Set-Content -LiteralPath $source
+    $env:SHALE_NATIVE_FIXTURE_SECRET = $privateSentinel
+    $info = New-TenantSettingsJavaProcess (Get-TenantSettingsJavaTool 'java') $fixture @($source,'argument with spaces') -PrivateInput
+    Remove-Item Env:\SHALE_NATIVE_FIXTURE_SECRET
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $process.StandardInput.WriteLine('PRIVATE_INPUT')
+        $process.StandardInput.Close()
+        $out = $process.StandardOutput.ReadToEndAsync()
+        $err = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(30000)) { throw 'Local Java input probe timed out.' }
+        Assert-Equal 0 $process.ExitCode 'Java must receive a BOM-free prelude, one spaced argument and no inherited secret.'
+        Assert-Equal 'PASS' $out.GetAwaiter().GetResult() 'Only the fixture success marker should be present.'
+        Assert-Equal '' $err.GetAwaiter().GetResult() 'The clean environment must suppress injected JVM options.'
+    } finally {
+        if (-not $process.HasExited) { $process.Kill($true) }
+        $process.Dispose()
+    }
+} finally {
+    Remove-Item -LiteralPath $fixture -Recurse -Force
+}
+'PASS reviewed source continuation and native Java launch with private input'

@@ -69,6 +69,51 @@ Compare the extracted manifest to the retained prior release manifest before Qui
 
 Use the SQL batches and evidence in the [installation table](#3-quiesce-install-and-deploy). The resume path goes directly from Configure to Attest because the candidate startup pointer and deployed hash are already verified. Keep the captured worker in place through SQL-only stages. Reconcile any ambiguous write or startup result before attempting another stage.
 
+### Reconcile a failed Schema stage
+
+Use this procedure when CaptureResume and Quiesce are verified and Schema failed before recording a verified result. A missing `schema.dpapi.json` can mean the native check stopped before SQL, the SQL transaction rolled back, or SQL committed before its acknowledgement or the DPAPI checkpoint was written. A missing `native-*` directory is expected after normal verifier cleanup.
+
+On the original Windows machine, use the same Windows account, checkout directory, and existing protected `work\mcp-settings-…` directory. Use `pwsh` 7.5 or newer with the JDK 21 executables on PATH. Open the same checkout at the exact, reviewed correction commit and compare the four Review hashes to the captured run. Run the offline regression script on the operator machine to check local Java command resolution, argument passing and UTF-8 stdin.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$reviewed = Read-Host 'Approved full correction commit SHA'
+if ($reviewed -notmatch '^[0-9a-fA-F]{40}$') { throw 'Full correction commit SHA required' }
+if ((git rev-parse HEAD) -ine $reviewed -or (git status --porcelain --untracked-files=no)) { throw 'Approved clean correction checkout required' }
+$runner = '.\build\production-mcp\Start-TenantSettingsRollout.ps1'
+& $runner -Stage Review
+& .\build\production-mcp\Test-TenantSettingsRollout.ps1
+$state = (Resolve-Path -LiteralPath (Read-Host 'Existing rollout state directory')).Path
+$serverJar = (Resolve-Path -LiteralPath (Read-Host 'Retained deployed PR #2018 server JAR')).Path
+if ((Get-FileHash -LiteralPath $serverJar).Hash -cne '17B82058D340128ED01D6502862E31924F545D55F1793049DD301BA22C76E944') { throw 'Deployed candidate hash mismatch' }
+$continue = @{ StateDirectory = $state; ReviewedContinuationCommit = $reviewed }
+& $runner -Stage ReconcileSchema @continue
+```
+
+`ReconcileSchema` requires its own stage approval and uses the existing secure SQL owner prompt. It acquires the existing local locks, verifies the protected plan and source, compares the dormant startup, deployed JAR, OFF routes and app settings, and reads all five SQL controls against the Quiesce rowversion and tenant policy digest. With both schema and capability locks held in SQL, it checks metadata with owner visibility. It creates no rollout checkpoint and makes no production changes.
+
+- `SHALE_MCP_SETTINGS_SCHEMA_CATALOG: ABSENT` means the Settings procedure, role and dedicated user are absent. After the stage also prints `SHALE_MCP_SETTINGS_ReconcileSchema: VERIFIED`, authorize the normal Schema stage.
+- `SHALE_MCP_SETTINGS_SCHEMA_CATALOG: INSTALLED` means the exact checked-in module, owner, hash, grant and role passed catalog verification, and the anticipated Settings user and role members are absent. After the stage also prints `VERIFIED`, authorize Schema with `-ConfirmInstalledSchema`. It re-runs the 18-input native attestation and the readbacks, then records the missing local checkpoint without executing the installer.
+- Missing evidence, partial objects, catalog drift or an unexpected identity/membership blocks both paths. Keep the captured dormant state and reconcile with the database owner. Use the sanitized `SHALE_MCP_SETTINGS_FAILURE` line with its operation, category, source and any approved gate or SQL error number. Keep checkpoint snapshots, raw exception records, command output from the child verifier and SQL parameter values private.
+
+Run the one matching Schema command, then each later stage individually only after the previous one reports verified.
+
+```powershell
+# If ReconcileSchema reports ABSENT:
+& $runner -Stage Schema @continue -ServerJar $serverJar
+
+# If ReconcileSchema reports INSTALLED:
+& $runner -Stage Schema @continue -ServerJar $serverJar -ConfirmInstalledSchema
+```
+
+```powershell
+& $runner -Stage Identity @continue
+& $runner -Stage Configure @continue
+& $runner -Stage Attest @continue -ServerJar $serverJar
+```
+
+The source argument explicitly pins the reviewed continuation to the operator's current clean HEAD. For an existing Resume plan, the captured source must be its ancestor and the net diff must contain only the permitted rollout scripts, test and runbook. The original DPAPI source stays intact. On source drift, confirm the reviewed commit and captured ancestry before making any further stage attempt. Use the same source argument for separately authorized recovery or activation stages. If Identity or Configure gives an ambiguous result, preserve `settings-secret` or `candidate-app-off` checkpoints and reconcile the identity catalog or App Service readback before attempting another write.
+
 ### Publish Web, activate and accept
 
 Prepare the reviewed [Web candidate and manifest](#web-build-and-manifest). If the matched production Web resource already serves the exact reviewed candidate, retain the matching release and manifest evidence. Otherwise publish with the [private-token commands](#publish-the-web-candidate). Complete the hosted Web smoke, verify ordinary Shale availability, and review the existing monitoring and recovery gates before separately authorizing Reactivate.
