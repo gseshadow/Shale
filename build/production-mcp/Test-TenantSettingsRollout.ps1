@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'ProductionStanding.ps1')
 . (Join-Path $PSScriptRoot 'TenantSettingsRollout.ps1')
+. (Join-Path $PSScriptRoot 'ProductionDormantConfiguration.ps1')
 
 function Assert-Equal($Expected, $Actual, [string]$Reason) {
     if ($Expected -cne $Actual) { throw $Reason }
@@ -108,7 +109,7 @@ foreach ($path in $paths) {
     Assert-Equal 0 $parseErrors.Count "PowerShell parse error in $path"
 }
 
-# Load only the two runner definitions. The stage entry point never runs on the test host.
+# Isolate these helper contracts. The operator fixture below also invokes the stage entry point.
 $runnerAst = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot $paths[0]), [ref]$null, [ref]$null)
 foreach ($name in @('Invoke-GlobalControls','Confirm-ResumeSqlOff','Invoke-RolloutSchemaStage','Restore-RolloutServer','Get-RolloutSchemaDisposition')) {
@@ -308,7 +309,6 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('shale rollout test ' + [guid]:
 $null = New-Item -ItemType Directory -Path $fixture
 try {
     if ($IsWindows) {
-        . (Join-Path $PSScriptRoot 'ProductionDormantConfiguration.ps1')
         $backup = Join-Path $fixture 'checkpoint.dpapi.json'
         $null = Save-DormantSettingsBackup @{Value=$privateSentinel} $backup 'fixture/plan'
         $decoded = Read-DormantSettingsBackup $backup 'fixture/plan'
@@ -324,20 +324,20 @@ try {
     git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m base
     $captured = git -C $fixture rev-parse HEAD
     $plan = @{Source=$captured; Mode='Resume'}
-    Assert-TenantSettingsRolloutSource $fixture $plan $captured ''
+    Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture $plan $captured ''
     Set-Content -LiteralPath (Join-Path $fixture 'build/production-mcp/Start-TenantSettingsRollout.ps1') -Value 'correction'
     git -C $fixture add .
     git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m correction
     $correction = git -C $fixture rev-parse HEAD
-    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture $plan $correction '' } 'ROLLOUT_SOURCE_DRIFT'
-    Assert-TenantSettingsRolloutSource $fixture $plan $correction $correction
-    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture @{Source=$captured} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-Refused { Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture $plan $correction '' } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture $plan $correction $correction
+    Assert-Refused { Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture @{Source=$captured} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
     Set-Content -LiteralPath (Join-Path $fixture 'unapproved.sql') -Value 'fixture'
     git -C $fixture add .
     git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m unapproved
     $unapproved = git -C $fixture rev-parse HEAD
-    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture $plan $unapproved $unapproved } 'ROLLOUT_SOURCE_DRIFT'
-    Assert-Refused { Assert-TenantSettingsRolloutSource $fixture @{Source=$unapproved;Mode='Resume'} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-Refused { Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture $plan $unapproved $unapproved } 'ROLLOUT_SOURCE_DRIFT'
+    Assert-Refused { Assert-TenantSettingsRolloutSource (Get-TenantSettingsGit) $fixture @{Source=$unapproved;Mode='Resume'} $correction $correction } 'ROLLOUT_SOURCE_DRIFT'
 
     & {
         function Get-Command([string]$Name, $CommandType) {
@@ -383,3 +383,439 @@ class InputProbe {
     Remove-Item -LiteralPath $fixture -Recurse -Force
 }
 'PASS reviewed source continuation and native Java launch with private input'
+
+# Exercise the process outcomes without relying on a platform-specific fake git executable.
+& {
+    function Invoke-TenantSettingsGit([string]$Git, [string]$Root, [string[]]$Arguments) {
+        switch ($Arguments[1]) {
+            '--show-toplevel' { return $responses.Root }
+            '--verify' { return $responses.Head }
+            '--porcelain' { return $responses.Status }
+            default { throw 'Unexpected checkout Git arguments' }
+        }
+    }
+    foreach ($case in @(
+        @{At='Root'; Code=128; Output='PRIVATE_GIT_OUTPUT'; Reason='GIT_ROOT_COMMAND_FAILED'}
+        @{At='Root'; Code=0; Output=(Split-Path $root -Parent); Reason='GIT_ROOT_MISMATCH'}
+        @{At='Head'; Code=128; Output='PRIVATE_GIT_OUTPUT'; Reason='GIT_HEAD_COMMAND_FAILED'}
+        @{At='Head'; Code=0; Output="`n"; Reason='GIT_HEAD_EMPTY'}
+        @{At='Head'; Code=0; Output=(('a' * 40) + "`nPRIVATE_GIT_OUTPUT`n"); Reason='GIT_HEAD_INVALID'}
+        @{At='Status'; Code=128; Output='PRIVATE_GIT_OUTPUT'; Reason='GIT_STATUS_COMMAND_FAILED'}
+        @{At='Status'; Code=0; Output=" M PRIVATE_GIT_OUTPUT`n"; Reason='GIT_TRACKED_CHANGES'}
+    )) {
+        $responses = @{
+            Root=@{ExitCode=0; Output="$root`n"}
+            Head=@{ExitCode=0; Output=(('a' * 40) + "`n")}
+            Status=@{ExitCode=0; Output=''}
+        }
+        $responses[$case.At] = @{ExitCode=$case.Code; Output=$case.Output}
+        try { $null = Get-TenantSettingsCheckout 'unused' $root -RequireClean }
+        catch {
+            Assert-Equal $case.Reason $_.Exception.Message 'Checkout failure must identify its specific condition.'
+            $diagnostic = Format-TenantSettingsFailure $root 'ReconcileSchema' 'OperatorPreflight' $_
+            if ($diagnostic -cnotlike "*gate=REVIEWED_CLEAN_CHECKOUT_REQUIRED reason=$($case.Reason)" -or
+                $diagnostic.Contains('PRIVATE_GIT_OUTPUT') -or $diagnostic.Contains($root)) {
+                throw 'Checkout diagnostics must include the allowlisted reason and exclude private data.'
+            }
+            continue
+        }
+        throw "Checkout accepted failure fixture $($case.Reason)"
+    }
+}
+
+# Run the script file normally in a real temporary checkout. Replace only the named I/O
+# boundaries in the copies. Keep the runner's stage dispatch, helpers, path and source checks,
+# approval, local locks, checkpoint ordering, settings projections, and boot decisions.
+function New-OperatorFixtureFile([string]$Relative, [string]$Mocks) {
+    $inputPath = Join-Path $root $Relative
+    $targetPath = Join-Path $operatorRoot $Relative
+    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $targetPath))
+    $source = [IO.File]::ReadAllText($inputPath)
+    if ($Mocks) {
+        $nodes = [Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
+        $mockNodes = [Management.Automation.Language.Parser]::ParseInput($Mocks, [ref]$null, [ref]$null)
+        $mockFunctions = $mockNodes.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)
+        foreach ($mock in $mockFunctions) {
+            $definition = $nodes.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                $args[0].Name -ceq $mock.Name }, $false)
+            if (-not $definition) { throw "Operator fixture boundary missing: $($mock.Name)" }
+        }
+        $replacements = $nodes.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $args[0].Name -cin $mockFunctions.Name }, $false)
+        foreach ($definition in ($replacements | Sort-Object { $_.Extent.StartOffset } -Descending)) {
+            $replacement = $mockFunctions | Where-Object Name -CEQ $definition.Name
+            $source = $source.Remove($definition.Extent.StartOffset, $definition.Extent.Text.Length).
+                Insert($definition.Extent.StartOffset, $replacement.Extent.Text)
+        }
+    }
+    if ($Relative -ceq 'build/production-mcp/Start-TenantSettingsRollout.ps1' -and -not $IsWindows) {
+        # DPAPI/ACL are mocked independently. Keep the state-directory side of the platform gate.
+        $platformGuard = 'if (-not $IsWindows -or -not $StateDirectory)'
+        if (-not $source.Contains($platformGuard)) { throw 'Operator fixture platform guard changed.' }
+        $source = $source.Replace($platformGuard, 'if (-not $StateDirectory)')
+    }
+    [IO.File]::WriteAllText($targetPath, $source)
+}
+
+$operatorRoot = Join-Path ([IO.Path]::GetTempPath()) ('Shale operator [fixture] ' + [guid]::NewGuid().ToString('N'))
+$operatorRunner = Join-Path $operatorRoot 'build/production-mcp/Start-TenantSettingsRollout.ps1'
+$operatorState = Join-Path $operatorRoot ('work/mcp-settings-' + ('a' * 32))
+$null = [IO.Directory]::CreateDirectory($operatorState)
+try {
+    New-OperatorFixtureFile 'build/production-mcp/Start-TenantSettingsRollout.ps1' @'
+function Invoke-PrivateConfigurationApi([string]$Method, [string]$Uri, $Body) {
+    switch -Exact ("$Method $Uri") {
+        "GET ${arm}?api-version=2024-11-01" {
+            return @{id=$appId; properties=@{state='Running'; httpsOnly=$true; clientAffinityEnabled=$false}}
+        }
+        "GET $arm/config/web?api-version=2024-11-01" {
+            return @{properties=@{numberOfWorkers=1; linuxFxVersion='JAVA|21-java21'; appCommandLine=$operatorModel.Startup}}
+        }
+        "PATCH $arm/config/web?api-version=2024-11-01" {
+            $operatorModel.Events.Add('app/startup')
+            $operatorModel.Startup = $Body.properties.appCommandLine
+            return
+        }
+        "POST $arm/restart?api-version=2024-11-01" {
+            $operatorModel.Events.Add('app/restart')
+            return
+        }
+        "POST $arm/config/appsettings/list?api-version=2024-11-01" {
+            return @{properties=(Copy-TenantSettingsAppSettings $operatorModel.Settings)}
+        }
+        "PUT $arm/config/appsettings?api-version=2024-11-01" {
+            $operatorModel.Events.Add("app/settings/$($Body.properties['SHALE_AI_ENABLED'])")
+            $operatorModel.Settings = Copy-TenantSettingsAppSettings $Body.properties
+            return
+        }
+        "POST $scm/api/command" {
+            if ($Body.command -cmatch '^sha256sum /home/site/wwwroot/(.+)$') {
+                $name = $Matches[1]
+                return @{ExitCode=0; Output=($operatorModel.Artifacts[$name].ToLowerInvariant() + "  /home/site/wwwroot/$name")}
+            }
+            if ($Body.command -clike 'python3 -c *') {
+                $enabled = $operatorModel.Settings['SHALE_AI_ENABLED'] -ceq 'true'
+                $projection = @{Offsets=@{fixture=@{Size=128; Prefix=('a' * 64)}}; Started=1
+                    Ready=[int]$enabled; Disabled=[int](-not $enabled); Fatal=0}
+                return @{ExitCode=0; Output=($projection | ConvertTo-Json -Depth 4 -Compress)}
+            }
+        }
+    }
+    throw 'UNEXPECTED_FIXTURE_AZURE_OPERATION'
+}
+function Invoke-RolloutSql([string]$Sql, $Parameters = @{}) {
+    if ($Parameters.ContainsKey('ToEnabled')) {
+        $from = $Parameters.FromEnabled[2]
+        $to = $Parameters.ToEnabled[2]
+        if ($from -is [bool] -and $from -ne $operatorModel.SqlEnabled) { throw 'FIXTURE_SQL_STATE_DRIFT' }
+        $expected = $Parameters.ExpectedVersion[2]
+        if ($expected -is [byte[]] -and [Convert]::ToHexString($expected) -cne $operatorModel.Version) {
+            throw 'FIXTURE_SQL_VERSION_DRIFT'
+        }
+        $digest = $Parameters.ExpectedPolicyDigest[2]
+        if ($digest -is [byte[]] -and [Convert]::ToHexString($digest) -cne $operatorModel.Digest) {
+            throw 'FIXTURE_SQL_POLICY_DRIFT'
+        }
+        if ($to -is [bool]) {
+            $operatorModel.Events.Add("sql/$($to.ToString().ToLowerInvariant())")
+            $operatorModel.SqlEnabled = $to
+            $operatorModel.Version = [guid]::NewGuid().ToString('N').Substring(0,16).ToUpperInvariant()
+            if ($operatorModel.LoseSqlAcknowledgement -and $to) { throw 'PRIVATE_FIXTURE_LOST_ACKNOWLEDGEMENT' }
+        }
+        $enabled = $operatorModel.SqlEnabled -and -not ($to -is [bool] -and $to -and $operatorModel.WrongSqlReadback)
+        return @{Enabled=$enabled; ProductVersion=[Convert]::FromHexString($operatorModel.Version)
+            PolicyDigest=[Convert]::FromHexString($operatorModel.Digest)}
+    }
+    if ($Parameters.ContainsKey('SettingsPassword')) {
+        if ($operatorModel.Catalog -cne 'INSTALLED' -or $Sql.Contains('/* SETTINGS_CATALOG_VERIFICATION */') -or
+            $Parameters.SettingsPassword[2] -cnotmatch '^A!a1[A-Za-z0-9+/]{64}$') { throw 'FIXTURE_IDENTITY_PRECONDITION' }
+        $operatorModel.Events.Add('sql/identity')
+        return
+    }
+    if ($Sql.Contains("SELECT 'ABSENT' AS Disposition")) {
+        $operatorModel.Events.Add("sql/catalog/$($operatorModel.Catalog)")
+        return @{Disposition=$operatorModel.Catalog}
+    }
+    if ($Stage -ceq 'Schema' -and $operatorModel.Catalog -ceq 'ABSENT') {
+        $operatorModel.Events.Add('sql/schema')
+        $operatorModel.Catalog = 'INSTALLED'
+        return
+    }
+    throw 'UNEXPECTED_FIXTURE_SQL_OPERATION'
+}
+'@
+    New-OperatorFixtureFile 'build/production-mcp/ProductionStandingAdapters.ps1' @'
+function Invoke-PilotHttp([string]$Path, [string]$Method='GET', $Body=$null, [string]$Token=$null) {
+    if ($Path -cin @('/api/health','/api/health/db')) { return @{Status=200; Cookie=$false} }
+    if ($operatorModel.Settings['SHALE_AI_ENABLED'] -ceq 'false') { return @{Status=404; Cookie=$false} }
+    switch -CaseSensitive ($Path) {
+        '/mcp' { return @{Status=401; Cookie=$false} }
+        '/.well-known/oauth-authorization-server/oauth/mcp' {
+            return @{Status=200; Cookie=$false; Json=@{issuer="$origin/oauth/mcp"}}
+        }
+        '/.well-known/oauth-protected-resource/mcp' {
+            return @{Status=200; Cookie=$operatorModel.FailDiscovery
+                Json=@{resource="$origin/mcp"; authorization_servers=@("$origin/oauth/mcp")}}
+        }
+        default { throw 'UNEXPECTED_FIXTURE_HTTP_OPERATION' }
+    }
+}
+'@
+    New-OperatorFixtureFile 'build/azure-mcp-acceptance/HermesProcess.ps1' @'
+function Invoke-HermesAzureRaw([string[]]$Arguments) {
+    if ($Arguments[0] -cne 'account' -or $Arguments[1] -cne 'get-access-token') { throw 'UNEXPECTED_FIXTURE_AZURE_AUTH' }
+    $operatorModel.Events.Add('azure/auth')
+    return 'fixture-token'
+}
+'@
+    New-OperatorFixtureFile 'build/production-mcp/ProductionDormantConfiguration.ps1' @'
+function Save-DormantSettingsBackup($Current, [string]$Path, [string]$Binding) {
+    $checkpoint = [IO.Path]::GetFileName($Path).Replace('.dpapi.json','')
+    $operatorModel.Events.Add("checkpoint/$checkpoint")
+    if ($checkpoint -ceq $operatorModel.FailCheckpoint) { throw 'PRIVATE_FIXTURE_CHECKPOINT_ERROR' }
+    Save-OperatorCheckpoint $Current $Path $Binding
+}
+function Read-DormantSettingsBackup([string]$Path, [string]$Binding) {
+    $saved = $operatorModel.Checkpoints[$Path]
+    if ($null -eq $saved -or $saved.Binding -cne $Binding) { throw 'SETTINGS_BACKUP_BINDING_REFUSED' }
+    return Copy-TenantSettingsAppSettings $saved.Values
+}
+'@
+    New-OperatorFixtureFile 'build/production-mcp/tenant-settings/Invoke-NativeAttestation.ps1' @'
+function Invoke-TenantSettingsNativeAttestation([string]$Root, [string]$State, [string]$Jar, [string]$SHA256,
+        $Settings, [switch]$WithSettings, [string]$Stage) {
+    if ($Root -cne $operatorRoot -or $State -cne $operatorState -or $Jar -cne $operatorJar -or
+        (Get-FileHash -LiteralPath $Jar).Hash -cne $SHA256 -or
+        (Get-SettingsFingerprint $Settings) -cne (Get-SettingsFingerprint $operatorModel.Settings)) {
+        throw 'FIXTURE_ATTESTATION_INPUT_DRIFT'
+    }
+    $operatorModel.Events.Add("native/$Stage/$([bool]$WithSettings)")
+    if ($operatorModel.FailAttestation) { throw 'NATIVE_VERIFIER_DID_NOT_ATTEST' }
+}
+'@
+    foreach ($relative in @(
+        'build/production-mcp/ProductionStanding.ps1'
+        'build/production-mcp/RememberedSchema.ps1'
+        'build/production-mcp/TenantSettingsRollout.ps1'
+        'build/production-mcp/tenant-settings/install-identity.sql'
+        'build/production-mcp/tenant-settings/controls.sql'
+        'docs/sql/ai-integration/tenant-policy-settings-v1.sql'
+        'docs/sql/ai-integration/until-revoked-mcp-v1-verify.sql'
+        'shale-data/src/main/resources/ai/tenant-policy-settings-v1-verify.sql'
+    )) { New-OperatorFixtureFile $relative }
+
+    $operatorGit = Get-TenantSettingsGit
+    function Invoke-OperatorFixtureGit([string[]]$Arguments) {
+        $result = Invoke-TenantSettingsGit $operatorGit $operatorRoot $Arguments
+        if ($result.ExitCode -ne 0) { throw "Fixture Git failed: $($Arguments[0])" }
+        return $result.Output.TrimEnd("`r","`n")
+    }
+    $null = Invoke-OperatorFixtureGit @('init','--quiet','--object-format=sha1')
+    $null = Invoke-OperatorFixtureGit @('add','build','docs','shale-data')
+    $commitArgs = @('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgSign=false','commit','--quiet','-m')
+    $null = Invoke-OperatorFixtureGit ($commitArgs + 'captured')
+    $operatorCaptured = Invoke-OperatorFixtureGit @('rev-parse','HEAD')
+    [IO.File]::AppendAllText($operatorRunner, "`n# Reviewed fixture continuation`n")
+    $null = Invoke-OperatorFixtureGit @('add','build/production-mcp/Start-TenantSettingsRollout.ps1')
+    $null = Invoke-OperatorFixtureGit ($commitArgs + 'reviewed continuation')
+    $operatorReviewed = Invoke-OperatorFixtureGit @('rev-parse','HEAD')
+
+    $operatorJar = Join-Path $operatorState 'synthetic.jar'
+    [IO.File]::WriteAllText($operatorJar, 'offline artifact fixture')
+    $jarHash = (Get-FileHash -LiteralPath $operatorJar).Hash
+    $oldName = 'shale-prior.jar'
+    $newName = 'shale-candidate.jar'
+    $oldStartup = "java -jar /home/site/wwwroot/$oldName"
+    $newStartup = "java -jar /home/site/wwwroot/$newName --spring.profiles.active=azure"
+    $operatorOriginal = @{}
+    foreach ($flag in (Get-ProductionStandingFlags)) { $operatorOriginal[$flag] = 'false' }
+    $operatorOriginal['SHALE_APP_PASS'] = 'PRIVATE_FIXTURE_SETTING'
+    $operatorResume = Copy-TenantSettingsAppSettings $operatorOriginal
+    $operatorResume[(Get-TenantSettingsKeys)[0]] = 'false'
+
+    function Save-OperatorCheckpoint($Values, [string]$Path, [string]$Binding) {
+        if ([IO.File]::Exists($Path)) { throw 'FIXTURE_CHECKPOINT_OVERWRITE' }
+        # The placeholder is purely for the runner's filesystem checks. Values stay in memory.
+        [IO.File]::WriteAllText($Path, 'offline fixture')
+        $operatorModel.Checkpoints[$Path] = @{Values=(Copy-TenantSettingsAppSettings $Values); Binding=$Binding}
+    }
+    function Set-OperatorFixture {
+        foreach ($path in @($operatorModel.Checkpoints.Keys)) { [IO.File]::Delete($path) }
+        $operatorModel.Checkpoints.Clear()
+        $operatorModel.Events.Clear()
+        $operatorModel.Settings = Copy-TenantSettingsAppSettings $operatorResume
+        $operatorModel.Startup = $newStartup
+        $operatorModel.SqlEnabled = $false
+        $operatorModel.Version = 'A1' * 8
+        $operatorModel.Catalog = 'ABSENT'
+        $operatorModel.FailAttestation = $false
+        $operatorModel.FailDiscovery = $false
+        $operatorModel.LoseSqlAcknowledgement = $false
+        $operatorModel.WrongSqlReadback = $false
+        $operatorModel.FailCheckpoint = ''
+        $capturedBinding = "ShaleTenantSettingsV1|/subscriptions/cd334e90-1e97-4b68-b4e3-80bf7b438546/resourceGroups/Shale/providers/Microsoft.Web/sites/shale-api|$(Split-Path -Leaf $operatorState)"
+        $checkpoints = @{
+            'plan'=@{Source=$operatorCaptured; Mode='Resume'; OriginalStartup=$oldStartup; OriginalName=$oldName
+                OriginalSHA256=$operatorModel.Artifacts[$oldName]; CandidateStartup=$newStartup
+                CandidateName=$newName; CandidateSHA256=$jarHash}
+            'original-app-off'=$operatorOriginal
+            'resume-app-off'=$operatorResume
+            'original-sql'=@{Enabled='false'; ProductVersion=$operatorModel.Version; PolicyDigest=$operatorModel.Digest}
+        }
+        foreach ($name in $checkpoints.Keys) {
+            Save-OperatorCheckpoint $checkpoints[$name] (Join-Path $operatorState "$name.dpapi.json") "$capturedBinding|$name"
+        }
+    }
+    function Invoke-OperatorStage([string]$Name, [string]$ExpectedFailure, [switch]$Confirm, [switch]$OmitContinuation) {
+        function Read-Host([string]$Prompt, [switch]$AsSecureString) {
+            if ($AsSecureString -or $Prompt -cnotlike "Type SHALE_MCP_SETTINGS_$Name *") { throw 'UNEXPECTED_FIXTURE_PROMPT' }
+            $operatorModel.Events.Add('operator/approval')
+            return "SHALE_MCP_SETTINGS_$Name"
+        }
+        function Get-Acl([string]$LiteralPath) {
+            if ($LiteralPath -cne $operatorState) { throw 'UNEXPECTED_FIXTURE_ACL_PATH' }
+            return @{AreAccessRulesProtected=$true}
+        }
+        function Start-Sleep { throw 'Fixture boot readback did not settle on the first probe.' }
+        function git { throw 'PowerShell git function must never be invoked by the rollout.' }
+        Set-Alias -Name git -Value gitDisabledForOperatorFixture
+        if ($IsWindows) { Set-Alias -Name git.exe -Value gitDisabledForOperatorFixture }
+        $LASTEXITCODE = 73
+        $PSNativeCommandUseErrorActionPreference = $true
+        $parameters = @{ Stage=$Name; StateDirectory=$operatorState; ServerJar=$operatorJar; ConfirmInstalledSchema=$Confirm }
+        if (-not $OmitContinuation) { $parameters.ReviewedContinuationCommit = $operatorReviewed }
+        $output = [Collections.Generic.List[object]]::new()
+        try {
+            & $operatorRunner @parameters 3>&1 | ForEach-Object { $output.Add($_) }
+        } catch {
+            Assert-Equal 'PRODUCTION_STAGE_FAILED_RECONCILE_BEFORE_RETRY' $_.Exception.Message "Operator $Name must fail safely."
+            $report = $output -join "`n"
+            if (-not $ExpectedFailure -or $report -cnotlike "*$ExpectedFailure*") {
+                throw "Unexpected $Name failure. $report"
+            }
+            if ($report.Contains('PRIVATE_FIXTURE_') -or $report.Contains($operatorRoot)) { throw 'Operator diagnostic exposed private data.' }
+            return
+        }
+        if ($ExpectedFailure -or "SHALE_MCP_SETTINGS_${Name}: VERIFIED" -cnotin $output) {
+            throw "Operator $Name returned unexpected result. $($output -join ' ')"
+        }
+        return $output.ToArray()
+    }
+    function Assert-OperatorEvents([string[]]$Expected, [string]$Reason) {
+        $mutations = @($operatorModel.Events | Where-Object { $_ -clike 'checkpoint/*' -or
+            $_ -cin @('sql/true','sql/false','sql/schema','sql/identity') -or $_ -clike 'app/*' -or $_ -clike 'native/*' })
+        Assert-Equal ($Expected -join '|') ($mutations -join '|') $Reason
+        $operatorModel.Events.Clear()
+    }
+
+    $operatorModel = @{Events=[Collections.Generic.List[string]]::new(); Checkpoints=@{}; Digest=('B2' * 32)
+        Artifacts=@{$oldName=('9' * 64); $newName=$jarHash}}
+    Set-OperatorFixture
+
+    # Run from outside the fixture repository. The untracked rollback files must be allowed.
+    Push-Location ([IO.Path]::GetTempPath())
+    try {
+        $review = & $operatorRunner -Stage Review | Out-String
+        if (-not $review.Contains("Review source: $operatorReviewed") -or
+            [regex]::Matches($review, '(?m)^Hash\s*:\s*[A-F0-9]{64}\s*$').Count -ne 4) { throw 'Review must emit its pinned SHA and four hashes.' }
+        Assert-Equal 0 $operatorModel.Events.Count 'Review must contact no production dependency.'
+
+        Invoke-OperatorStage CaptureResume 'gate=RESUME_REVIEWED_RELEASE_REQUIRED'
+        if ($operatorModel.Events.Contains('azure/auth')) { throw 'Unrelated source must block resume capture before Azure authentication.' }
+        $operatorModel.Events.Clear()
+        Invoke-OperatorStage ReconcileSchema 'gate=ROLLOUT_SOURCE_DRIFT' -OmitContinuation
+        if ($operatorModel.Events.Contains('azure/auth')) { throw 'Source drift must fail before Azure authentication.' }
+        $operatorModel.Events.Clear()
+        [IO.File]::AppendAllText($operatorRunner, "`n# Local tracked change`n")
+        Invoke-OperatorStage ReconcileSchema 'reason=GIT_TRACKED_CHANGES'
+        Assert-Equal 0 $operatorModel.Events.Count 'Dirty checkout must fail before approval or Azure authentication.'
+        $null = Invoke-OperatorFixtureGit @('restore','--','build/production-mcp/Start-TenantSettingsRollout.ps1')
+
+        $null = Invoke-OperatorStage Quiesce
+        Assert-OperatorEvents @('checkpoint/sql-off') 'Already-OFF Quiesce must only record its readback.'
+        $result = Invoke-OperatorStage ReconcileSchema
+        if ('SHALE_MCP_SETTINGS_SCHEMA_CATALOG: ABSENT' -cnotin $result) { throw 'ReconcileSchema must report absent catalog.' }
+        Assert-OperatorEvents @() 'ReconcileSchema must be read-only.'
+        Invoke-OperatorStage Schema 'gate=SCHEMA_INSTALLED_REQUIRED' -Confirm
+        Assert-OperatorEvents @() 'Schema confirmation must refuse an absent catalog.'
+        $operatorModel.FailAttestation = $true
+        Invoke-OperatorStage Schema 'gate=NATIVE_VERIFIER_DID_NOT_ATTEST'
+        Assert-OperatorEvents @('native/Schema/False') 'Native refusal must stop Schema before a SQL write or checkpoint.'
+        $operatorModel.FailAttestation = $false
+        $operatorModel.FailCheckpoint = 'schema'
+        Invoke-OperatorStage Schema 'operation=CheckpointWrite/schema'
+        Assert-OperatorEvents @('native/Schema/False','sql/schema','checkpoint/schema') 'Schema must install before recording its checkpoint.'
+        $operatorModel.FailCheckpoint = ''
+        $result = Invoke-OperatorStage ReconcileSchema
+        if ('SHALE_MCP_SETTINGS_SCHEMA_CATALOG: INSTALLED' -cnotin $result) { throw 'ReconcileSchema must discover a committed install after a lost checkpoint.' }
+        Assert-OperatorEvents @() 'Installed catalog reconciliation must be read-only.'
+        Invoke-OperatorStage Schema 'gate=SCHEMA_ABSENT_REQUIRED'
+        Assert-OperatorEvents @() 'Schema must refuse to replay an installed catalog.'
+        $null = Invoke-OperatorStage Schema -Confirm
+        Assert-OperatorEvents @('native/Schema/False','checkpoint/schema') 'Confirmation must record the existing schema without replaying SQL.'
+        $null = Invoke-OperatorStage Identity
+        Assert-OperatorEvents @('checkpoint/settings-secret','sql/identity','checkpoint/identity') 'Identity must preserve the secret before provisioning.'
+        $null = Invoke-OperatorStage Configure
+        Assert-OperatorEvents @('checkpoint/candidate-app-off','app/settings/false','checkpoint/configured') 'Configure must persist the OFF intent before writing settings.'
+        $null = Invoke-OperatorStage Attest
+        Assert-OperatorEvents @('native/Attest/True','checkpoint/attested') 'Attest must include the Settings identity before recording verification.'
+
+        # Save the pre-activation state and replay independent outcomes without changing prior checkpoints.
+        $activationVersion = $operatorModel.Version
+        foreach ($fault in @('FailDiscovery','LoseSqlAcknowledgement','WrongSqlReadback','')) {
+            if ($fault) { $operatorModel[$fault] = $true }
+            switch -CaseSensitive ($fault) {
+                'FailDiscovery' { Invoke-OperatorStage Reactivate 'operation=ReactivationDiscoveryReadback' }
+                'LoseSqlAcknowledgement' { Invoke-OperatorStage Reactivate 'operation=GlobalControlsTransition' }
+                'WrongSqlReadback' { Invoke-OperatorStage Reactivate 'gate=CONTROL_READBACK_REQUIRED' }
+                '' { $null = Invoke-OperatorStage Reactivate }
+            }
+            if ($fault -ceq 'FailDiscovery') {
+                Assert-OperatorEvents @('checkpoint/candidate-app-on','checkpoint/sql-on-intent','sql/true','checkpoint/sql-on',
+                    'app/settings/true','sql/false','checkpoint/sql-recovered-off','app/settings/false') 'Discovery failure must recover both planes to OFF.'
+            } elseif ($fault) {
+                Assert-OperatorEvents @('checkpoint/candidate-app-on','checkpoint/sql-on-intent','sql/true',
+                    'sql/false','checkpoint/sql-recovered-off') 'An unconfirmed SQL ON must be fenced before any app ON write.'
+            } else {
+                Assert-OperatorEvents @('checkpoint/candidate-app-on','checkpoint/sql-on-intent','sql/true','checkpoint/sql-on',
+                    'app/settings/true','checkpoint/reactivated') 'Reactivation must order SQL, app and verified checkpoint.'
+            }
+
+            $null = Invoke-OperatorStage RecoverOff
+            if ($fault) { Assert-OperatorEvents @() 'Recovery after automatic OFF must only recheck.' }
+            else { Assert-OperatorEvents @('sql/false','checkpoint/sql-recovered-off','app/settings/false') 'Explicit recovery must fence and restore application OFF.' }
+            Assert-Equal $false $operatorModel.SqlEnabled 'Recovery must verify SQL OFF.'
+            Assert-Equal 'false' $operatorModel.Settings['SHALE_AI_ENABLED'] 'Recovery must verify application OFF.'
+            if ($fault) {
+                $operatorModel[$fault] = $false
+                foreach ($name in @('candidate-app-on','sql-on-intent','sql-on','sql-recovered-off')) {
+                    $path = Join-Path $operatorState "$name.dpapi.json"
+                    [IO.File]::Delete($path)
+                    $operatorModel.Checkpoints.Remove($path)
+                }
+                $operatorModel.Version = $activationVersion
+            }
+        }
+
+        $null = Invoke-OperatorStage RestoreServer
+        Assert-OperatorEvents @('app/startup','app/settings/false') 'RestoreServer must restore the retained pointer and OFF settings.'
+        Assert-Equal $oldStartup $operatorModel.Startup 'RestoreServer must read back the prior startup.'
+        Assert-Equal (Get-SettingsFingerprint $operatorOriginal) (Get-SettingsFingerprint $operatorModel.Settings) 'RestoreServer must restore the captured original OFF settings.'
+        $null = Invoke-OperatorStage RestoreServer
+        Assert-OperatorEvents @() 'RestoreServer must tolerate a previously completed restoration.'
+        Assert-Equal $operatorCaptured $operatorModel.Checkpoints[(Join-Path $operatorState 'plan.dpapi.json')].Values.Source 'Continuation must preserve the captured plan source.'
+
+        Set-OperatorFixture
+        $null = Invoke-OperatorStage Quiesce
+        Assert-OperatorEvents @('checkpoint/sql-off') 'New fixture must establish the OFF checkpoint.'
+        $null = Invoke-OperatorStage Schema
+        Assert-OperatorEvents @('native/Schema/False','sql/schema','checkpoint/schema') 'A fresh install must record verified Schema.'
+        $operatorModel.Settings['SHALE_APP_PASS'] = 'PRIVATE_FIXTURE_CONCURRENT_DRIFT'
+        Invoke-OperatorStage RecoverOff 'gate=UNKNOWN_SETTINGS_DRIFT_NO_OVERWRITE'
+        Assert-OperatorEvents @() 'Recovery must preserve unrecognized application settings.'
+        Assert-Equal 'PRIVATE_FIXTURE_CONCURRENT_DRIFT' $operatorModel.Settings['SHALE_APP_PASS'] 'Recovery must refuse to overwrite drift.'
+    } finally { Pop-Location }
+} finally {
+    Remove-Item -LiteralPath $operatorRoot -Recurse -Force
+}
+'PASS complete mocked operator entry point, checkout refusal, continuation, Schema reconciliation, activation and recovery'
