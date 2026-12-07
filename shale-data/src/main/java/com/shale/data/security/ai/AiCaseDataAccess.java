@@ -75,10 +75,10 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
         boolean retained=false;
         UUID invocation=UUID.randomUUID(),correlation=UUID.randomUUID();
         var timing=new AiCaseRequestTiming(correlation,namespace,admissionDeadline);
+        var contexts=new ArrayList<VerifiedIntegrationContext>();
         try {
             long remaining=admissionDeadline-System.nanoTime();
             if(remaining<=0 || Thread.currentThread().isInterrupted()) throw new SQLTimeoutException();
-            var contexts=new ArrayList<VerifiedIntegrationContext>();
             rpc(timing,AiCaseRequestTiming.Operation.AUTHENTICATE,data,proof,invocation,correlation,namespace.procedure("AiDataAuthenticateV1"),5,(index,rows)-> {
                 while(rows.next()) {
                     if(!invocation.equals(AiSql.uuid(rows,"InvocationId")) || !correlation.equals(AiSql.uuid(rows,"CorrelationId"))
@@ -97,7 +97,8 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
             if(failure instanceof SQLTimeoutException || admissionDeadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted())
                 reason=AuthenticationFailure.Reason.DEADLINE;
             else if(failure instanceof SQLException sql) {
-                if(sql.getErrorCode()==59101) reason=AuthenticationFailure.Reason.SQL_REJECTED;
+                if(sql.getErrorCode()==59101 && contexts.isEmpty() && sql.getSuppressed().length==0 && timing.procedureRejected())
+                    reason=AuthenticationFailure.Reason.SQL_REJECTED;
                 if(sql.getErrorCode()==1222) reason=AuthenticationFailure.Reason.DEADLINE;
             } else if(failure instanceof SecurityException) reason=AuthenticationFailure.Reason.PROOF_REJECTED;
             throw new AuthenticationFailure(reason);

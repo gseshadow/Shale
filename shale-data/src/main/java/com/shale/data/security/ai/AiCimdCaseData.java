@@ -64,7 +64,7 @@ public final class AiCimdCaseData implements AutoCloseable {
     }
 
     /** Unchanged predecessor verification followed by the complete additive checks. */
-    public void ready(long deadline) {
+    public synchronized void ready(long deadline) {
         installation.requireOpen();
         String stage="PREDECESSOR";
         long verificationStarted=System.nanoTime();
@@ -117,12 +117,13 @@ public final class AiCimdCaseData implements AutoCloseable {
         installation.requireReady();
     }
     public AiCaseDataRequest authenticate(String token,long deadline) {
-        requireInstallationReady();
-        return installation.confirm(AiCaseDataAccess.authenticate(data.apply(deadline),token,issuer,resource,deadline,namespace));
+        long generation=installation.admissionGeneration();
+        return installation.confirm(generation,AiCaseDataAccess.authenticate(data.apply(deadline),token,issuer,resource,deadline,namespace));
     }
 
     public IntegrationCaseReader reader(AiCaseDataRequest request,long deadline) {
         requireInstallationReady();
+        request.requireInstallationReady();
         if(request.namespace()!=namespace)throw unavailable();
         return new AiCaseDataAccess(data.apply(deadline),data,request);
     }

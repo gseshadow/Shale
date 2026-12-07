@@ -47,6 +47,15 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         var registration=register();String client=registration.identifier().value();var aa=approve(registration,7,72,71);approve(registration,8,82,81);
         var a=dcrConsent(client,7,72);var b=dcrConsent(client,8,82);var first=dcrRedeem(client,a);var other=dcrRedeem(client,b);
         try(var cases=externalCases()) {
+            var legacyRejection=assertThrows(AiCaseDataAccess.AuthenticationFailure.class,
+                    ()->AiCaseDataAccess.authenticate(source("ai"),first.accessToken(),ISSUER,RESOURCE,System.nanoTime()+8_000_000_000L));
+            assertEquals(AiCaseDataAccess.AuthenticationFailure.Reason.SQL_REJECTED,legacyRejection.reason(),
+                    "The legacy credential store must reject an independently issued remembered ACCESS token");
+            assertThrows(SecurityException.class,()->cases.authenticate(first.refreshToken(),System.nanoTime()+8_000_000_000L));
+            for(String[] binding:new String[][]{{ISSUER+"/wrong",RESOURCE},{ISSUER,RESOURCE+"/wrong"}}) {
+                assertThrows(SecurityException.class,()->AiCaseDataAccess.authenticate(source("pcase"),first.accessToken(),
+                        binding[0],binding[1],System.nanoTime()+8_000_000_000L,AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1));
+            }
             disclosure(cases,first.accessToken(),7,72,100);disclosure(cases,other.accessToken(),8,82,200);
             assertThrows(RuntimeException.class,()->disclosure(cases,first.accessToken(),7,72,200));
             logout(a);assertEquals("none",external("v2issuer",7,72).clientProof(first.refreshToken(),client,"REFRESH").method());

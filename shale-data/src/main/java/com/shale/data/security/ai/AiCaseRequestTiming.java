@@ -44,6 +44,10 @@ final class AiCaseRequestTiming {
         admissionRemainingMillis=namespace==null?0:millis(deadline-started);
     }
     Span begin(Operation operation) { return new Span(operation); }
+    synchronized boolean procedureRejected() {
+        return samples.stream().anyMatch(s->s.operation()==Operation.AUTHENTICATE && s.sqlCode()==59101 &&
+                (s.failedStage()==Stage.EXECUTE || s.failedStage()==Stage.DRAIN));
+    }
     synchronized void failed(Exception fault) { failure=kind(fault); }
     synchronized void emit() {
         if(emitted)return;emitted=true;

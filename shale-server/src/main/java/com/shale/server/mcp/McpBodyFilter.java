@@ -49,7 +49,7 @@ final class McpBodyFilter extends OncePerRequestFilter {
             @Override public void onDataAvailable()throws IOException {
                 var buffer=new byte[1024];
                 while(input.isReady() && !input.isFinished() && !admission.dispatched.get()) {
-                    if(System.nanoTime()>=admission.deadline){stop(504,"deadline");return;}
+                    if(admission.deadline-System.nanoTime()<=0){stop(504,"deadline");return;}
                     int count=input.read(buffer,0,Math.min(buffer.length,8193-admission.bytes.size()));
                     if(count<0)return;if(count==0)return;
                     admission.bytes.write(buffer,0,count);

@@ -8,7 +8,7 @@ public final class AiInstallationReadiness implements AutoCloseable {
     private final LongSupplier clock;
     private final long maximumAge;
     private boolean verified, closed;
-    private long verifiedAt;
+    private long verifiedAt, generation;
 
     public AiInstallationReadiness() { this(System::nanoTime, Duration.ofMinutes(15).toNanos()); }
     AiInstallationReadiness(LongSupplier clock,long maximumAge) {
@@ -19,17 +19,29 @@ public final class AiInstallationReadiness implements AutoCloseable {
     /** Publish only after a complete successful installation verification. */
     public synchronized void verified() {
         requireOpen();
-        verifiedAt=clock.getAsLong();
+        long now=clock.getAsLong();
+        if(verified && now-verifiedAt>=maximumAge)generation++;
+        verifiedAt=now;
         verified=true;
     }
     public synchronized void requireReady() {
         requireOpen();
         if(!verified || clock.getAsLong()-verifiedAt>=maximumAge)throw new Unavailable();
     }
-    /** Recheck after JDBC so a concurrently withdrawn installation cannot admit a new proof. */
-    public AiCaseDataRequest confirm(AiCaseDataRequest request) {
+    /** Capture the installation generation before acquiring a resource proof. */
+    public synchronized long admissionGeneration() {
+        requireReady();
+        return generation;
+    }
+    synchronized void requireGeneration(long expected) {
+        requireReady();
+        if(expected!=generation)throw new Unavailable();
+    }
+    /** Bind a new proof to the verified installation that admitted it. */
+    public AiCaseDataRequest confirm(long expected,AiCaseDataRequest request) {
         try {
-            requireReady();
+            requireGeneration(expected);
+            request.bindInstallation(this,expected);
             return request;
         } catch (Unavailable unavailable) {
             request.close();
@@ -37,7 +49,7 @@ public final class AiInstallationReadiness implements AutoCloseable {
         }
     }
     /** Fail closed until another complete installation verification succeeds. */
-    public synchronized void withdraw() { verified=false; }
+    public synchronized void withdraw() { verified=false;generation++; }
     @Override public synchronized void close() { closed=true;verified=false; }
     public static final class Unavailable extends IllegalStateException {
         public Unavailable() { super("AI installation verification unavailable."); }

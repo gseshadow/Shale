@@ -30,9 +30,24 @@ class AiInstallationReadinessTest {
     @Test void proofReturnedDuringWithdrawalIsDisposedBeforeAdmission() {
         var state=new AiInstallationReadiness(()->0,100);
         var proof=new AiCaseDataRequest(IntegrationCaseReadTest.context(7,72),new ProofDigest(new byte[32]));
-        state.verified();state.withdraw();
-        assertThrows(AiInstallationReadiness.Unavailable.class,()->state.confirm(proof));
+        state.verified();
+        long previous=state.admissionGeneration();
+        state.withdraw();
+        state.verified();
+        assertThrows(AiInstallationReadiness.Unavailable.class,()->state.confirm(previous,proof));
         assertThrows(SecurityException.class,proof::retain,"A withheld proof must already be closed");
+    }
+    @Test void proofSurvivesRoutineRenewalButCannotBeDeliveredAfterAnExpiredProofIsReplaced() {
+        var clock=new AtomicLong();
+        var state=new AiInstallationReadiness(clock::get,100);
+        state.verified();
+        try(var proof=state.confirm(state.admissionGeneration(),
+                new AiCaseDataRequest(IntegrationCaseReadTest.context(7,72),new ProofDigest(new byte[32])))) {
+            clock.set(90);state.verified();
+            proof.requireInstallationReady();
+            clock.set(190);state.verified();
+            assertThrows(AiInstallationReadiness.Unavailable.class,proof::requireInstallationReady);
+        }
     }
     @Test void closeDuringVerificationPermanentlyWithholdsReadiness() {
         var state=new AiInstallationReadiness(()->0,100);state.verified();state.close();

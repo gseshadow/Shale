@@ -361,6 +361,40 @@ class McpTransportTest {
         verify(predecessor,times(1)).authenticate(TOKEN,deadline);
     }
 
+    @Test void sqlRejectionWithUncertainCleanupReturnsUnavailableWithoutNamespaceFallback() throws Exception {
+        var predecessor=mock(McpAiCaseData.class);
+        var external=mock(AiCimdCaseData.class);
+        when(external.contract()).thenReturn(AiExternalContract.UNTIL_REVOKED_V1);
+        var source=failingAuthenticationSql("AiPersistentRememberedDataAuthenticateV1",
+                new java.sql.SQLException("synthetic", "S0001",59101),()->{});
+        var connection=source.getConnection();
+        doThrow(new java.sql.SQLException("synthetic cleanup failure")).when(connection).close();
+        when(external.authenticate(eq(TOKEN),anyLong())).thenAnswer(call->AiCaseDataAccess.authenticate(
+                new McpJdbcDeadline(source,call.getArgument(1)),TOKEN,identity.issuer(),identity.resource(),
+                call.getArgument(1),AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1));
+
+        gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,
+                (token,until)->McpTransportConfiguration.authenticateConfined(predecessor,external,token,until),System::nanoTime);
+        var response=send(request("server/discover"));
+        assertEquals(503,response.getStatus());
+        assertNull(response.getHeader("WWW-Authenticate"));
+        verifyNoInteractions(predecessor);
+        verify(connection,atLeastOnce()).abort(any());
+    }
+
+    @Test void readinessWithdrawnAtResponseHandoffWithholdsBufferedDiscovery() throws Exception {
+        var proof=mock(AiCaseDataRequest.class);
+        when(proof.authority()).thenReturn(authority);
+        doNothing().doThrow(new com.shale.data.security.ai.AiInstallationReadiness.Unavailable())
+                .when(proof).requireInstallationReady();
+        gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,(token,deadline)->proof,System::nanoTime);
+        var response=send(request("server/discover"));
+        assertEquals(503,response.getStatus());
+        assertNull(response.getHeader("WWW-Authenticate"));
+        assertEquals("{\"error\":\"unavailable\"}",response.getContentAsString());
+        verify(proof).close();
+    }
+
     private static javax.sql.DataSource failingAuthenticationSql(String procedure,java.sql.SQLException failure,Runnable execute)
             throws java.sql.SQLException {
         var source=mock(javax.sql.DataSource.class);
@@ -376,6 +410,19 @@ class McpTransportTest {
     @Test void deadlineStartsBeforeAuthenticationAndCannotBeRestartedAtDispatch()throws Exception {
         var time=new java.util.concurrent.atomic.AtomicLong();
         gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,t->{time.set(10_000_000_001L);return authority;},time::get);
+        assertEquals(504,send(request("server/discover")).getStatus());
+    }
+    @Test void admissionAndExpirationUseElapsedTimeAcrossMonotonicClockWrap() throws Exception {
+        var time=new java.util.concurrent.atomic.AtomicLong(Long.MAX_VALUE-2);
+        gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,token->{
+            time.addAndGet(3);
+            return authority;
+        },time::get);
+        assertEquals(200,send(request("server/discover")).getStatus());
+        gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,token->{
+            time.addAndGet(10_000_000_000L);
+            return authority;
+        },time::get);
         assertEquals(504,send(request("server/discover")).getStatus());
     }
     @Test void transportAndCatalogCannotBypassTheDisclosureSeam()throws Exception {

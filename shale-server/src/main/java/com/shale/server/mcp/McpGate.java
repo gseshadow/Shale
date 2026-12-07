@@ -141,6 +141,7 @@ final class McpGate extends OncePerRequestFilter {
                     !(meta.get(io.modelcontextprotocol.modern.McpSchema.MetaKeys.CLIENT_CAPABILITIES) instanceof Map<?,?>)) {
                 rpc(response,400,null,-32600,"Invalid request");return;
             }
+            if(access!=null)access.requireInstallationReady();
             request.setAttribute(AUTHORITY,authority);
             if(access!=null)request.setAttribute(ACCESS,access);
             request.setAttribute(DEADLINE,deadline);
@@ -171,9 +172,11 @@ final class McpGate extends OncePerRequestFilter {
                 }
             }
             } catch(IOException internalEncoding) {throw new Rejected(503,"unavailable");}
+            if(access!=null)access.requireInstallationReady();
+            check(deadline);
             response.setStatus(buffered.getStatus());response.setContentType("application/json");
             response.setHeader("Cache-Control","no-store");response.setContentLength(result.length);
-            check(deadline);response.getOutputStream().write(result);
+            response.getOutputStream().write(result);
         } catch (Rejected rejected) { fail(response,rejected.status,rejected.code); }
         catch (IOException disconnected) { throw disconnected; }
         catch (Exception unavailable) { fail(response,503,"unavailable"); }
@@ -216,7 +219,7 @@ final class McpGate extends OncePerRequestFilter {
         catch (RuntimeException invalid) { throw new Rejected(406,"accept"); }
         if(request.getContentLengthLong()>8192)throw new Rejected(413,"body_limit");
     }
-    private void check(long deadline) { if(nanoTime.getAsLong()>=deadline || Thread.currentThread().isInterrupted()) throw new Rejected(504,"deadline"); }
+    private void check(long deadline) { if(deadline-nanoTime.getAsLong()<=0 || Thread.currentThread().isInterrupted()) throw new Rejected(504,"deadline"); }
     private void rpc(HttpServletResponse response,int status,Object id,int code,String message)throws IOException {
         response.setStatus(status);response.setContentType("application/json");
         response.getOutputStream().write(mapper.writeValueAsBytes(JSONRPCResponse.error(id,new JSONRPCError(code,message))));

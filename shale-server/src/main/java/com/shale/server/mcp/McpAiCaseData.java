@@ -45,7 +45,7 @@ final class McpAiCaseData implements AutoCloseable {
         // The external composition attests this same predecessor before either boundary is published.
         if(!combinedVerification)ready(com.shale.data.config.InstallationVerificationBudget.deadline());
     }
-    void ready(long deadline) {
+    synchronized void ready(long deadline) {
         installation.requireOpen();
         try {
             if(combinedVerification)throw new AiInstallationReadiness.Unavailable();
@@ -65,11 +65,12 @@ final class McpAiCaseData implements AutoCloseable {
                 identity.identity()==McpOAuthProperties.Identity.PRODUCTION,contract,externalContract);
     }
     AiCaseDataRequest authenticate(String token,long deadline) {
-        requireInstallationReady();
-        return installation.confirm(AiCaseDataAccess.authenticate(new McpJdbcDeadline(data,deadline),token,identity.issuer(),identity.resource(),deadline));
+        long generation=installation.admissionGeneration();
+        return installation.confirm(generation,AiCaseDataAccess.authenticate(new McpJdbcDeadline(data,deadline),token,identity.issuer(),identity.resource(),deadline));
     }
     IntegrationCaseReader reader(long deadline,AiCaseDataRequest request) {
         requireInstallationReady();
+        request.requireInstallationReady();
         return new AiCaseDataAccess(new McpJdbcDeadline(data,deadline),until->new McpJdbcDeadline(data,until),request);
     }
     private static DataSource configuredData(Environment env,DataSources sources) {

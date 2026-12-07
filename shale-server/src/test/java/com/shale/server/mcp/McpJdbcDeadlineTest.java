@@ -76,6 +76,20 @@ class McpJdbcDeadlineTest {
         }
         verify(raw).setNetworkTimeout(any(),eq(10000));verify(raw).close();
     }
+    @Test void abortDiscardsTheLeaseWithoutRestoringNetworkTimeoutOnTheClosedDriverConnection() throws Exception {
+        var source=mock(DataSource.class);var raw=mock(Connection.class);
+        when(source.getConnection()).thenReturn(raw);
+        when(raw.getNetworkTimeout()).thenReturn(15_000);
+        doThrow(new SQLException("Closed driver connection")).when(raw).setNetworkTimeout(any(),eq(15_000));
+        try(var lease=new McpJdbcDeadline(source,System.nanoTime()+10_000_000_000L).getConnection()) {
+            lease.abort(Runnable::run);
+        }
+        var cleanup=inOrder(raw);
+        cleanup.verify(raw).abort(any());
+        cleanup.verify(raw).close();
+        verify(raw,never()).setNetworkTimeout(any(),eq(15_000));
+    }
+
     @Test void longerAcceptanceMetadataReadsStillRespectShortToolAndFailureAuditDeadlines()throws Exception {
         try(var timing=mockStatic(AcceptanceVerificationBudget.class,CALLS_REAL_METHODS)) {
             timing.when(()->AcceptanceVerificationBudget.networkMillis(10000)).thenReturn(180000);
