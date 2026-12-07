@@ -4,6 +4,10 @@ import com.shale.data.config.AcceptanceVerificationBudget;
 
 import com.shale.data.config.DataSources;
 import com.shale.data.security.ai.AiAccessTokenValidator;
+import com.shale.data.security.ai.AiCaseDataAccess.AuthenticationFailure;
+import com.shale.data.security.ai.AiCaseDataRequest;
+import com.shale.data.security.ai.AiCimdCaseData;
+import com.shale.data.security.ai.AiExternalContract;
 import com.shale.server.oauth.McpOAuthProperties;
 import com.shale.server.diagnostics.AiStartupControls.Control;
 import com.shale.server.diagnostics.AiStartupControls.Value;
@@ -70,7 +74,7 @@ public class McpTransportConfiguration {
 
     @Bean(initMethod="report")
     McpCaseReadiness mcpCaseReadiness(McpCaseCompositionPolicy policy, ObjectProvider<McpAiCaseData> boundary,
-            ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> external) {
+            ObjectProvider<AiCimdCaseData> external) {
         if (policy.boundaryRequired()) external.getIfAvailable(); // Complete the combined startup proof before reporting.
         return new McpCaseReadiness(policy, boundary);
     }
@@ -98,7 +102,7 @@ public class McpTransportConfiguration {
     }
     @Bean @Order(0)
     SecurityFilterChain mcpTransportChain(HttpSecurity http, McpTransportProperties transport, McpOAuthProperties identity,
-            Environment env, ObjectProvider<AiAccessTokenValidator> validators, ObjectProvider<DeadlineAccess> bounded, ObjectProvider<McpAiCaseData> confined, McpCaseCompositionPolicy policy, ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> cimd) throws Exception {
+            Environment env, ObjectProvider<AiAccessTokenValidator> validators, ObjectProvider<DeadlineAccess> bounded, ObjectProvider<McpAiCaseData> confined, McpCaseCompositionPolicy policy, ObjectProvider<AiCimdCaseData> cimd) throws Exception {
         policy.requireTransport();
         transport.validate(identity);
         http.securityMatcher(request -> {
@@ -115,14 +119,7 @@ public class McpTransportConfiguration {
         http.addFilterBefore(new McpGate(transport,identity,globalEnabled,
                 (token,deadline)->{
                     var protectedData=confined.getIfAvailable();
-                    if(protectedData!=null) {
-                        try {return protectedData.authenticate(token,deadline);}
-                        catch(SecurityException absentLegacyProof) {
-                            var external=cimd.getIfAvailable();
-                            if(external==null)throw absentLegacyProof;
-                            return external.authenticate(token,deadline);
-                        }
-                    }
+                    if(protectedData!=null) return authenticateConfined(protectedData,cimd.getIfAvailable(),token,deadline);
                     if(policy.production())throw new SecurityException("Confined ACCESS required.");
                     var fixture=validators.getIfAvailable();
                     return fixture!=null?fixture.validate(token):bounded.getObject().validate(token,deadline);
@@ -130,6 +127,20 @@ public class McpTransportConfiguration {
         var chain = http.build();
         startupGateControls = Map.of(Control.AI, Value.of(globalEnabled), Control.MCP, Value.of(transport.enabled()));
         return chain;
+    }
+    static AiCaseDataRequest authenticateConfined(McpAiCaseData predecessor,
+            AiCimdCaseData external,String token,long deadline) {
+        if(external==null) return predecessor.authenticate(token,deadline);
+        // All issued tokens have the same opaque format. Prefer the configured persistent contract.
+        // Only a SQL rejection permits trying the other independently authorized credential store.
+        boolean persistentFirst=external.contract()==AiExternalContract.UNTIL_REVOKED_V1;
+        try {
+            return persistentFirst?external.authenticate(token,deadline):predecessor.authenticate(token,deadline);
+        } catch(AuthenticationFailure rejected) {
+            if(rejected.reason()!=AuthenticationFailure.Reason.SQL_REJECTED)
+                throw rejected;
+            return persistentFirst?predecessor.authenticate(token,deadline):external.authenticate(token,deadline);
+        }
     }
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${shale.ai.mcp.case-data-composition-enabled:false}' == 'true' || ('${shale.ai.enabled:false}' == 'true' && '${shale.ai.mcp.enabled:false}' == 'true' && ('${shale.ai.mcp.search-cases-enabled:false}' == 'true' || '${shale.ai.mcp.get-case-overview-enabled:false}' == 'true'))")
@@ -141,13 +152,13 @@ public class McpTransportConfiguration {
     @Bean(destroyMethod="close")
     @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${shale.ai.enabled:false}' == 'true' && '${shale.ai.mcp.enabled:false}' == 'true' && ('${shale.ai.mcp.case-data-composition-enabled:false}' == 'true' || '${shale.ai.mcp.search-cases-enabled:false}' == 'true' || '${shale.ai.mcp.get-case-overview-enabled:false}' == 'true')")
     McpInstallationMonitor mcpInstallationMonitor(McpAiCaseData predecessor,
-            ObjectProvider<com.shale.data.security.ai.AiCimdCaseData> externalProvider) {
+            ObjectProvider<AiCimdCaseData> externalProvider) {
         var external=externalProvider.getIfAvailable();
         return new McpInstallationMonitor(external==null ? McpInstallationMonitor.Scope.CASE : McpInstallationMonitor.Scope.CASE_AND_EXTERNAL,()->{
             long deadline=com.shale.data.config.InstallationVerificationBudget.deadline();
             if(external==null)predecessor.ready(deadline);
-            else { external.ready(deadline);predecessor.verifiedByExternalRefresh(); }
-        },()->{predecessor.close();if(external!=null)external.close();});
+            else external.ready(deadline);
+        },predecessor::close);
     }
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean({AiAccessTokenValidator.class,DeadlineAccess.class})

@@ -3,29 +3,51 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class AiInstallationReadinessTest {
-    @Test void unverifiedInstallationCannotServeOrBeReopenedAfterRefusal() {
+    @Test void unverifiedInstallationFailsClosedUntilVerificationPublishes() {
         var state=new AiInstallationReadiness(()->0,100);
         assertThrows(AiInstallationReadiness.Unavailable.class,state::requireReady);
-        assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
+        state.verified();
+        state.requireReady();
     }
     @Test void successfulRefreshExtendsOnlyInstallationIntegrityLifetime() {
         var clock=new AtomicLong();var state=new AiInstallationReadiness(clock::get,100);
         state.verified();clock.set(90);state.requireReady();state.verified();
         clock.set(189);state.requireReady();clock.set(190);
         assertThrows(AiInstallationReadiness.Unavailable.class,state::requireReady);
-        assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
-    }
-    @Test void refreshCannotReviveAnExpiredInstallationEvenWithoutAnInterveningRequest() {
-        var clock=new AtomicLong();var state=new AiInstallationReadiness(clock::get,100);
-        state.verified();clock.set(100);
-        assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
+        state.requireOpen();
         assertThrows(AiInstallationReadiness.Unavailable.class,state::requireReady);
+        state.verified();
+        state.requireReady();
     }
-    @Test void expiredInstallationRefusesAnotherCatalogRefreshBeforeAnySql() {
-        var clock=new AtomicLong();var state=new AiInstallationReadiness(clock::get,100);
-        state.requireOpen();state.verified();clock.set(100);
-        assertThrows(AiInstallationReadiness.Unavailable.class,state::requireOpen);
-        assertThrows(AiInstallationReadiness.Unavailable.class,state::verified);
+    @Test void withdrawalDoesNotRestoreReadinessWhenVerificationStarts() {
+        var state=new AiInstallationReadiness(()->0,100);
+        state.verified();state.withdraw();
+        state.requireOpen();
+        assertThrows(AiInstallationReadiness.Unavailable.class,state::requireReady);
+        state.verified();
+        state.requireReady();
+    }
+    @Test void proofReturnedDuringWithdrawalIsDisposedBeforeAdmission() {
+        var state=new AiInstallationReadiness(()->0,100);
+        var proof=new AiCaseDataRequest(IntegrationCaseReadTest.context(7,72),new ProofDigest(new byte[32]));
+        state.verified();
+        long previous=state.admissionGeneration();
+        state.withdraw();
+        state.verified();
+        assertThrows(AiInstallationReadiness.Unavailable.class,()->state.confirm(previous,proof));
+        assertThrows(SecurityException.class,proof::retain,"A withheld proof must already be closed");
+    }
+    @Test void proofSurvivesRoutineRenewalButCannotBeDeliveredAfterAnExpiredProofIsReplaced() {
+        var clock=new AtomicLong();
+        var state=new AiInstallationReadiness(clock::get,100);
+        state.verified();
+        try(var proof=state.confirm(state.admissionGeneration(),
+                new AiCaseDataRequest(IntegrationCaseReadTest.context(7,72),new ProofDigest(new byte[32])))) {
+            clock.set(90);state.verified();
+            proof.requireInstallationReady();
+            clock.set(190);state.verified();
+            assertThrows(AiInstallationReadiness.Unavailable.class,proof::requireInstallationReady);
+        }
     }
     @Test void closeDuringVerificationPermanentlyWithholdsReadiness() {
         var state=new AiInstallationReadiness(()->0,100);state.verified();state.close();

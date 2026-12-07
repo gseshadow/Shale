@@ -55,13 +55,15 @@ final class McpJdbcDeadline implements DataSource {
         try {
             int previous=connection.getNetworkTimeout();
             connection.setNetworkTimeout(Runnable::run,remaining());
+            var aborted=new java.util.concurrent.atomic.AtomicBoolean();
             return (Connection)Proxy.newProxyInstance(Connection.class.getClassLoader(),new Class<?>[]{Connection.class},(proxy,method,args)->{
                 if(method.getName().equals("abort")) {
+                    aborted.set(true);
                     if(source instanceof com.zaxxer.hikari.HikariDataSource pool) { pool.evictConnection(connection); return null; }
                     return invoke(connection,method,args);
                 }
                 if(method.getName().equals("close")) {
-                    try {connection.setNetworkTimeout(Runnable::run,previous);}
+                    try {if(!aborted.get())connection.setNetworkTimeout(Runnable::run,previous);}
                     finally {connection.close();}return null;
                 }
                 if(method.getDeclaringClass()==Object.class)return objectMethod(proxy,method,args);

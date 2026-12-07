@@ -17,8 +17,7 @@ public final class AiCimdCaseData implements AutoCloseable {
     private final LongFunction<DataSource> data, catalog, installationData, installationCatalog;
     private final String database, issuer, resource;
     private final List<String> verification;
-    private boolean closed;
-    private final AiInstallationReadiness installation=new AiInstallationReadiness();
+    private final AiInstallationReadiness installation;
     private final AiExternalContract contract;
     private final AiCaseDataAccess.Namespace namespace;
 
@@ -36,6 +35,15 @@ public final class AiCimdCaseData implements AutoCloseable {
                           LongFunction<DataSource> data, LongFunction<DataSource> catalog,
                           String database, String issuer, String resource,AiExternalContract contract,
                           LongFunction<DataSource> installationData,LongFunction<DataSource> installationCatalog) {
+        this(predecessor,data,catalog,database,issuer,resource,contract,installationData,installationCatalog,
+                new AiInstallationReadiness());
+    }
+    public AiCimdCaseData(LongFunction<AiCaseDataAttestation> predecessor,
+                          LongFunction<DataSource> data, LongFunction<DataSource> catalog,
+                          String database, String issuer, String resource,AiExternalContract contract,
+                          LongFunction<DataSource> installationData,LongFunction<DataSource> installationCatalog,
+                          AiInstallationReadiness installation) {
+        this.installation=Objects.requireNonNull(installation);
         this.installationData=Objects.requireNonNull(installationData);
         this.installationCatalog=Objects.requireNonNull(installationCatalog);
         this.contract=Objects.requireNonNull(contract);
@@ -56,8 +64,7 @@ public final class AiCimdCaseData implements AutoCloseable {
     }
 
     /** Unchanged predecessor verification followed by the complete additive checks. */
-    public void ready(long deadline) {
-        synchronized(this) { if(closed)throw unavailable(); }
+    public synchronized void ready(long deadline) {
         installation.requireOpen();
         String stage="PREDECESSOR";
         long verificationStarted=System.nanoTime();
@@ -91,12 +98,10 @@ public final class AiCimdCaseData implements AutoCloseable {
                 }
             }
             checkDeadline(deadline);
-            // Explicit rechecks remain independent. Never hold the state monitor across
-            // JDBC: another admission must not block an already-verified request's reader.
-            // A failure/close in another verifier still withdraws this in-flight admission.
-            synchronized(this) { if(closed)throw unavailable();installation.verified(); }
+            // Publish once for both composed boundaries, only after the complete graph passes.
+            installation.verified();
         } catch(Exception failure) {
-            synchronized(this) { closed=true;installation.close(); }
+            installation.withdraw();
             var predecessorFailure=failure instanceof AiInstallationVerificationFailure typed?typed.diagnostic():null;
             int code=failure instanceof SQLException sql?sql.getErrorCode():predecessorFailure==null?0:predecessorFailure.sqlCode();
             String kind=predecessorFailure!=null?"DEPENDENCY":failure instanceof SQLTimeoutException?"QUERY_TIMEOUT":failure instanceof SQLException?"SQL":failure instanceof IllegalStateException?"REFUSED":"UNEXPECTED";
@@ -110,16 +115,15 @@ public final class AiCimdCaseData implements AutoCloseable {
     public AiExternalContract contract() { return contract; }
     public void requireInstallationReady() {
         installation.requireReady();
-        synchronized(this) { if(closed)throw new AiInstallationReadiness.Unavailable(); }
     }
     public AiCaseDataRequest authenticate(String token,long deadline) {
-        requireInstallationReady();checkDeadline(deadline);
-        return AiCaseDataAccess.authenticate(data.apply(deadline),token,issuer,resource,deadline,
-                namespace);
+        long generation=installation.admissionGeneration();
+        return installation.confirm(generation,AiCaseDataAccess.authenticate(data.apply(deadline),token,issuer,resource,deadline,namespace));
     }
 
     public IntegrationCaseReader reader(AiCaseDataRequest request,long deadline) {
         requireInstallationReady();
+        request.requireInstallationReady();
         if(request.namespace()!=namespace)throw unavailable();
         return new AiCaseDataAccess(data.apply(deadline),data,request);
     }
@@ -185,6 +189,6 @@ public final class AiCimdCaseData implements AutoCloseable {
     private static void checkDeadline(long deadline) { if(deadline-System.nanoTime()<=0||Thread.currentThread().isInterrupted())throw unavailable(); }
     private static int millis(long deadline) { checkDeadline(deadline);return (int)Math.max(1,Math.min(AcceptanceVerificationBudget.networkMillis(10_000),(deadline-System.nanoTime())/1_000_000)); }
     private static int seconds(long deadline) { return Math.max(1,Math.min(AcceptanceVerificationBudget.querySeconds(5),millis(deadline)/1000)); }
-    @Override public synchronized void close() { closed=true;installation.close(); } // Sources belong to the composition root.
+    @Override public void close() { installation.close(); } // Sources belong to the composition root.
     private static IllegalStateException unavailable() { return new IllegalStateException("CIMD Case composition unavailable; verification required."); }
 }

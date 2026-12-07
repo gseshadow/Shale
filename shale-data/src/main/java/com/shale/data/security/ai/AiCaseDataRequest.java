@@ -8,6 +8,8 @@ public final class AiCaseDataRequest implements AutoCloseable {
     private final ProofDigest proof;
     private final AiCaseDataAccess.Namespace namespace;
     private final AiCaseRequestTiming timing;
+    private AiInstallationReadiness installation;
+    private long installationGeneration;
     private int users;
     private boolean ownerClosed;
     AiCaseDataRequest(VerifiedIntegrationContext authority, ProofDigest proof) {
@@ -23,6 +25,14 @@ public final class AiCaseDataRequest implements AutoCloseable {
         this.proof = java.util.Objects.requireNonNull(proof);
     }
     public VerifiedIntegrationContext authority() { return authority; }
+    void bindInstallation(AiInstallationReadiness readiness,long generation) {
+        installation=readiness;
+        installationGeneration=generation;
+    }
+    /** Confirm that the proof still belongs to the admitted installation before dispatch and delivery. */
+    public void requireInstallationReady() {
+        if(installation!=null)installation.requireGeneration(installationGeneration);
+    }
     AiCaseDataAccess.Namespace namespace() { return namespace; }
     ProofDigest proof() { return proof; }
     AiCaseRequestTiming timing() { return timing; }

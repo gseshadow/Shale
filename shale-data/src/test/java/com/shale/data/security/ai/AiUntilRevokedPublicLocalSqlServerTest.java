@@ -47,6 +47,15 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         var registration=register();String client=registration.identifier().value();var aa=approve(registration,7,72,71);approve(registration,8,82,81);
         var a=dcrConsent(client,7,72);var b=dcrConsent(client,8,82);var first=dcrRedeem(client,a);var other=dcrRedeem(client,b);
         try(var cases=externalCases()) {
+            var legacyRejection=assertThrows(AiCaseDataAccess.AuthenticationFailure.class,
+                    ()->AiCaseDataAccess.authenticate(source("ai"),first.accessToken(),ISSUER,RESOURCE,System.nanoTime()+8_000_000_000L));
+            assertEquals(AiCaseDataAccess.AuthenticationFailure.Reason.SQL_REJECTED,legacyRejection.reason(),
+                    "The legacy credential store must reject an independently issued remembered ACCESS token");
+            assertThrows(SecurityException.class,()->cases.authenticate(first.refreshToken(),System.nanoTime()+8_000_000_000L));
+            for(String[] binding:new String[][]{{ISSUER+"/wrong",RESOURCE},{ISSUER,RESOURCE+"/wrong"}}) {
+                assertThrows(SecurityException.class,()->AiCaseDataAccess.authenticate(source("pcase"),first.accessToken(),
+                        binding[0],binding[1],System.nanoTime()+8_000_000_000L,AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1));
+            }
             disclosure(cases,first.accessToken(),7,72,100);disclosure(cases,other.accessToken(),8,82,200);
             assertThrows(RuntimeException.class,()->disclosure(cases,first.accessToken(),7,72,200));
             logout(a);assertEquals("none",external("v2issuer",7,72).clientProof(first.refreshToken(),client,"REFRESH").method());
@@ -58,6 +67,29 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
             disclosure(cases,other.accessToken(),8,82,200);
         }
         try(var c=owner(db)){for(var e:historical.entrySet())assertEquals(e.getValue(),receipts(c).get(e.getKey()));assertEquals(immutableBinding,binding(c));}
+    }
+    @Test void untilRevokedSearchOnlyScopeAndGlobalDisableRemainAuthoritative()throws Exception {
+        var registration=register();
+        String client=registration.identifier().value();
+        approve(registration,7,72,71);
+        var scopes=Set.of(com.shale.core.security.ai.AiScope.CASES_SEARCH);
+        var flow=dcrConsent(client,7,72,scopes);
+        String otherClient=register().identifier().value();
+        assertTrue(external("v2resolver",null,null).resolve(flow.code(),otherClient,"CODE").isEmpty(),
+                "A valid code presented by a different registered client must be refused");
+        var tokens=dcrRedeem(client,flow);
+        try(var cases=externalCases()) {
+            long deadline=System.nanoTime()+8_000_000_000L;
+            try(var proof=cases.authenticate(tokens.accessToken(),deadline)) {
+                assertEquals(scopes,proof.authority().effectiveScopes());
+                var invocation=IntegrationInvocation.overview(proof.authority(),deadline);
+                var denied=assertThrows(IntegrationReadException.class,()->cases.reader(proof,deadline)
+                        .overview(invocation,100L,bytes->fail("Unapproved scope must never reach encoding")));
+                assertEquals(IntegrationAccessAudit.Reason.AUTHORITY,denied.reason());
+            }
+            try(var c=owner(db)){sql(c,"UPDATE dbo.AiProductCapability SET Enabled=0");}
+            assertThrows(SecurityException.class,()->cases.authenticate(tokens.accessToken(),System.nanoTime()+8_000_000_000L));
+        }
     }
     UUID persistentWeb(int tenant,int user)throws Exception {
         UUID web=UUID.randomUUID();

@@ -42,11 +42,18 @@ class McpInstallationMonitorTest {
         }
     }
 
-    @Test void failedRefreshWithdrawsOnceAndNeverAutomaticallyReopensTheWorker() {
-        var executor=mock(ScheduledExecutorService.class);var withdraw=new AtomicInteger();var calls=new AtomicInteger();
-        new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{calls.incrementAndGet();throw new IllegalStateException("PRIVATE_SENTINEL");},withdraw::incrementAndGet,executor);
-        var task=ArgumentCaptor.forClass(Runnable.class);verify(executor).scheduleWithFixedDelay(task.capture(),anyLong(),anyLong(),any());
-        task.getValue().run();task.getValue().run();assertEquals(1,calls.get());assertEquals(1,withdraw.get());verify(executor).shutdownNow();
+    @Test void failedRefreshKeepsTheNextFullVerificationScheduled() {
+        var scheduler=mock(ScheduledExecutorService.class);
+        var calls=new AtomicInteger();
+        try(var monitor=new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{
+            if(calls.incrementAndGet()==1)throw new IllegalStateException("PRIVATE_SENTINEL");
+        },()->{},scheduler)) {
+            var task=ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).scheduleWithFixedDelay(task.capture(),anyLong(),anyLong(),any());
+            task.getValue().run();task.getValue().run();
+            assertEquals(2,calls.get(),"A failed pass must leave the next full pass scheduled");
+            verify(scheduler,never()).shutdownNow();
+        }
     }
     @Test void schedulerFailureCannotLeaveAnUnmonitoredReadyWorker() {
         var executor=mock(ScheduledExecutorService.class);var withdraw=new AtomicInteger();
@@ -54,23 +61,14 @@ class McpInstallationMonitorTest {
         assertThrows(RejectedExecutionException.class,()->new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{},withdraw::incrementAndGet,executor));
         assertEquals(1,withdraw.get());verify(executor).shutdownNow();
     }
-    @Test void externalRefreshVerifiesItsPredecessorOnceAndRenewsBothBoundaries() {
+    @Test void externalRefreshOwnsTheCombinedPass() {
         var legacy=mock(McpAiCaseData.class);var external=mock(com.shale.data.security.ai.AiCimdCaseData.class);
         var provider=mock(org.springframework.beans.factory.ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(external);
         try(var monitor=new McpTransportConfiguration().mcpInstallationMonitor(legacy,provider)) {
-            monitor.refresh();verify(external).ready(anyLong());verify(legacy).verifiedByExternalRefresh();
+            monitor.refresh();verify(external).ready(anyLong());
             verify(legacy,never()).ready(anyLong());
         }
-        verify(legacy).close();verify(external).close();
-    }
-    @Test void externalIntegrityFailureWithdrawsLegacyAsWellWithoutNamespaceFallback() {
-        var legacy=mock(McpAiCaseData.class);var external=mock(com.shale.data.security.ai.AiCimdCaseData.class);
-        var provider=mock(org.springframework.beans.factory.ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(external);
-        doThrow(new IllegalStateException("Synthetic drift")).when(external).ready(anyLong());
-        try(var monitor=new McpTransportConfiguration().mcpInstallationMonitor(legacy,provider)) {
-            monitor.refresh();monitor.refresh();verify(external,times(1)).ready(anyLong());
-            verify(legacy).close();verify(external).close();verify(legacy,never()).verifiedByExternalRefresh();
-        }
+        verify(legacy).close();
     }
 
     @Test void failureLogContainsTypedMetadataAndNeverMessagesOrThrowables() {
@@ -91,12 +89,12 @@ class McpInstallationMonitorTest {
                     com.shale.data.security.ai.AiInstallationVerificationFailure.Origin.NETWORK_TIMEOUT,0,3));
             var executor=mock(ScheduledExecutorService.class);var withdrawn=new AtomicInteger();
             var monitor=new McpInstallationMonitor(McpInstallationMonitor.Scope.CASE,()->{throw failure;},withdrawn::incrementAndGet,executor);
-            monitor.refresh();monitor.refresh();assertEquals(1,withdrawn.get());
+            monitor.refresh();assertEquals(0,withdrawn.get());
             assertEquals(1,events.list.size());var event=events.list.getFirst();
             assertTrue(event.getFormattedMessage().contains("stage=PREDECESSOR step=NONE kind=DEPENDENCY origin=NETWORK_TIMEOUT"));
             assertTrue(event.getFormattedMessage().contains("predecessorStage=PLATFORM predecessorStep=BOOTSTRAP_CONNECT"));
             assertFalse(event.getFormattedMessage().contains("PRIVATE"));assertNull(event.getThrowableProxy());
-            verify(failure,never()).getMessage();verify(executor).shutdownNow();
+            verify(failure,never()).getMessage();verify(executor,never()).shutdownNow();monitor.close();
         } finally {logger.detachAppender(events);events.stop();}
     }
 
