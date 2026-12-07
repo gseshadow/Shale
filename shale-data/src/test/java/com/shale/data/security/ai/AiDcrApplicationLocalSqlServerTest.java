@@ -54,16 +54,19 @@ class AiDcrApplicationLocalSqlServerTest extends AiCimdAuthorizationLocalSqlServ
         return new AiTenantApplicationService(provider("tenant",tenant,admin)).decide(pending.approvalId(),pending.rowVersion(),AiTenantApplicationService.Decision.APPROVE,AiScope.fromMask(3),1);
     }
     Flow dcrConsent(String client,int tenant,int user)throws Exception {
+        return dcrConsent(client,tenant,user,AiScope.fromMask(3));
+    }
+    Flow dcrConsent(String client,int tenant,int user,Set<AiScope> scopes)throws Exception {
         UUID tx=UUID.randomUUID(),web=UUID.randomUUID();String nonce=AiOAuthCredentialStore.opaque(),code=AiOAuthCredentialStore.opaque();
         try(var c=owner(db);var p=c.prepareStatement("INSERT dbo.UserSessions(SessionId,ShaleClientId,UserId,ClientType,CurrentAccessJti,IssuedAt,ExpiresAt) VALUES(?,?,?,'WEB',NEWID(),SYSUTCDATETIME(),DATEADD(hour,2,SYSUTCDATETIME()))")){
             p.setObject(1,web);p.setInt(2,tenant);p.setInt(3,user);p.executeUpdate();
         }
         dcr("v2stored").prepare(new DcrClientIdentifier(client));var browser=external("v2browser",tenant,user);
         assertTrue(browser.loadClient(client,web).isPresent());
-        browser.begin(tx,web,client,CALLBACK,AiOAuthExchangeStore.challenge(VERIFIER),"synthetic state",AiScope.fromMask(3),nonce);
+        browser.begin(tx,web,client,CALLBACK,AiOAuthExchangeStore.challenge(VERIFIER),"synthetic state",scopes,nonce);
         assertTrue(external("v2resolver",null,null).resolve(code,client,"CODE").isEmpty(),"Approval/intent must never issue a code before explicit consent");
         assertEquals(client,browser.findIntent(nonce,web).orElseThrow().clientId());
-        browser.approve(tx,web,AiScope.fromMask(3));browser.complete(tx,web,AiScope.fromMask(3),code);
+        browser.approve(tx,web,scopes);browser.complete(tx,web,scopes,code);
         return new Flow(tenant,user,tx,web,nonce,code);
     }
     AiOAuthCredentialStore.Tokens dcrRedeem(String client,Flow flow){
