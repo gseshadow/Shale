@@ -1,5 +1,9 @@
 package com.shale.server.mcp;
 
+import com.shale.data.security.ai.AiCaseDataAccess;
+import com.shale.data.security.ai.AiCaseDataRequest;
+import com.shale.data.security.ai.AiCimdCaseData;
+import com.shale.data.security.ai.AiExternalContract;
 import com.shale.data.security.ai.VerifiedIntegrationContext;
 import com.shale.server.oauth.McpOAuthProperties;
 import io.modelcontextprotocol.common.McpTransportContext;
@@ -297,6 +301,78 @@ class McpTransportTest {
         var response=send(request("server/discover"));assertEquals(503,response.getStatus());
         assertNull(response.getHeader("WWW-Authenticate"));assertFalse(response.getContentAsString().contains("restart"));
     }
+    @Test void predecessorSqlRejectionThenExternalExecuteTimeoutDoesNotChallengeForAnotherToken() throws Exception {
+        var clock=new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+        long start=clock.get(), deadline=start+10_000_000_000L;
+        var predecessor=mock(McpAiCaseData.class);
+        var external=mock(AiCimdCaseData.class);
+        when(external.contract()).thenReturn(AiExternalContract.REMEMBERED_V1);
+        var legacySql=failingAuthenticationSql("AiDataAuthenticateV1",
+                new java.sql.SQLException("synthetic", "S0001", 59101),()->clock.addAndGet(2_693_000_000L));
+        var externalSql=failingAuthenticationSql("AiRememberedDataAuthenticateV1",
+                new java.sql.SQLTimeoutException("synthetic"),()->clock.addAndGet(5_741_000_000L));
+        when(predecessor.authenticate(TOKEN,deadline)).thenAnswer(call->AiCaseDataAccess.authenticate(
+                legacySql,TOKEN,identity.issuer(),identity.resource(),deadline));
+        when(external.authenticate(TOKEN,deadline)).thenAnswer(call->{
+            assertEquals(7_307_000_000L,deadline-clock.get(),"Both attempts must share the original request budget");
+            return AiCaseDataAccess.authenticate(externalSql,TOKEN,identity.issuer(),identity.resource(),deadline,
+                    AiCaseDataAccess.Namespace.REMEMBERED_V1);
+        });
+        gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,
+                (token,until)->McpTransportConfiguration.authenticateConfined(predecessor,external,token,until),clock::get);
+        var response=send(request("server/discover"));
+        assertEquals(504,response.getStatus(),"An execution timeout within the HTTP deadline is still a dependency failure");
+        assertNull(response.getHeader("WWW-Authenticate"));
+        var order=inOrder(predecessor,external);
+        order.verify(predecessor).authenticate(TOKEN,deadline);
+        order.verify(external).authenticate(TOKEN,deadline);
+        for(var sql:List.of(legacySql,externalSql)) {
+            var connection=sql.getConnection();
+            verify(connection).abort(any());
+            verify(connection).close();
+        }
+    }
+
+    @Test void persistentAuthenticationStartsWithExternalAndKeepsIndependentLegacyFallback() throws Exception {
+        var predecessor=mock(McpAiCaseData.class);
+        var external=mock(AiCimdCaseData.class);
+        when(external.contract()).thenReturn(AiExternalContract.UNTIL_REVOKED_V1);
+        long deadline=System.nanoTime()+10_000_000_000L;
+        var externalProof=mock(AiCaseDataRequest.class);
+        when(external.authenticate(TOKEN,deadline)).thenReturn(externalProof);
+        assertSame(externalProof,McpTransportConfiguration.authenticateConfined(predecessor,external,TOKEN,deadline));
+        verifyNoInteractions(predecessor);
+
+        var rejected=failingAuthenticationSql("AiPersistentRememberedDataAuthenticateV1",
+                new java.sql.SQLException("synthetic", "S0001",59101),()->{});
+        var timedOut=failingAuthenticationSql("AiPersistentRememberedDataAuthenticateV1",
+                new java.sql.SQLTimeoutException("synthetic"),()->{});
+        doAnswer(call->AiCaseDataAccess.authenticate(rejected,TOKEN,identity.issuer(),identity.resource(),deadline,
+                AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1))
+          .doAnswer(call->AiCaseDataAccess.authenticate(timedOut,TOKEN,identity.issuer(),identity.resource(),deadline,
+                AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1)).when(external).authenticate(TOKEN,deadline);
+        var legacyProof=mock(AiCaseDataRequest.class);
+        when(predecessor.authenticate(TOKEN,deadline)).thenReturn(legacyProof);
+        assertSame(legacyProof,McpTransportConfiguration.authenticateConfined(predecessor,external,TOKEN,deadline));
+
+        var failure=assertThrows(AiCaseDataAccess.AuthenticationFailure.class,
+                ()->McpTransportConfiguration.authenticateConfined(predecessor,external,TOKEN,deadline));
+        assertEquals(AiCaseDataAccess.AuthenticationFailure.Reason.DEADLINE,failure.reason());
+        verify(predecessor,times(1)).authenticate(TOKEN,deadline);
+    }
+
+    private static javax.sql.DataSource failingAuthenticationSql(String procedure,java.sql.SQLException failure,Runnable execute)
+            throws java.sql.SQLException {
+        var source=mock(javax.sql.DataSource.class);
+        var connection=mock(java.sql.Connection.class);
+        var statement=mock(java.sql.CallableStatement.class);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        when(connection.prepareCall("{call dbo."+procedure+"(?,?,?,?)}")).thenReturn(statement);
+        when(statement.execute()).thenAnswer(call->{execute.run();throw failure;});
+        return source;
+    }
+
     @Test void deadlineStartsBeforeAuthenticationAndCannotBeRestartedAtDispatch()throws Exception {
         var time=new java.util.concurrent.atomic.AtomicLong();
         gate=new McpGate(new McpTransportProperties(true,Set.of()),identity,true,t->{time.set(10_000_000_001L);return authority;},time::get);

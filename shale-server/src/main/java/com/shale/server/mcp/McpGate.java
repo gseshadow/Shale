@@ -3,6 +3,8 @@ package com.shale.server.mcp;
 import com.shale.data.config.AcceptanceVerificationBudget;
 
 import com.shale.data.security.ai.AiBearerParser;
+import com.shale.data.security.ai.AiCaseDataAccess.AuthenticationFailure;
+import com.shale.data.security.ai.AiInstallationReadiness;
 import com.shale.data.security.ai.VerifiedIntegrationContext;
 import com.shale.server.oauth.McpOAuthProperties;
 import com.shale.server.oauth.OAuthMetadataContract;
@@ -70,16 +72,33 @@ final class McpGate extends OncePerRequestFilter {
             check(deadline);
             VerifiedIntegrationContext authority;
             var attempt=diagnostics.begin(request.getHeader("Mcp-Method"));
+            String stage="REQUEST_POLICY";
             try {
                 if (!global || request.getQueryString()!=null || request.getCookies()!=null && request.getCookies().length>0) throw new SecurityException();
-                Object authenticated=authenticate.apply(AiBearerParser.extract(Collections.list(request.getHeaders("Authorization"))),deadline);
+                stage="BEARER";
+                String token=AiBearerParser.extract(Collections.list(request.getHeaders("Authorization")));
+                stage="AUTHENTICATE";
+                Object authenticated=authenticate.apply(token,deadline);
+                stage="PROOF";
                 if(authenticated instanceof com.shale.data.security.ai.AiCaseDataRequest owned) { access=owned;authority=owned.authority(); }
                 else authority=(VerifiedIntegrationContext)authenticated;
                 if (authority==null || authority.credentialId()==null) throw new SecurityException();
             } catch (RuntimeException denied) {
                 attempt.rejected(denied);
+                if(identity.identity()==McpOAuthProperties.Identity.PRODUCTION && !stage.equals("BEARER") && !stage.equals("REQUEST_POLICY")) {
+                    String reason=denied instanceof AuthenticationFailure failure?failure.reason().name():
+                            denied instanceof AiInstallationReadiness.Unavailable?"NOT_READY":
+                            denied instanceof SecurityException?"PROOF_REJECTED":"UNAVAILABLE";
+                    org.slf4j.LoggerFactory.getLogger(McpGate.class).info(
+                            "MCP_RESOURCE_AUTH_REJECTED stage={} reason={} remainingMillis={}",stage,reason,
+                            Math.max(0,(deadline-nanoTime.getAsLong())/1_000_000L));
+                }
                 check(deadline);
-                if(denied instanceof com.shale.data.security.ai.AiInstallationReadiness.Unavailable) {
+                if(denied instanceof AuthenticationFailure failure && failure.reason()==AuthenticationFailure.Reason.DEADLINE) {
+                    fail(response,504,"deadline");return;
+                }
+                if(denied instanceof AiInstallationReadiness.Unavailable || !(denied instanceof SecurityException) ||
+                        denied instanceof AuthenticationFailure failure && failure.reason()==AuthenticationFailure.Reason.UNAVAILABLE) {
                     fail(response,503,"unavailable");return;
                 }
                 response.setHeader("WWW-Authenticate","Bearer resource_metadata=\""+identity.publicOrigin()+OAuthMetadataContract.PROTECTED_RESOURCE_PATH+"\"");

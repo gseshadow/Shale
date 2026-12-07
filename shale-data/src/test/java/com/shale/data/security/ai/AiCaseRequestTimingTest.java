@@ -35,7 +35,9 @@ class AiCaseRequestTimingTest {
             });
             assertThrows(SecurityException.class,()->AiCaseDataAccess.authenticate(source,"a".repeat(43),"https://private.invalid","https://private.invalid/mcp",System.nanoTime()+5_000_000_000L));
             assertEquals(2,appender.list.size());
+            assertTrue(appender.list.getFirst().getFormattedMessage().matches(".*namespace=LEGACY_V1 admissionRemainingMillis=[0-9]+"));
             String line=appender.list.getLast().getFormattedMessage();
+            assertTrue(line.contains("namespace=LEGACY_V1"));
             assertTrue(line.contains("operation=AUTHENTICATE"));assertTrue(line.contains("failedStage=CONNECTION failure=DEADLINE sqlCode=-2"));
             for(var event:appender.list) {
                 assertFalse(event.getFormattedMessage().contains("PRIVATE"));assertFalse(event.getFormattedMessage().contains("private.invalid"));

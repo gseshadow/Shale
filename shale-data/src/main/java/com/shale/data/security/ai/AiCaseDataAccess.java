@@ -51,6 +51,17 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
         this.data=Objects.requireNonNull(data);this.cleanup=Objects.requireNonNull(cleanup);this.request=Objects.requireNonNull(request);this.monotonic=Objects.requireNonNull(monotonic);
     }
 
+    /** Sanitized resource admission result. The underlying SQL error is recorded by request timing. */
+    public static final class AuthenticationFailure extends SecurityException {
+        public enum Reason { SQL_REJECTED, PROOF_REJECTED, DEADLINE, UNAVAILABLE }
+        private final Reason reason;
+        private AuthenticationFailure(Reason reason) {
+            super("Integration authentication failed.");
+            this.reason=reason;
+        }
+        public Reason reason() { return reason; }
+    }
+
     public static AiCaseDataRequest authenticate(DataSource data, String token, String issuer, String resource, long admissionDeadline) {
         return authenticate(data, token, issuer, resource, admissionDeadline, Namespace.LEGACY_V1);
     }
@@ -63,10 +74,10 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
         Arrays.fill(digest,(byte)0);
         boolean retained=false;
         UUID invocation=UUID.randomUUID(),correlation=UUID.randomUUID();
-        var timing=new AiCaseRequestTiming(correlation);
+        var timing=new AiCaseRequestTiming(correlation,namespace,admissionDeadline);
         try {
             long remaining=admissionDeadline-System.nanoTime();
-            if(remaining<=0 || Thread.currentThread().isInterrupted()) throw denied();
+            if(remaining<=0 || Thread.currentThread().isInterrupted()) throw new SQLTimeoutException();
             var contexts=new ArrayList<VerifiedIntegrationContext>();
             rpc(timing,AiCaseRequestTiming.Operation.AUTHENTICATE,data,proof,invocation,correlation,namespace.procedure("AiDataAuthenticateV1"),5,(index,rows)-> {
                 while(rows.next()) {
@@ -77,9 +88,20 @@ public final class AiCaseDataAccess implements IntegrationCaseReader {
                             rows.getLong("CapabilityRevision"),rows.getLong("PolicyRevision"),rows.getLong("IntegrationRevision"),rows.getLong("GrantRevision"),AiSql.instant(rows,"Deadline"),correlation,invocation));
                 }
             },Instant.now().plusNanos(Math.min(10_000_000_000L,remaining)));
-            if(contexts.size()!=1 || System.nanoTime()>=admissionDeadline || Thread.currentThread().isInterrupted()) throw denied();
+            if(admissionDeadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted()) throw new SQLTimeoutException();
+            if(contexts.size()!=1) throw denied();
             var result=new AiCaseDataRequest(contexts.getFirst(),proof,namespace,timing);retained=true;return result;
-        } catch(Exception unavailable) { timing.failed(unavailable);throw denied(); }
+        } catch(Exception failure) {
+            timing.failed(failure);
+            var reason=AuthenticationFailure.Reason.UNAVAILABLE;
+            if(failure instanceof SQLTimeoutException || admissionDeadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted())
+                reason=AuthenticationFailure.Reason.DEADLINE;
+            else if(failure instanceof SQLException sql) {
+                if(sql.getErrorCode()==59101) reason=AuthenticationFailure.Reason.SQL_REJECTED;
+                if(sql.getErrorCode()==1222) reason=AuthenticationFailure.Reason.DEADLINE;
+            } else if(failure instanceof SecurityException) reason=AuthenticationFailure.Reason.PROOF_REJECTED;
+            throw new AuthenticationFailure(reason);
+        }
         finally { if(!retained){proof.close();timing.emit();} }
     }
     @Override public DisclosureBuffer search(IntegrationInvocation i,String query,Integer page,ToIntFunction<DisclosureBuffer> bytes) {

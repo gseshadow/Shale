@@ -44,6 +44,23 @@ class McpCimdAdmissionVerificationTest {
                 assertEquals(6,queries.get());
                 predecessor.requireInstallationReady();
                 external.requireInstallationReady();
+                var provider=mock(org.springframework.beans.factory.ObjectProvider.class);
+                when(provider.getIfAvailable()).thenReturn(external);
+                try(var monitor=new McpTransportConfiguration().mcpInstallationMonitor(predecessor,provider)) {
+                    drift.set(true);
+                    monitor.refresh();
+                    assertThrows(AiInstallationReadiness.Unavailable.class,predecessor::requireInstallationReady);
+                    assertThrows(AiInstallationReadiness.Unavailable.class,external::requireInstallationReady);
+
+                    drift.set(false);
+                    assertThrows(AiInstallationReadiness.Unavailable.class,predecessor::requireInstallationReady);
+                    assertThrows(AiInstallationReadiness.Unavailable.class,external::requireInstallationReady);
+                    monitor.refresh();
+                    predecessor.requireInstallationReady();
+                    external.requireInstallationReady();
+                    assertEquals(3,attestations.constructed().size(),"Recovery must rerun the predecessor and external proof");
+                }
+                assertThrows(AiInstallationReadiness.Unavailable.class,external::requireInstallationReady);
             }
             verifyNoInteractions(unused);
         }
@@ -87,7 +104,8 @@ class McpCimdAdmissionVerificationTest {
             data.requireInstallationReady();
             drift.set(true);assertThrows(IllegalStateException.class,()->data.ready(deadline));
             drift.set(false);assertThrows(AiInstallationReadiness.Unavailable.class,()->data.authenticate(token,deadline));
-            assertThrows(IllegalStateException.class,()->data.ready(deadline),"Repair must not revive a withdrawn instance");
+            data.ready(com.shale.data.config.InstallationVerificationBudget.deadline());
+            data.requireInstallationReady();
         }
     }
     private static DataSource source(boolean review,AtomicInteger queries,AtomicBoolean drift)throws Exception {

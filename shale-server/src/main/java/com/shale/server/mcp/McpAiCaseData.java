@@ -18,6 +18,7 @@ final class McpAiCaseData implements AutoCloseable {
     private final McpOAuthProperties identity;
     private final AiCaseDataAttestation.Contract contract;
     private final AiExternalContract externalContract;
+    private final boolean combinedVerification;
     McpAiCaseData(Environment env,McpOAuthProperties identity,DataSources sources) {
         this(configuredData(env,sources),source(env,"shale.ai.data.verifier"),
                 List.of(sources.auth(),sources.runtime(),source(env,"shale.ai.oauth.bootstrap")),
@@ -34,28 +35,29 @@ final class McpAiCaseData implements AutoCloseable {
         this(data,verifier,forbidden,database,identity,contract,externalContract,false);
     }
     private McpAiCaseData(DataSource data,DataSource verifier,List<DataSource> forbidden,String database,McpOAuthProperties identity,
-            AiCaseDataAttestation.Contract contract,AiExternalContract externalContract,boolean combinedStartup) {
+            AiCaseDataAttestation.Contract contract,AiExternalContract externalContract,boolean combinedVerification) {
         this.externalContract=java.util.Objects.requireNonNull(externalContract);
+        this.combinedVerification=combinedVerification;
         this.contract=java.util.Objects.requireNonNull(contract);
         this.data=java.util.Objects.requireNonNull(data);this.verifier=java.util.Objects.requireNonNull(verifier);
         this.forbidden=List.copyOf(forbidden);this.database=java.util.Objects.requireNonNull(database);this.identity=java.util.Objects.requireNonNull(identity);
         McpPayloadLogFilter.installSqlProtection();
         // The external composition attests this same predecessor before either boundary is published.
-        if(!combinedStartup)ready(com.shale.data.config.InstallationVerificationBudget.deadline());
+        if(!combinedVerification)ready(com.shale.data.config.InstallationVerificationBudget.deadline());
     }
     void ready(long deadline) {
         installation.requireOpen();
         try {
+            if(combinedVerification)throw new AiInstallationReadiness.Unavailable();
             attestation(deadline).verify();
             if(deadline-System.nanoTime()<=0 || Thread.currentThread().isInterrupted())
                 throw new AiInstallationReadiness.Unavailable();
             installation.verified();
         }
-        catch(RuntimeException | Error failure) { installation.close();throw failure; }
+        catch(RuntimeException | Error failure) { installation.withdraw();throw failure; }
     }
     void requireInstallationReady() { installation.requireReady(); }
-    // Called only after the configured external verifier has freshly verified this predecessor.
-    void verifiedByExternalRefresh() { installation.verified(); }
+    AiInstallationReadiness installationReadiness() { return installation; }
     @Override public void close() { installation.close(); }
     AiCaseDataAttestation attestation(long deadline) {
         return new AiCaseDataAttestation(McpJdbcDeadline.installation(data,deadline),McpJdbcDeadline.installation(verifier,deadline),
@@ -64,7 +66,7 @@ final class McpAiCaseData implements AutoCloseable {
     }
     AiCaseDataRequest authenticate(String token,long deadline) {
         requireInstallationReady();
-        return AiCaseDataAccess.authenticate(new McpJdbcDeadline(data,deadline),token,identity.issuer(),identity.resource(),deadline);
+        return installation.confirm(AiCaseDataAccess.authenticate(new McpJdbcDeadline(data,deadline),token,identity.issuer(),identity.resource(),deadline));
     }
     IntegrationCaseReader reader(long deadline,AiCaseDataRequest request) {
         requireInstallationReady();

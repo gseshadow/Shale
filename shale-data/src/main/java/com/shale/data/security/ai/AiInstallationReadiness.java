@@ -15,22 +15,31 @@ public final class AiInstallationReadiness implements AutoCloseable {
         if(maximumAge<=0)throw new IllegalArgumentException("Positive verification lifetime required.");
         this.clock=java.util.Objects.requireNonNull(clock);this.maximumAge=maximumAge;
     }
-    public synchronized void requireOpen() { requireOpenAt(clock.getAsLong()); }
-    private void requireOpenAt(long now) {
-        if(closed)throw new Unavailable();
-        if(verified && now-verifiedAt>=maximumAge) { closed=true;throw new Unavailable(); }
-    }
+    public synchronized void requireOpen() { if(closed)throw new Unavailable(); }
+    /** Publish only after a complete successful installation verification. */
     public synchronized void verified() {
-        long now=clock.getAsLong();
-        requireOpenAt(now);
-        verifiedAt=now;verified=true;
+        requireOpen();
+        verifiedAt=clock.getAsLong();
+        verified=true;
     }
     public synchronized void requireReady() {
         requireOpen();
-        if(!verified) { closed=true;throw new Unavailable(); }
+        if(!verified || clock.getAsLong()-verifiedAt>=maximumAge)throw new Unavailable();
     }
-    @Override public synchronized void close() { closed=true; }
+    /** Recheck after JDBC so a concurrently withdrawn installation cannot admit a new proof. */
+    public AiCaseDataRequest confirm(AiCaseDataRequest request) {
+        try {
+            requireReady();
+            return request;
+        } catch (Unavailable unavailable) {
+            request.close();
+            throw unavailable;
+        }
+    }
+    /** Fail closed until another complete installation verification succeeds. */
+    public synchronized void withdraw() { verified=false; }
+    @Override public synchronized void close() { closed=true;verified=false; }
     public static final class Unavailable extends IllegalStateException {
-        public Unavailable() { super("AI installation verification unavailable; restart required."); }
+        public Unavailable() { super("AI installation verification unavailable."); }
     }
 }

@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Owner-only authority faults: full checks reject drift; a failed periodic recheck withdraws serving until restart. */
+/** Owner-only authority faults: full checks reject drift; a failed periodic recheck withdraws serving until a complete pass succeeds. */
 public final class McpCatalogVerifierServingChecks {
     public static void run(String url,String token,Phase3b7FaultSource.Owner owner,String ai,String catalog)throws Exception {
         try(var client=HttpClient.newHttpClient()) {
@@ -28,7 +28,7 @@ public final class McpCatalogVerifierServingChecks {
                 McpConfinedClientFixture.inspectInstallation();
                 assertEquals(200,send(client,url,token).statusCode(),"Restored catalogs must pass a full inspection; request authentication remains live");
             }
-            // One actual periodic failure withdraws this worker; removing the fault must not reopen it.
+            // Repair alone cannot republish the installation proof.
             String[] fault=publicFaults().getFirst();
             try(var connection=owner.open();var statement=connection.createStatement()){statement.execute(fault[0]);}
             try {
@@ -38,7 +38,9 @@ public final class McpCatalogVerifierServingChecks {
                     assertFalse(denied.body().contains("structuredContent"));assertFalse(denied.body().contains("Direct overview"));
                 }
             } finally {try(var connection=owner.open();var statement=connection.createStatement()){statement.execute(fault[1]);}}
-            assertEquals(503,send(client,url,token).statusCode(),"A withdrawn worker requires restart even after catalogs are repaired");
+            assertEquals(503,send(client,url,token).statusCode(),"A repair alone cannot restore readiness");
+            McpConfinedClientFixture.recheckInstallation();
+            assertEquals(200,send(client,url,token).statusCode(),"A new complete verification restores live admission");
         }
     }
     /** Each fault is independently installed and removed; names come from nonce-owned fixtures. */

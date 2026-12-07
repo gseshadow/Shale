@@ -18,8 +18,11 @@ final class AiCaseRequestTiming {
     record Sample(Operation operation, Stage failedStage, Failure failure, int sqlCode,
                   long startMillis, long connectionMillis, long setupMillis, long executeMillis,
                   long drainMillis, long closeMillis, long encodeMillis) {}
-    record Report(UUID correlation, long elapsedMillis, Failure failure, List<Sample> samples) {}
+    record Report(UUID correlation, AiCaseDataAccess.Namespace namespace, long admissionRemainingMillis,
+                  long elapsedMillis, Failure failure, List<Sample> samples) {}
     private final UUID correlation;
+    private final AiCaseDataAccess.Namespace namespace;
+    private final long admissionRemainingMillis;
     private final LongSupplier clock;
     private final Consumer<Report> sink;
     private final long started;
@@ -27,10 +30,18 @@ final class AiCaseRequestTiming {
     private boolean emitted;
     private Failure failure=Failure.NONE;
     AiCaseRequestTiming(UUID correlation) { this(correlation,System::nanoTime,AiCaseRequestTiming::log); }
+    AiCaseRequestTiming(UUID correlation,AiCaseDataAccess.Namespace namespace,long deadline) {
+        this(correlation,System::nanoTime,AiCaseRequestTiming::log,namespace,deadline);
+    }
     AiCaseRequestTiming(UUID correlation,LongSupplier clock,Consumer<Report> sink) {
+        this(correlation,clock,sink,null,0L);
+    }
+    private AiCaseRequestTiming(UUID correlation,LongSupplier clock,Consumer<Report> sink,AiCaseDataAccess.Namespace namespace,long deadline) {
         this.correlation=java.util.Objects.requireNonNull(correlation);
         this.clock=java.util.Objects.requireNonNull(clock);this.sink=java.util.Objects.requireNonNull(sink);
         started=clock.getAsLong();
+        this.namespace=namespace;
+        admissionRemainingMillis=namespace==null?0:millis(deadline-started);
     }
     Span begin(Operation operation) { return new Span(operation); }
     synchronized void failed(Exception fault) { failure=kind(fault); }
@@ -38,7 +49,7 @@ final class AiCaseRequestTiming {
         if(emitted)return;emitted=true;
         if(samples.isEmpty())return;
         // Diagnostics must never replace a security result or prevent proof disposal.
-        try {sink.accept(new Report(correlation,millis(clock.getAsLong()-started),failure,List.copyOf(samples)));}
+        try {sink.accept(new Report(correlation,namespace,admissionRemainingMillis,millis(clock.getAsLong()-started),failure,List.copyOf(samples)));}
         catch(RuntimeException ignored) { /* Operational logging is not authorization or domain auditing. */ }
     }
     final class Span implements AutoCloseable {
@@ -74,11 +85,11 @@ final class AiCaseRequestTiming {
     private static long millis(long nanos) {return Math.min(600000L,Math.max(0L,nanos/1000000L));}
     private static void log(Report report) {
         var logger=LoggerFactory.getLogger(AiCaseRequestTiming.class);
-        logger.info("SHALE_MCP_REQUEST_TIMING correlation={} elapsedMillis={} failure={} samples={}",
-                report.correlation(),report.elapsedMillis(),report.failure(),report.samples().size());
+        logger.info("SHALE_MCP_REQUEST_TIMING correlation={} elapsedMillis={} failure={} samples={} namespace={} admissionRemainingMillis={}",
+                report.correlation(),report.elapsedMillis(),report.failure(),report.samples().size(),report.namespace(),report.admissionRemainingMillis());
         for(var s:report.samples())logger.info(
-                "SHALE_MCP_SQL_TIMING correlation={} operation={} startMillis={} connectionMillis={} setupMillis={} executeMillis={} drainMillis={} closeMillis={} encodeMillis={} failedStage={} failure={} sqlCode={}",
+                "SHALE_MCP_SQL_TIMING correlation={} operation={} startMillis={} connectionMillis={} setupMillis={} executeMillis={} drainMillis={} closeMillis={} encodeMillis={} failedStage={} failure={} sqlCode={} namespace={}",
                 report.correlation(),s.operation(),s.startMillis(),s.connectionMillis(),s.setupMillis(),s.executeMillis(),
-                s.drainMillis(),s.closeMillis(),s.encodeMillis(),s.failedStage()==null?"NONE":s.failedStage(),s.failure(),s.sqlCode());
+                s.drainMillis(),s.closeMillis(),s.encodeMillis(),s.failedStage()==null?"NONE":s.failedStage(),s.failure(),s.sqlCode(),report.namespace());
     }
 }
