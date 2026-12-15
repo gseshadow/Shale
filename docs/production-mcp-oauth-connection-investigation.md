@@ -1,5 +1,7 @@
 # MCP OAuth and connection-management investigation after PR #2023
 
+The [long-lived disconnect follow-up](production-mcp-disconnect-scale-followup.md) covers the later scoped production evidence and the optional catalog upgrade. This page describes the original deployed behavior and diagnostic patch.
+
 The supplied production evidence identifies merge `96d8d1b05a0c7c7174f00d2a89bffeddc2700f11` and JAR SHA-256 `D88FF3D5A52312CAE51BD63C55081CC51297AB31A55038E93D22017585E55D97`. This investigation used that source and a disposable SQL fixture. No production query or mutation was run.
 
 ## Incident evidence

@@ -1,0 +1,307 @@
+package com.shale.data.security.ai;
+
+import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+import org.xml.sax.InputSource;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Disposable installed-schema test. SQL Server returns actual plans from restricted connection sessions. */
+class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublicLocalSqlServerTest {
+    private static final int[] HISTORY = {1_000, 5_000, 10_000};
+    private static final Path FIXTURE = Path.of("../build/sql-confinement/remembered-disconnect-scale-fixture.sql");
+    private static final Path UPDATE = Path.of("../docs/sql/ai-integration/until-revoked-disconnect-v2.sql");
+
+    @Test void longHistoriesUseBoundedRevocationWritesAndRetainAudit() throws Exception {
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        if (!Boolean.getBoolean("shale.disconnect.skipBaseline"))
+            for (int generations : HISTORY) measure(client, generations, false);
+        if (Boolean.getBoolean("shale.disconnect.baselineOnly")) return;
+
+        if (!Boolean.getBoolean("shale.disconnect.skipNormalBaseline")) normalBaseline(client);
+        Map<String,String> legacyReceipts = originalReceipts();
+        assertThrows(java.sql.SQLException.class, this::installDisconnectUpdate,
+                "A live fixture must reject the upgrade");
+        try (var c = owner(db)) {
+            sql(c, "UPDATE dbo.AiProductCapability SET Enabled=0;UPDATE dbo.AiCimdProofControlV1 SET Enabled=0;"
+                    + "UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=0;UPDATE dbo.AiExternalControlV2 SET Enabled=0;"
+                    + "UPDATE dbo.AiDcrControlV3 SET Enabled=0;");
+        }
+        installDisconnectUpdate();
+        installDisconnectUpdate();
+        assertEquals(legacyReceipts, originalReceipts(), "The upgrade must preserve both V1 receipts");
+        externalAttestation().verify();
+        try (var c = owner(db)) {
+            sql(c, "UPDATE dbo.AiProductCapability SET Enabled=1;UPDATE dbo.AiCimdProofControlV1 SET Enabled=1;"
+                    + "UPDATE dbo.AiCimdOAuthControlV1 SET Enabled=1;UPDATE dbo.AiExternalControlV2 SET Enabled=1;"
+                    + "UPDATE dbo.AiDcrControlV3 SET Enabled=1;");
+        }
+        for (int generations : HISTORY) measure(client, generations, true);
+        var flow = dcrConsent(client, 7, 72);
+        dcrRedeem(client, flow);
+        var store = management(7, 72);
+        UUID root = store.list(flow.web()).getFirst().connectionId();
+        seed(root, HISTORY[2], AiOAuthCredentialStore.opaque());
+        // Exercise the actual store with its unchanged five-second statement timeout.
+        long ordinary = System.nanoTime();
+        store.disconnect(flow.web(), root);
+        System.out.printf("DISCONNECT_SCALE normalStore=true generations=%d elapsedMs=%d%n",
+                HISTORY[2], (System.nanoTime()-ordinary)/1_000_000);
+        assertEquals("DISCONNECTED", store.list(flow.web()).getFirst().state());
+        assertReplayStillRevokes(client);
+        try (var c = owner(db); var cmd = c.createStatement()) {
+            boolean rows = cmd.execute(Files.readString(Path.of("../docs/sql/mcp-disconnect-query-store-statements.sql")));
+            while (rows || cmd.getUpdateCount()!=-1) {
+                if (rows) cmd.getResultSet().close();
+                rows = cmd.getMoreResults();
+            }
+        }
+    }
+
+    private void normalBaseline(String client) throws Exception {
+        try (var c = owner(db)) {
+            sql(c, "ALTER DATABASE CURRENT SET QUERY_STORE = ON (OPERATION_MODE=READ_WRITE, QUERY_CAPTURE_MODE=ALL)");
+        }
+        var flow = dcrConsent(client, 7, 72);
+        dcrRedeem(client, flow);
+        var store = management(7, 72);
+        UUID root = store.list(flow.web()).getFirst().connectionId();
+        seed(root, HISTORY[2], AiOAuthCredentialStore.opaque());
+        long started = System.nanoTime();
+        String outcome = "COMPLETED";
+        try {
+            store.disconnect(flow.web(), root);
+        } catch (IllegalStateException failure) {
+            var sql = assertInstanceOf(SQLException.class, failure.getCause());
+            if (!timeout(sql)) throw failure;
+            outcome = "DEADLINE";
+        }
+        System.out.printf("DISCONNECT_SCALE baselineNormalStore=true generations=%d outcome=%s elapsedMs=%d%n",
+                HISTORY[2], outcome, (System.nanoTime()-started)/1_000_000);
+        try (var c = owner(db)) {
+            sql(c, "EXEC sys.sp_query_store_flush_db");
+            try (var statement = c.createStatement(); var rows = statement.executeQuery("""
+                    SELECT CASE WHEN t.query_sql_text LIKE '%UPDATE dbo.AiRememberedRefreshV1%' THEN 'REFRESH_ROWS'
+                                WHEN t.query_sql_text LIKE '%UPDATE dbo.AiDelegationGrant%' THEN 'GRANT_ROWS'
+                                WHEN t.query_sql_text LIKE '%UPDATE s SET RevokedAt%' THEN 'SESSION_ROWS'
+                                WHEN t.query_sql_text LIKE '%UPDATE c SET RevokedAt%AiRememberedAccessV1%' THEN 'ACCESS_ROWS'
+                                WHEN t.query_sql_text LIKE '%INSERT dbo.EntityActionAuditLog%' THEN 'AUDIT_INSERT'
+                                ELSE 'OTHER' END AS Label,
+                           SUM(r.count_executions) AS Aborted
+                    FROM sys.query_store_query q JOIN sys.query_store_query_text t ON t.query_text_id=q.query_text_id
+                    JOIN sys.query_store_plan p ON p.query_id=q.query_id JOIN sys.query_store_runtime_stats r ON r.plan_id=p.plan_id
+                    WHERE q.object_id=OBJECT_ID('dbo.AiPersistentRememberedRevokeRootV1') AND r.execution_type=3
+                    GROUP BY t.query_sql_text
+                    """)) {
+                while (rows.next()) System.out.printf("DISCONNECT_SCALE baselineAbortedLabel=%s count=%d%n",
+                        rows.getString(1),rows.getLong(2));
+            }
+        }
+    }
+
+    private static boolean timeout(SQLException failure) {
+        String state = failure.getSQLState();
+        return failure instanceof java.sql.SQLTimeoutException || failure.getErrorCode()==-2
+                || "08S01".equals(state) || "HYT00".equals(state) || "HYT01".equals(state)
+                || failure.getCause() instanceof java.net.SocketTimeoutException;
+    }
+
+    private Map<String,String> originalReceipts() throws Exception {
+        var receipts = new TreeMap<String,String>();
+        try (var c = owner(db); var cmd = c.createStatement(); var rows = cmd.executeQuery("""
+                SELECT name,CONVERT(varchar(64),CONVERT(binary(32),value),2) AS Receipt
+                FROM sys.extended_properties WHERE major_id=OBJECT_ID('dbo.AiPersistentCompatibilityV1')
+                AND name IN('PersistentV1.Source','PersistentV1.Catalog')
+                """)) {
+            while (rows.next()) receipts.put(rows.getString(1), rows.getString(2));
+        }
+        assertEquals(2, receipts.size());
+        return receipts;
+    }
+
+    private void installDisconnectUpdate() throws Exception {
+        try (var c = owner(db)) { installSql(c, Files.readString(UPDATE)); }
+    }
+
+    private void measure(String client, int generations, boolean patched) throws Exception {
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var store = management(7, 72);
+        UUID root = store.list(flow.web()).stream().filter(r -> r.state().equals("CONNECTED")).findFirst().orElseThrow().connectionId();
+        String currentRefresh = AiOAuthCredentialStore.opaque();
+        seed(root, generations, currentRefresh);
+        try (var c = owner(db)) {
+            sql(c, "UPDATE dbo.AiCimdPublicationV1 SET FreshUntil=DATEADD(second,-1,SYSUTCDATETIME()) "
+                    + "WHERE ApplicationId=(SELECT ApplicationId FROM dbo.AiCimdFamilyV1 f JOIN dbo.AiRememberedConnectionV1 r "
+                    + "ON f.SessionId=r.OriginalSessionId AND f.ShaleClientId=r.ShaleClientId WHERE r.ConnectionId='" + root + "');");
+        }
+        if (patched && generations == HISTORY[0]) {
+            assertEquals("UNAVAILABLE", state(store, flow.web(), root), "Stale publication alone changes the snapshot");
+            try (var cases = externalCases(); var proof = cases.authenticate(tokens.accessToken(),
+                    System.nanoTime()+8_000_000_000L)) {
+                assertNotNull(proof, "Existing resource proof has a separate freshness contract");
+            }
+            dcr("v2stored").prepare(new DcrClientIdentifier(client));
+            assertEquals("CONNECTED", state(store, flow.web(), root), "The reviewed DCR prepare path refreshes publication");
+        }
+        try (var c = owner(db)) { sql(c, "UPDATE dbo.AiProductCapability SET Revision=Revision+1 WHERE Id=1"); }
+        assertEquals(patched ? "UNAVAILABLE" : "CONNECTED", store.list(flow.web()).stream()
+                .filter(r -> r.connectionId().equals(root)).findFirst().orElseThrow().state());
+        assertThrows(IllegalStateException.class, () -> external("v2issuer", 7, 72).clientProof(currentRefresh, client, "REFRESH"));
+        int priorAudits;
+        try (var c = owner(db)) {
+            priorAudits = count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='DISCONNECTED'");
+            if (patched && generations == HISTORY[0]) {
+                sql(c, "CREATE TRIGGER dbo.ScaleDisconnectFailure ON dbo.EntityActionAuditLog AFTER INSERT AS "
+                        + "THROW 51000,'Synthetic required audit failure',1;");
+            }
+        }
+        if (patched && generations == HISTORY[0]) {
+            try {
+                assertThrows(IllegalStateException.class, () -> store.disconnect(flow.web(), root));
+                assertEquals("UNAVAILABLE", store.list(flow.web()).stream().filter(r -> r.connectionId().equals(root))
+                        .findFirst().orElseThrow().state());
+            } finally {
+                try (var c = owner(db)) { sql(c, "DROP TRIGGER dbo.ScaleDisconnectFailure"); }
+            }
+        }
+
+        var plans = new TreeMap<String, Plan>();
+        try (var c = owner(db)) { sql(c, "GRANT SHOWPLAN TO [" + prefix + "_pconnections]"); }
+        long started = System.nanoTime();
+        SQLException profilingFailure = null;
+        try (var runtime = connection("pconnections", 7, 72);
+             var call = runtime.prepareStatement("SET STATISTICS XML ON; EXEC dbo.AiPersistentRememberedDisconnectV1 ?,?,?; SET STATISTICS XML OFF;")) {
+            call.setObject(1, flow.web());
+            call.setObject(2, root);
+            call.setObject(3, UUID.randomUUID());
+            // Diagnostic plan streaming only. The normal store retains its production timeout.
+            runtime.setNetworkTimeout(Runnable::run, 90_000);
+            call.setQueryTimeout(80);
+            for (boolean rows = call.execute(); rows || call.getUpdateCount() != -1; rows = call.getMoreResults()) {
+                if (!rows) continue;
+                try (var result = call.getResultSet()) {
+                    while (result.next()) collect(result.getString(1), plans);
+                }
+            }
+        } catch (SQLException failure) {
+            if (patched || !timeout(failure)) throw failure;
+            profilingFailure = failure;
+        } finally {
+            try (var c = owner(db)) { sql(c, "REVOKE SHOWPLAN FROM [" + prefix + "_pconnections]"); }
+        }
+        long elapsed = (System.nanoTime()-started)/1_000_000;
+        System.out.printf("DISCONNECT_SCALE patched=%s generations=%d elapsedMs=%d profilingTimeout=%s %s%n",
+                patched, generations, elapsed, profilingFailure!=null, plans);
+        if (profilingFailure!=null) return;
+        assertTrue(plans.containsKey("REFRESH_UPDATE"), "Restricted disconnect must produce actual update statistics");
+        assertTrue(plans.containsKey("AUDIT_INSERT"), "Required audit must appear in the actual plan");
+        assertEquals("DISCONNECTED", store.list(flow.web()).stream().filter(r -> r.connectionId().equals(root))
+                .findFirst().orElseThrow().state());
+        store.disconnect(flow.web(), root);
+        assertThrows(IllegalStateException.class, () -> external("v2issuer", 7, 72).clientProof(tokens.refreshToken(), client, "REFRESH"));
+        try (var c = owner(db)) {
+            String filter = " WHERE ConnectionId='" + root + "'";
+            assertEquals(generations + 1, count(c, "SELECT COUNT(*) FROM dbo.AiRememberedRefreshV1" + filter));
+            assertEquals(patched ? 1 : generations+1,
+                    count(c, "SELECT COUNT(*) FROM dbo.AiRememberedRefreshV1" + filter + " AND RevokedAt IS NOT NULL"));
+            assertEquals(priorAudits+1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='DISCONNECTED'"));
+            String leaf = " FROM dbo.AiRememberedAccessV1 a JOIN dbo.AiRememberedLeafV1 l ON l.ShaleClientId=a.ShaleClientId "
+                    + "AND l.SessionId=a.SessionId AND l.GrantId=a.GrantId WHERE l.ConnectionId='" + root + "'";
+            assertEquals(0, count(c, "SELECT COUNT(*)"+leaf+" AND a.ExpiresAt>SYSUTCDATETIME() AND a.RevokedAt IS NULL"));
+            if (patched) assertEquals(0, count(c, "SELECT COUNT(*)"+leaf+" AND a.Generation>0 "
+                    + "AND a.ExpiresAt<DATEADD(minute,-2,SYSUTCDATETIME()) AND a.RevokedAt IS NOT NULL"),
+                    "An expired historical access row need not be rewritten");
+        }
+    }
+
+    private static String state(AiRememberedConnectionStore store, UUID web, UUID root) {
+        return store.list(web).stream().filter(row -> row.connectionId().equals(root)).findFirst().orElseThrow().state();
+    }
+
+    private void assertReplayStillRevokes(String client) throws Exception {
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var store = management(7, 72);
+        UUID root = store.list(flow.web()).getFirst().connectionId();
+        var issuer = external("v2issuer",7,72);
+        var replacement = issuer.refresh(tokens.refreshToken(),client,null,null,null,null);
+        assertThrows(SecurityException.class, () -> issuer.refresh(tokens.refreshToken(),client,null,null,null,null));
+        assertThrows(IllegalStateException.class, () -> issuer.clientProof(replacement.refreshToken(),client,"REFRESH"));
+        assertEquals("DISCONNECTED", state(store, flow.web(), root));
+        try (var c = owner(db)) {
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.AiRememberedRefreshV1 WHERE ConnectionId='"+root+
+                    "' AND ConsumedAt IS NOT NULL AND RevokedAt IS NULL"));
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.AiRememberedRefreshV1 WHERE ConnectionId='"+root+
+                    "' AND ConsumedAt IS NULL AND RevokedAt IS NOT NULL"));
+        }
+    }
+
+    private void seed(UUID root, int generations, String currentRefresh) throws Exception {
+        try (var c = owner(db); var seed = c.prepareStatement(Files.readString(FIXTURE))) {
+            seed.setObject(1, root);
+            seed.setInt(2, generations);
+            seed.setBytes(3, AiOAuthCredentialStore.digest(currentRefresh));
+            seed.setQueryTimeout(45);
+            seed.execute();
+        }
+    }
+
+    private record Plan(long reads, long rowsRead, long writes, long cpuMs, long elapsedMs, String operators) {}
+    private static void collect(String xml, Map<String, Plan> result) throws Exception {
+        if (xml == null || !xml.contains("ShowPlanXML")) return;
+        var parser = DocumentBuilderFactory.newInstance();
+        parser.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        parser.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        parser.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        var doc = parser.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        var statements = doc.getElementsByTagName("StmtSimple");
+        for (int i = 0; i < statements.getLength(); i++) {
+            var statement = (Element)statements.item(i);
+            String sql = statement.getAttribute("StatementText").toUpperCase(Locale.ROOT);
+            String operation = sql.contains("INSERT DBO.ENTITYACTIONAUDITLOG") ? "AUDIT_INSERT"
+                    : sql.contains("UPDATE DBO.AIREMEMBEREDREFRESHV1") ? "REFRESH_UPDATE"
+                    : sql.contains("UPDATE DBO.AIDELEGATIONGRANT") ? "ORIGINAL_OR_BASELINE_GRANT_UPDATE"
+                    : sql.contains("UPDATE G SET REVOKEDAT") ? "LIVE_LEAF_GRANT_UPDATE"
+                    : sql.contains("UPDATE S SET REVOKEDAT") ? "SESSION_UPDATE"
+                    : sql.contains("UPDATE C SET REVOKEDAT") && sql.contains("AIREMEMBEREDACCESSV1") ? "ACCESS_UPDATE"
+                    : sql.contains("UPDATE C SET REVOKEDAT") && sql.contains("AICIMDCREDENTIALV1") ? "CIMD_UPDATE" : null;
+            if (operation == null) continue;
+            var counters = statement.getElementsByTagName("RunTimeCountersPerThread");
+            if (counters.getLength() == 0) continue; // A trigger or nested plan may be compile-only.
+            long reads=0, rows=0, writes=0;
+            for (int j=0;j<counters.getLength();j++) {
+                var counter=(Element)counters.item(j);
+                reads+=number(counter,"ActualLogicalReads");
+                rows+=number(counter,"ActualRowsRead");
+                writes+=number(counter,"ActualLogicalWrites");
+            }
+            var operators = new java.util.TreeSet<String>();
+            var rels=statement.getElementsByTagName("RelOp");
+            for (int j=0;j<rels.getLength();j++) {
+                String op=((Element)rels.item(j)).getAttribute("PhysicalOp");
+                if(op.matches("(?:Index|Clustered Index) (?:Scan|Seek|Update|Insert)|Table (?:Scan|Insert|Update)|Filter|Nested Loops|Hash Match|Sort"))
+                    operators.add(op);
+            }
+            var times=statement.getElementsByTagName("QueryTimeStats");
+            var time=times.getLength()==0 ? null : (Element)times.item(0);
+            result.put(operation,new Plan(reads,rows,writes,number(time,"CpuTime"),number(time,"ElapsedTime"),String.join("/",operators)));
+        }
+    }
+    private static long number(Element element, String property) {
+        if (element==null || !element.hasAttribute(property)) return 0;
+        return Long.parseLong(element.getAttribute(property));
+    }
+}
