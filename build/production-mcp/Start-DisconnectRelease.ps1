@@ -30,8 +30,7 @@ $candidateApiHash = 'AB95D7843CEC75E9299B1BB5E6DA551F6C984D71F31526845DEE176AB50
 $candidateWebHash = 'E4A7984E10CBFB5D638387D9404B10600CB09828E67AD46BB89187E3B3AD0E58'
 $catalogHash = '9E70E4A006F70BBBDD049560BD2AB98FEC1A5F8AB77C492C9370960A7DAAF724'
 $sqlPath = Join-Path $root 'docs/sql/ai-integration'
-$catalogBatch = Read-DisconnectCatalogBatch (Join-Path $sqlPath 'until-revoked-disconnect-catalog-check.sql') $catalogHash
-$controlsBatch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tenant-settings/controls.sql'))
+$releaseCheck = 'ReviewedSqlBatches'
 $client = $null
 $publicClient = $null
 $credential = $null
@@ -49,10 +48,12 @@ function Open-ReleaseSql {
     }
 }
 function Read-Catalog {
+    $script:releaseCheck = 'SqlCatalog'
     Open-ReleaseSql
     Invoke-DisconnectSql $catalogBatch $credential { param($reader) Read-DisconnectCatalogResult $reader }
 }
 function Read-Controls($Expected = $null, $To = [DBNull]::Value) {
+    $script:releaseCheck = 'SqlControls'
     Open-ReleaseSql
     $from = [DBNull]::Value
     $version = [DBNull]::Value
@@ -91,13 +92,27 @@ function Invoke-PrivateConfigurationApi([string]$Method,[string]$Uri,$Body=$null
         }
         $response = $client.Send($request)
         try {
-            if (-not $response.IsSuccessStatusCode) { throw 'AZURE_RELEASE_HTTP_FAILED' }
+            if (-not $response.IsSuccessStatusCode) {
+                throw [Net.Http.HttpRequestException]::new('AZURE_RELEASE_HTTP_FAILED', $null, $response.StatusCode)
+            }
             $raw = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-            if ($raw) { return ConvertFrom-Json -InputObject $raw -AsHashtable -DateKind String }
+            if ($raw) {
+                $result = ConvertFrom-Json -InputObject $raw -AsHashtable -DateKind String
+                if ($key -ceq "POST $scm/api/command" -and $result -is [Collections.IDictionary] -and
+                    ($result['ExitCode'] -is [int] -or $result['ExitCode'] -is [long]) -and
+                    $result['ExitCode'] -ne 0 -and $result['ExitCode'] -ge [int]::MinValue -and
+                    $result['ExitCode'] -le [int]::MaxValue) {
+                    $failure = [InvalidOperationException]::new('SCM_PROJECTION_FAILED')
+                    $failure.Data['ShaleScmExitCode'] = [int]$result['ExitCode']
+                    throw $failure
+                }
+                return $result
+            }
         } finally { $response.Dispose() }
     } finally { $request.Dispose() }
 }
 function Get-ReleaseStartup {
+    $script:releaseCheck = 'ApiStartup'
     $site = Invoke-PrivateConfigurationApi 'GET' ($arm+'?api-version=2024-11-01')
     $web = (Invoke-PrivateConfigurationApi 'GET' "$arm/config/web?api-version=2024-11-01").properties
     if ($site.id -ine $appId -or $site.properties.state -cne 'Running' -or -not $site.properties.httpsOnly -or
@@ -106,14 +121,18 @@ function Get-ReleaseStartup {
     return [string]$web.appCommandLine
 }
 function Get-ReleaseJarHash([string]$Name,[switch]$AllowMissing) {
+    $script:releaseCheck = 'ApiArtifactReadback'
     if ($Name -cnotmatch '^shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar$') { throw 'JAR_NAME_REFUSED' }
     $path = "/home/site/wwwroot/$Name"
-    $read = (Invoke-PilotScm "if test -f $path && test ! -L $path; then sha256sum $path; elif test ! -e $path && test ! -L $path; then printf ABSENT; else exit 1; fi").Trim()
+    # Kudu starts the named executable. Only /bin/sh interprets the guarded conditional.
+    $guard = "if test -f $path && test ! -L $path; then sha256sum $path; elif test ! -e $path && test ! -L $path; then printf ABSENT; else exit 1; fi"
+    $read = (Invoke-PilotScm ('/bin/sh -c "' + $guard + '"')).Trim()
     if ($AllowMissing -and $read -ceq 'ABSENT') { return 'ABSENT' }
     if ($read -cnotmatch ('^[a-f0-9]{64}  ' + [regex]::Escape($path) + '$')) { throw 'JAR_READBACK_REQUIRED' }
     return $read.Substring(0,64).ToUpperInvariant()
 }
 function Copy-ReleaseOriginal([string]$Name,[string]$Destination) {
+    $script:releaseCheck = 'OriginalApiDownload'
     $response = $client.GetAsync("$scm/api/vfs/site/wwwroot/$Name",[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
     try {
         if (-not $response.IsSuccessStatusCode) { throw 'ORIGINAL_DOWNLOAD_FAILED' }
@@ -124,6 +143,7 @@ function Copy-ReleaseOriginal([string]$Name,[string]$Destination) {
     Assert-DisconnectReleaseHash $Destination $previousHash
 }
 function Publish-ReleaseJar {
+    $script:releaseCheck = 'CandidateApiUpload'
     $file = Join-Path $state 'candidate-api.jar'
     $stream = [IO.File]::Open($file,'Open','Read','Read')
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Put,"$scm/api/vfs/site/wwwroot/$($plan.CandidateName)")
@@ -140,6 +160,7 @@ function Publish-ReleaseJar {
     } finally { $request.Dispose() }
 }
 function Get-ReleaseWebsite {
+    $script:releaseCheck = 'WebResourceDiscovery'
     $sites = @(Invoke-HermesAzureRaw @('staticwebapp','list','--subscription',$subscription,'-o','json',
         '--query',"[?starts_with(defaultHostname,'proud-water-049dc3010.')].{Id:id,Name:name,Group:resourceGroup,Host:defaultHostname}") | ConvertFrom-Json)
     if ($sites.Count -ne 1 -or $sites[0].Name -cnotmatch '^[a-zA-Z0-9-]+$' -or
@@ -148,6 +169,7 @@ function Get-ReleaseWebsite {
         throw 'REVIEWED_WEB_RESOURCE_REQUIRED'
     }
     $site = $sites[0]
+    $script:releaseCheck = 'WebDomainReadback'
     $domains = @(Invoke-HermesAzureRaw @('staticwebapp','hostname','list','--name',$site.Name,'--resource-group',
         $site.Group,'--subscription',$subscription,'--query','[].name','-o','json') | ConvertFrom-Json)
     if ($domains -inotcontains 'app.myshale.com' -or ($plan -and $plan.WebResource -ine $site.Id)) {
@@ -156,6 +178,7 @@ function Get-ReleaseWebsite {
     return $site
 }
 function Test-HostedManifest($Manifest) {
+    $script:releaseCheck = 'HostedWebManifest'
     foreach ($name in @('index.html') + @($Manifest.Keys | Where-Object { $_ -cnotin @('index.html','staticwebapp.config.json') })) {
         $relative = if ($name -ceq 'index.html') { '/' } else { '/'+$name }
         $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get,($webOrigin+$relative+'?release-check='+[guid]::NewGuid().ToString('N')))
@@ -178,6 +201,7 @@ function Confirm-ReleaseWeb([string]$Which) {
     $null = Get-ReleaseWebsite
     $hash = if ($Which -ceq 'candidate') { $plan.WebSHA256 } else { $plan.PreviousWebSHA256 }
     $archive = Join-Path $state "$Which-web.zip"
+    $script:releaseCheck = 'WebArchiveValidation'
     if (-not (Test-HostedManifest (Get-DisconnectReleaseWebManifest $archive $hash))) { throw 'HOSTED_WEB_HASH_MISMATCH' }
 }
 function Wait-ReleaseWeb([string]$Which) {
@@ -191,16 +215,19 @@ function Wait-ReleaseWeb([string]$Which) {
 }
 function Publish-ReleaseWeb([string]$Which) {
     $site = Get-ReleaseWebsite
+    $script:releaseCheck = 'WebArchiveValidation'
     $archive = Join-Path $state "$Which-web.zip"
     $hash = if ($Which -ceq 'candidate') { $plan.WebSHA256 } else { $plan.PreviousWebSHA256 }
     $null = Get-DisconnectReleaseWebManifest $archive $hash
     $directory = Join-Path $state ('web-stage-'+[guid]::NewGuid().ToString('N'))
+    $script:releaseCheck = 'WebDeploymentCredential'
     $swa = Get-Command swa.cmd -CommandType Application | Select-Object -First 1
     $token = (Invoke-HermesAzureRaw @('staticwebapp','secrets','list','--name',$site.Name,'--resource-group',
         $site.Group,'--subscription',$subscription,'--query','properties.apiKey','-o','tsv')).Trim()
     if ($token -cnotmatch '^[a-zA-Z0-9._+/=-]{25,1024}$') { throw 'WEB_RESOURCE_TOKEN_REQUIRED' }
     if (Test-Path Env:SWA_CLI_DEPLOYMENT_TOKEN) { throw 'INHERITED_WEB_DEPLOYMENT_TOKEN_REFUSED' }
     try {
+        $script:releaseCheck = 'WebPublication'
         [IO.Compression.ZipFile]::ExtractToDirectory($archive,$directory)
         $env:SWA_CLI_DEPLOYMENT_TOKEN = $token
         # The archive has already been built. Retain the token in the child environment only.
@@ -250,6 +277,7 @@ function Get-ReleaseApi {
         default { throw 'STARTUP_POINTER_DRIFT' }
     }
     if ((Get-ReleaseJarHash $expected[1]) -cne $expected[2]) { throw 'RUNNING_POINTER_ARTIFACT_DRIFT' }
+    $script:releaseCheck = 'ApiConfiguration'
     $fingerprint = Get-SettingsFingerprint (Get-PilotSettings)
     $appState = switch -CaseSensitive ($fingerprint) {
         $plan.OnFingerprint { 'ON'; break }
@@ -261,6 +289,7 @@ function Get-ReleaseApi {
 function Assert-ReleaseApi([string]$App,[string]$Artifact = '') {
     $live = Get-ReleaseApi
     if ($live.App -cne $App -or ($Artifact -and $live.Artifact -cne $Artifact)) { throw 'APP_STATE_DRIFT' }
+    $script:releaseCheck = 'ApiHealthAndServing'
     if ($App -ceq 'OFF') {
         Assert-PilotOffHttp
         if ((Invoke-PilotHttp '/mcp' 'POST' @{}).Status -ne 404 -or
@@ -274,36 +303,51 @@ function Assert-ReleaseApi([string]$App,[string]$Artifact = '') {
     }
 }
 function Invoke-ReleaseMutation([scriptblock]$Check,[scriptblock]$Write,[scriptblock]$Verify) {
+    $script:releaseCheck = 'ReleaseIntent'
     if (Has-ReleaseState "$Stage-intent") { throw 'PREVIOUS_ATTEMPT_RECONCILE_NO_RETRY' }
     & $Check
+    $script:releaseCheck = 'OperatorApproval'
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $answer = Read-Host "Type SHALE_PR2025_$Stage to authorize this single production mutation"
     if ($clock.Elapsed.TotalMinutes -gt 15) { throw 'EXPLICIT_RELEASE_STAGE_APPROVAL_REQUIRED' }
     Invoke-ApprovedDisconnectReleaseStep $Stage $answer $Check {
+        $script:releaseCheck = 'ReleaseIntent'
         Save-ReleaseState "$Stage-intent" @{Stage=$Stage; Utc=[datetime]::UtcNow.ToString('o'); Source=$ReviewedCommit}
         Write-Host "$Stage attempt recorded"
-    } $Write {
+    } {
+        $script:releaseCheck = 'ReleaseWrite'
+        & $Write
+    } {
+        $script:releaseCheck = 'ReleaseReadback'
         & $Verify
+        $script:releaseCheck = 'ReleaseReceipt'
         Save-ReleaseState "$Stage-complete" @{Stage=$Stage; Utc=[datetime]::UtcNow.ToString('o'); Source=$ReviewedCommit}
     }
     Write-Output "$Stage verified"
 }
 function Capture-Release {
+    $script:releaseCheck = 'CaptureState'
     if (Has-ReleaseState 'plan') { throw 'CAPTURE_ALREADY_PRESENT' }
+    $script:releaseCheck = 'CandidateArtifactPins'
     if ($ApiSHA256 -cne $candidateApiHash -or $WebSHA256 -cne $candidateWebHash) { throw 'REVIEWED_RELEASE_ARTIFACT_REQUIRED' }
+    $script:releaseCheck = 'CandidateApiArtifact'
     Assert-DisconnectReleaseHash $ApiJar $ApiSHA256
+    $script:releaseCheck = 'CandidateWebArchive'
     $candidateWeb = Get-DisconnectReleaseWebManifest $WebZip $WebSHA256
+    $script:releaseCheck = 'RollbackWebArchive'
     $priorWeb = Get-DisconnectReleaseWebManifest $PreviousWebZip $PreviousWebSHA256
     if ($candidateWeb['index.html'] -ceq $priorWeb['index.html'] -or $ApiSHA256 -ceq $previousHash) { throw 'DISTINCT_RELEASE_ARTIFACTS_REQUIRED' }
     $website = Get-ReleaseWebsite
     if (-not (Test-HostedManifest $priorWeb)) { throw 'ORIGINAL_WEB_HASH_MISMATCH' }
     $startup = Get-ReleaseStartup
+    $script:releaseCheck = 'ApiStartupPointer'
     $old = Get-TenantSettingsResumeJar $startup
     $new = "shale-mcp-pr2025-$($ApiSHA256.ToLowerInvariant()).jar"
     $wanted = $startup.Replace("/home/site/wwwroot/$old","/home/site/wwwroot/$new")
     if ((Get-TenantSettingsResumeJar $wanted) -cne $new -or (Get-ReleaseJarHash $old) -cne $previousHash) {
         throw 'ORIGINAL_API_HASH_MISMATCH'
     }
+    $script:releaseCheck = 'ApiConfiguration'
     $on = Get-PilotSettings
     $fixed = @{SPRING_PROFILES_ACTIVE='azure'; SHALE_AI_CIMD_CONTRACTVERSION='UNTIL_REVOKED_V1';
         SHALE_AI_DATA_CONTRACTVERSION='V2'; SHALE_AI_DATA_DATABASE='Shale'; SHALE_AI_OAUTH_IDENTITY='PRODUCTION';
@@ -313,6 +357,7 @@ function Capture-Release {
         if ($key -imatch '^(JAVA_OPTS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|SPRING_APPLICATION_JSON|SPRING_CONFIG_.*|SPRING_MAIN_.*)$' -and
             $on[$key]) { throw 'PRODUCTION_API_OVERRIDE_REQUIRES_REVIEW' }
     }
+    $script:releaseCheck = 'AppOffProjection'
     $off = New-TenantSettingsAppProjection $on $false ''
     Assert-TenantSettingsResumeOff $off
     $sql = Read-Controls
@@ -323,18 +368,21 @@ function Capture-Release {
         PolicyDigest=$sql.PolicyDigest; WebResource=$website.Id; WebSHA256=$WebSHA256; PreviousWebSHA256=$PreviousWebSHA256}
     Assert-ReleaseApi 'ON' 'Original'
     Copy-ReleaseOriginal $old (Join-Path $state 'original-api.jar')
+    $script:releaseCheck = 'LocalArtifactBackup'
     foreach ($item in @(@($ApiJar,'candidate-api.jar',$ApiSHA256),@($WebZip,'candidate-web.zip',$WebSHA256),
             @($PreviousWebZip,'original-web.zip',$PreviousWebSHA256))) {
         $destination = Join-Path $state $item[1]
         [IO.File]::Copy((Resolve-Path -LiteralPath $item[0]).Path,$destination,$false)
         Assert-DisconnectReleaseHash $destination $item[2]
     }
+    $script:releaseCheck = 'WorkerReadback'
     $worker = Get-PilotWorker @{} -CaptureOnly
     Save-ReleaseState 'original-worker' @{Offsets=($worker.Offsets | ConvertTo-Json -Compress -Depth 5)}
     Assert-ReleaseApi 'ON' 'Original'
     Confirm-ReleaseWeb 'original'
     $null = Read-Controls $sql
     if ((Read-Catalog) -cne 'V1') { throw 'INITIAL_SQL_BASELINE_REQUIRED' }
+    $script:releaseCheck = 'ProtectedBaseline'
     Save-ReleaseState 'app-on' $on
     Save-ReleaseState 'app-off' $off
     Save-ReleaseControls 'sql-original' $sql
@@ -352,6 +400,7 @@ function Set-ReleaseAppOff {
     } {
         $script:offOffsets = (Get-PilotWorker @{} -CaptureOnly).Offsets
         if ((Get-ReleaseApi).App -cne 'ON') { throw 'APP_SETTINGS_DRIFT' }
+        $script:releaseCheck = 'ApiSettingsWrite'
         Write-PilotSettings (Read-ReleaseState 'app-off')
     } {
         Wait-PilotBoot $false -FailOnFatal -AllowWarmup
@@ -381,34 +430,47 @@ function Set-ReleasePointer([string]$From,[string]$To) {
     Assert-ReleaseApi 'OFF' $From
     if ((Get-ReleaseStartup) -cne $plan[($From+'Startup')]) { throw 'STARTUP_POINTER_DRIFT' }
     $script:offOffsets = (Get-PilotWorker @{} -CaptureOnly).Offsets
+    $script:releaseCheck = 'ApiStartupWrite'
     $null = Invoke-PrivateConfigurationApi 'PATCH' "$arm/config/web?api-version=2024-11-01" @{properties=@{appCommandLine=$plan[($To+'Startup')]}}
 }
 
 try {
+    $catalogBatch = Read-DisconnectCatalogBatch (Join-Path $sqlPath 'until-revoked-disconnect-catalog-check.sql') $catalogHash
+    $controlsBatch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tenant-settings/controls.sql'))
+    $releaseCheck = 'EvidenceDirectory'
     $state = (Resolve-Path -LiteralPath $StateDirectory).Path
     if (-not $IsWindows -or (Split-Path $state -Parent) -ine 'C:\ShalePrivateEvidence\PR2023-production-20261215-094315' -or
         (Split-Path $state -Leaf) -cnotmatch '^pr2025-[a-f0-9]{32}$') { throw 'PRIVATE_STATE_PATH_REQUIRED' }
     foreach ($path in @('C:\ShalePrivateEvidence',(Split-Path $state -Parent),$state)) {
         if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'PRIVATE_STATE_PATH_REQUIRED' }
     }
+    $releaseCheck = 'EvidenceAcl'
     if ($Stage -ceq 'Capture') { Protect-ProductionStandingDirectory -SettingsDirectory $state -DisconnectRelease }
     if (-not (Get-Acl -LiteralPath $state).AreAccessRulesProtected) { throw 'PRIVATE_STATE_ACL_REQUIRED' }
     $binding = "ShaleDisconnectReleaseV1|$appId|$(Split-Path $state -Leaf)"
+    $releaseCheck = 'ReviewedCheckout'
     $git = Get-TenantSettingsGit
     if ((Get-TenantSettingsCheckout $git $root -RequireClean) -cne $ReviewedCommit) { throw 'REVIEWED_RELEASE_SOURCE_REQUIRED' }
-    foreach ($path in @((Join-Path $state 'operator.lock'),(Join-Path $root 'work/production-mcp-installation.lock'),
-            (Join-Path $root 'work/production-mcp-inventory.lock'))) {
+    $lockPaths = [ordered]@{
+        EvidenceLock=(Join-Path $state 'operator.lock')
+        InstallationLock=(Join-Path $root 'work/production-mcp-installation.lock')
+        InventoryLock=(Join-Path $root 'work/production-mcp-inventory.lock')
+    }
+    foreach ($releaseCheck in $lockPaths.Keys) {
+        $path = $lockPaths[$releaseCheck]
         if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw 'PRIVATE_STATE_PATH_REQUIRED'
         }
         $locks.Add([IO.File]::Open($path,'OpenOrCreate','ReadWrite','None'))
     }
     if ($Stage -cne 'Capture') {
+        $releaseCheck = 'ProtectedBaseline'
         $plan = Read-ReleaseState 'plan'
         if ($plan.Source -cne $ReviewedCommit -or $plan.CandidateSHA256 -cne $candidateApiHash -or
             $plan.WebSHA256 -cne $candidateWebHash) { throw 'REVIEWED_RELEASE_SOURCE_REQUIRED' }
     }
     if ($Stage -cnotin @('InspectSql','RecoverSqlOff')) {
+        $releaseCheck = 'HttpClientSetup'
         $publicHandler = [Net.Http.HttpClientHandler]::new()
         $publicHandler.AllowAutoRedirect = $false; $publicHandler.UseCookies = $false
         $publicHandler.AutomaticDecompression = [Net.DecompressionMethods]::All
@@ -418,7 +480,10 @@ try {
         $armHandler.AllowAutoRedirect = $false; $armHandler.UseCookies = $false
         $client = [Net.Http.HttpClient]::new($armHandler)
         $client.Timeout = [TimeSpan]::FromMinutes(10)
-        if ($Stage -cne 'InspectWeb') { Update-ProductionPilotAzureToken }
+        if ($Stage -cne 'InspectWeb') {
+            $releaseCheck = 'AzureArmToken'
+            Update-ProductionPilotAzureToken
+        }
     }
     switch -CaseSensitive ($Stage) {
         'Capture' { Capture-Release }
@@ -480,7 +545,10 @@ try {
                 Assert-ReleaseSql $false 'V1'
                 Confirm-ReleaseWeb 'candidate'
                 if ($ObservedWorkerSHA256 -cne $plan.CandidateSHA256) { throw 'INDEPENDENT_SERVING_WORKER_HASH_REQUIRED' }
-            } { Invoke-DisconnectSql $batch $credential } { Assert-ReleaseSql $false 'V2' }
+            } {
+                $script:releaseCheck = 'SqlCatalogUpgrade'
+                Invoke-DisconnectSql $batch $credential
+            } { Assert-ReleaseSql $false 'V2' }
         }
         'SqlOn' {
             $before = Read-ReleaseControls 'SqlOff-controls'
@@ -507,6 +575,7 @@ try {
             } {
                 $script:activationOffsets = (Get-PilotWorker @{} -CaptureOnly).Offsets
                 Assert-ReleaseApi 'OFF' 'Candidate'
+                $script:releaseCheck = 'ApiSettingsWrite'
                 Write-PilotSettings (Read-ReleaseState 'app-on')
             } {
                 Wait-PilotBoot $true -FailOnFatal
@@ -532,7 +601,10 @@ try {
             Invoke-ReleaseMutation {
                 Assert-ReleaseApi 'OFF'
                 Assert-ReleaseSql $false 'V2'
-            } { Invoke-DisconnectSql $batch $credential } { Assert-ReleaseSql $false 'V1' }
+            } {
+                $script:releaseCheck = 'SqlCatalogRestore'
+                Invoke-DisconnectSql $batch $credential
+            } { Assert-ReleaseSql $false 'V1' }
         }
         'RestoreApi' {
             Invoke-ReleaseMutation {
@@ -555,14 +627,7 @@ try {
         }
     }
 } catch {
-    $code = $_.Exception.Message
-    if ($code -cin @('EXPLICIT_RELEASE_STAGE_APPROVAL_REQUIRED','PREVIOUS_ATTEMPT_RECONCILE_NO_RETRY',
-            'RELEASE_OUTCOME_REQUIRES_INDEPENDENT_READBACK','REVIEWED_RELEASE_SOURCE_REQUIRED',
-            'REVIEWED_RELEASE_ARTIFACT_REQUIRED','ORIGINAL_WEB_HASH_MISMATCH','ORIGINAL_API_HASH_MISMATCH',
-            'APP_SETTINGS_DRIFT','STARTUP_POINTER_DRIFT','SQL_CONTROLS_OR_VARIANT_DRIFT','HOSTED_WEB_HASH_MISMATCH',
-            'CURRENT_OFF_ATTESTATION_REQUIRED','NATIVE_VERIFIER_DID_NOT_ATTEST','TENANT_POLICY_DRIFT',
-            'RECOVERY_REQUIRES_INDEPENDENT_CURRENT_PRODUCT_VERSION','INDEPENDENT_SERVING_WORKER_HASH_REQUIRED')) { throw $code }
-    throw 'RELEASE_STAGE_FAILED_CHECK_READ_ONLY_STATE'
+    throw (Format-DisconnectReleaseFailure $Stage $releaseCheck $_)
 } finally {
     if ($null -ne $client) { $client.Dispose() }
     if ($null -ne $publicClient) { $publicClient.Dispose() }

@@ -61,6 +61,74 @@ $runner = Join-Path $PSScriptRoot 'Start-DisconnectRelease.ps1'
 $errors = $null
 $parsed = [Management.Automation.Language.Parser]::ParseFile($runner,[ref]$null,[ref]$errors)
 if ($errors.Count) { throw 'Release runner parse failed' }
+$hashProbe = $parsed.Find({
+    $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -ceq 'Get-ReleaseJarHash'
+}, $false)
+. ([scriptblock]::Create($hashProbe.Extent.Text))
+
+$scm = 'https://synthetic.invalid'
+$scmResult = @{Calls=0; Mode='Existing'}
+function Invoke-PilotScm([string]$Command) {
+    $scmResult.Calls++
+    if (-not $Command.StartsWith('/bin/sh -c "if test -f /home/site/wwwroot/', [StringComparison]::Ordinal) -or
+        -not $Command.Contains('test ! -L /home/site/wwwroot/') -or -not $Command.EndsWith('; else exit 1; fi"')) {
+        throw 'KUDU_REQUIRES_AN_EXECUTABLE'
+    }
+    switch ($scmResult.Mode) {
+        'Existing' { return ('a'*64+'  /home/site/wwwroot/shale-synthetic.jar') }
+        'Missing' { return 'ABSENT' }
+        'Refused' { throw 'SCM_PROJECTION_FAILED' }
+    }
+}
+if ((Get-ReleaseJarHash 'shale-synthetic.jar') -cne ('A'*64)) { throw 'Kudu hash readback failed' }
+$scmResult.Mode = 'Missing'
+if ((Get-ReleaseJarHash 'shale-synthetic.jar' -AllowMissing) -cne 'ABSENT') { throw 'Expected absent candidate' }
+Expect-Denial { Get-ReleaseJarHash 'shale-synthetic.jar' } 'JAR_READBACK_REQUIRED'
+$scmResult.Mode = 'Refused'
+Expect-Denial { Get-ReleaseJarHash 'shale-synthetic.jar' -AllowMissing } 'SCM_PROJECTION_FAILED'
+$calls = $scmResult.Calls
+Expect-Denial { Get-ReleaseJarHash 'shale-a.jar;unexpected' } 'JAR_NAME_REFUSED'
+if ($scmResult.Calls -ne $calls) { throw 'Untrusted file name reached Kudu' }
+
+try {
+    $failure = [InvalidOperationException]::new('SCM_PROJECTION_FAILED', [InvalidOperationException]::new('private-stderr-token'))
+    $failure.Data['ShaleScmExitCode'] = 127
+    $failure.Data['private-response'] = 'private-response-body'
+    throw $failure
+} catch {
+    $diagnostic = Format-DisconnectReleaseFailure 'Capture' 'ApiArtifactReadback' $_
+    if ($diagnostic -cnotmatch '^RELEASE_STAGE_FAILED stage=Capture check=ApiArtifactReadback code=SCM_PROJECTION_FAILED category=\w+ scmExit=127$') {
+        throw 'Expected sanitized Kudu diagnostics'
+    }
+}
+foreach ($check in @('AzureArmToken','CandidateApiArtifact','CandidateWebArchive','RollbackWebArchive',
+        'WebResourceDiscovery','HostedWebManifest','ApiStartupPointer','ApiConfiguration')) {
+    try { throw [InvalidOperationException]::new('private-credential') } catch {
+        $diagnostic = Format-DisconnectReleaseFailure 'Capture' $check $_
+        if (-not $diagnostic.Contains("stage=Capture check=$check code=RELEASE_PREREQUISITE_FAILED") -or
+            $diagnostic.Contains('private-credential')) { throw 'Unsafe or unidentified capture prerequisite diagnostic' }
+    }
+}
+try { throw [IO.IOException]::new('private-lock-path', -2147024864) } catch {
+    $diagnostic = Format-DisconnectReleaseFailure 'Capture' 'InstallationLock' $_
+    if ($diagnostic -cnotmatch '^RELEASE_STAGE_FAILED stage=Capture check=InstallationLock code=RELEASE_LOCK_IN_USE category=\w+$') {
+        throw 'Expected sanitized lock contention'
+    }
+}
+$ambiguousReported = $false
+try {
+    Invoke-ApprovedDisconnectReleaseStep 'StageApi' 'SHALE_PR2025_StageApi' {} {} {
+        throw [Net.Http.HttpRequestException]::new('AZURE_RELEASE_HTTP_FAILED',
+            [InvalidOperationException]::new('private-response-body'), [Net.HttpStatusCode]::Forbidden)
+    } {}
+} catch {
+    $diagnostic = Format-DisconnectReleaseFailure 'StageApi' 'CandidateApiUpload' $_
+    if ($diagnostic -cnotmatch '^RELEASE_STAGE_FAILED stage=StageApi check=CandidateApiUpload code=RELEASE_OUTCOME_REQUIRES_INDEPENDENT_READBACK category=\w+ underlying=AZURE_RELEASE_HTTP_FAILED httpStatus=403$') {
+        throw 'Expected ambiguous write diagnostic with sanitized cause'
+    }
+    $ambiguousReported = $true
+}
+if (-not $ambiguousReported) { throw 'Ambiguous write fault went unreported' }
 $outerTry = $parsed.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.TryStatementAst] } | Select-Object -Last 1
 $stageSwitch = $outerTry.Body.Statements | Where-Object { $_ -is [Management.Automation.Language.SwitchStatementAst] }
 $dispatch = [scriptblock]::Create($stageSwitch.Extent.Text)

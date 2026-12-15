@@ -51,5 +51,70 @@ function Invoke-ApprovedDisconnectReleaseStep([string]$Stage, [string]$Approval,
     try {
         & $Write
         & $Readback
-    } catch { throw 'RELEASE_OUTCOME_REQUIRES_INDEPENDENT_READBACK' }
+    } catch {
+        throw [InvalidOperationException]::new('RELEASE_OUTCOME_REQUIRES_INDEPENDENT_READBACK', $_.Exception)
+    }
+}
+
+function Format-DisconnectReleaseFailure([string]$Stage, [string]$Check,
+    [Management.Automation.ErrorRecord]$Failure) {
+    $known = @(
+        'PRIVATE_STATE_PATH_REQUIRED','PRIVATE_STATE_ACL_REQUIRED','PRIVATE_DIRECTORY_SCOPE_REQUIRED',
+        'REVIEWED_RELEASE_SOURCE_REQUIRED','GIT_APPLICATION_NOT_FOUND','GIT_ROOT_MISMATCH','GIT_TRACKED_CHANGES',
+        'WINDOWS_AZURE_CLI_REQUIRED','EXISTING_AZURE_SIGNIN_REQUIRED','HERMES_AZURE_FAILED',
+        'HERMES_AZURE_TIMEOUT','HERMES_AZURE_PROCESS_FAILED','RELEASE_TARGET_REFUSED','AZURE_RELEASE_HTTP_FAILED',
+        'REVIEWED_RELEASE_ARTIFACT_REQUIRED','WEB_ARCHIVE_BOUND','WEB_ARCHIVE_PATH_REJECTED','WEB_ARCHIVE_ROOT_REQUIRED',
+        'DISTINCT_RELEASE_ARTIFACTS_REQUIRED','REVIEWED_WEB_RESOURCE_REQUIRED','REVIEWED_WEB_DOMAIN_REQUIRED',
+        'ORIGINAL_WEB_HASH_MISMATCH','HOSTED_WEB_HASH_MISMATCH','WEB_RESOURCE_TOKEN_REQUIRED','WEB_PUBLISH_FAILED',
+        'INHERITED_WEB_DEPLOYMENT_TOKEN_REFUSED','REVIEWED_RUNNING_PRODUCTION_HOST_REQUIRED','REVIEWED_RESUME_STARTUP_REQUIRED',
+        'STARTUP_POINTER_DRIFT','JAR_NAME_REFUSED','JAR_READBACK_REQUIRED','SCM_PROJECTION_FAILED','ORIGINAL_API_HASH_MISMATCH',
+        'RUNNING_POINTER_ARTIFACT_DRIFT','CANDIDATE_REMOTE_HASH_MISMATCH','ORIGINAL_REMOTE_JAR_MISMATCH',
+        'CANDIDATE_ALREADY_STAGED','IMMUTABLE_UPLOAD_FAILED','ORIGINAL_DOWNLOAD_FAILED',
+        'PRODUCTION_API_CONFIGURATION_DRIFT','PRODUCTION_API_OVERRIDE_REQUIRES_REVIEW','REVIEWED_RESUME_OFF_BASELINE_REQUIRED',
+        'REVIEWED_SERVING_FLAGS_REQUIRED','APP_SETTINGS_DRIFT','APP_STATE_DRIFT','API_OFF_ROUTES_NOT_CONFIRMED',
+        'MUTATION_REQUIRES_APP_OFF','MCP_READY_REQUIRED','ORDINARY_API_HEALTH_FAILED','RESIDENT_STARTUP_OR_OFF_TIMEOUT',
+        'INITIAL_SQL_BASELINE_REQUIRED','CONTROL_READBACK_REQUIRED','SQL_CONTROLS_OR_VARIANT_DRIFT','TENANT_POLICY_DRIFT',
+        'CATALOG_RESULT_REJECTED','CATALOG_FINDINGS_REJECTED','OWNER_CREDENTIAL_REQUIRED',
+        'CAPTURE_ALREADY_PRESENT','FRESH_WINDOWS_SETTINGS_BACKUP_REQUIRED','SETTINGS_BACKUP_ROUNDTRIP_FAILED',
+        'SETTINGS_BACKUP_BINDING_REFUSED','ATTESTATION_ALREADY_RECORDED','CURRENT_OFF_ATTESTATION_REQUIRED',
+        'NATIVE_VERIFIER_DID_NOT_ATTEST','RECOVERY_REQUIRES_INDEPENDENT_CURRENT_PRODUCT_VERSION',
+        'INDEPENDENT_SERVING_WORKER_HASH_REQUIRED','EXPLICIT_RELEASE_STAGE_APPROVAL_REQUIRED',
+        'PREVIOUS_ATTEMPT_RECONCILE_NO_RETRY','RELEASE_OUTCOME_REQUIRES_INDEPENDENT_READBACK'
+    )
+    $code = $null
+    $underlying = $null
+    $category = [string]$Failure.CategoryInfo.Category
+    $httpStatus = $null
+    $scmExit = $null
+    $sqlNumber = $null
+    $fileLockCode = $null
+    for ($cause = $Failure.Exception; $cause; $cause = $cause.InnerException) {
+        if ($cause.Message -cin $known) {
+            if (-not $code) { $code = $cause.Message }
+            elseif (-not $underlying -and $cause.Message -cne $code) { $underlying = $cause.Message }
+        }
+        if ($cause -is [Net.Http.HttpRequestException] -and $null -ne $cause.StatusCode) {
+            $httpStatus = [int]$cause.StatusCode
+        }
+        if ($cause -is [Data.SqlClient.SqlException]) { $sqlNumber = $cause.Number }
+        if ($cause.Data.Contains('ShaleScmExitCode') -and $cause.Data['ShaleScmExitCode'] -is [int]) {
+            $scmExit = $cause.Data['ShaleScmExitCode']
+        }
+        if ($Check -cin @('EvidenceLock','InstallationLock','InventoryLock')) {
+            if ($cause -is [UnauthorizedAccessException]) { $fileLockCode = 'RELEASE_LOCK_ACCESS_DENIED' }
+            elseif ($cause -is [IO.IOException] -and ($cause.HResult -band 0xffff) -in @(32,33)) {
+                $fileLockCode = 'RELEASE_LOCK_IN_USE'
+            }
+        }
+    }
+    if (-not $code) {
+        $code = if ($fileLockCode) { $fileLockCode } else { 'RELEASE_PREREQUISITE_FAILED' }
+    }
+    # Stage and check originate in the runner. No error messages, commands, URIs or response text are relayed.
+    $result = "RELEASE_STAGE_FAILED stage=$Stage check=$Check code=$code category=$category"
+    if ($underlying) { $result += " underlying=$underlying" }
+    if ($null -ne $httpStatus) { $result += " httpStatus=$httpStatus" }
+    if ($null -ne $scmExit) { $result += " scmExit=$scmExit" }
+    if ($null -ne $sqlNumber) { $result += " sqlNumber=$sqlNumber" }
+    return $result
 }
