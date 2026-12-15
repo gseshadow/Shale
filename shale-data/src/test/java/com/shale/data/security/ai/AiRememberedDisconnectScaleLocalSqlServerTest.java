@@ -7,8 +7,12 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,175 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
     private static final int[] HISTORY = {1_000, 5_000, 10_000};
     private static final Path FIXTURE = Path.of("../build/sql-confinement/remembered-disconnect-scale-fixture.sql");
     private static final Path UPDATE = Path.of("../docs/sql/ai-integration/until-revoked-disconnect-v2.sql");
+    private static final Path CATALOG = UPDATE.resolveSibling("until-revoked-disconnect-catalog-check.sql");
+    private static final Path RESTORE = UPDATE.resolveSibling("until-revoked-disconnect-v2-restore-v1.sql");
+
+    @Test void catalogRoundTripPreservesV1BytesPermissionsReceiptsAndCommittedRevocation() throws Exception {
+        Map<String,String> receipts = originalReceipts();
+        assertEquals("V1", catalogVersion());
+        Map<String,Integer> ids = moduleIds();
+        setControls(false);
+        installDisconnectUpdate();
+        assertEquals("V2", catalogVersion());
+        setControls(true);
+        assertEquals(59800, assertThrows(SQLException.class, () -> runCatalogMutation(RESTORE)).getErrorCode());
+        assertEquals("V2", catalogVersion(), "Rejected live restore leaves the V2 catalog intact");
+
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var ownerStore = management(7, 72);
+        UUID root = ownerStore.list(flow.web()).getFirst().connectionId();
+        ownerStore.disconnect(flow.web(), root);
+
+        setControls(false);
+        runCatalogMutation(RESTORE);
+        runCatalogMutation(RESTORE);
+        assertEquals("V1", catalogVersion(), "The original verifier must accept the exact restored graph");
+        assertEquals(ids, moduleIds(), "Rollback must preserve SQL object identities and ACL attachment");
+        assertEquals(receipts, originalReceipts());
+        try (var c = owner(db)) {
+            sql(c, Files.readString(UPDATE.resolveSibling("until-revoked-mcp-v1-verify.sql")));
+            assertEquals(1, auditEvents(c, root, "DISCONNECTED"));
+        }
+        setControls(true);
+        externalAttestation().verify();
+        assertEquals("DISCONNECTED", state(ownerStore, flow.web(), root));
+        assertThrows(IllegalStateException.class,
+                () -> external("v2issuer", 7, 72).clientProof(tokens.refreshToken(), client, "REFRESH"));
+    }
+
+    @Test void optimizedDisconnectSerializesWithRefreshAndDeniesOtherOwners() throws Exception {
+        setControls(false);
+        installDisconnectUpdate();
+        setControls(true);
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var unaffected = dcrRedeem(client, dcrConsent(client, 7, 73));
+        var issuer = external("v2issuer", 7, 72);
+        var ownerStore = management(7, 72);
+        UUID root = ownerStore.list(flow.web()).getFirst().connectionId();
+        for (int tenant : new int[]{7, 8}) {
+            int otherUser = tenant == 7 ? 73 : 82;
+            var otherStore = management(tenant, otherUser);
+            UUID otherWeb = persistentWeb(tenant, otherUser);
+            assertTrue(otherStore.list(otherWeb).stream().noneMatch(row -> row.connectionId().equals(root)));
+            var denied = assertThrows(IllegalStateException.class, () -> otherStore.disconnect(otherWeb, root));
+            assertEquals(59101, assertInstanceOf(SQLException.class, denied.getCause()).getErrorCode());
+        }
+
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        Optional<AiOAuthCredentialStore.Tokens> winner;
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var rotation = workers.submit(() -> {
+                awaitStart(ready, start);
+                try {
+                    return Optional.of(issuer.refresh(tokens.refreshToken(), client, null, null, null, null));
+                } catch (IllegalStateException rejected) {
+                    int code = assertInstanceOf(SQLException.class, rejected.getCause()).getErrorCode();
+                    assertTrue(code == 59101 || code == 58702, "Refresh must finish or receive an authority denial");
+                    return Optional.<AiOAuthCredentialStore.Tokens>empty();
+                }
+            });
+            var disconnect = workers.submit(() -> {
+                awaitStart(ready, start);
+                ownerStore.disconnect(flow.web(), root);
+                return null;
+            });
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertTrue(bothReady);
+            winner = rotation.get(15, TimeUnit.SECONDS);
+            disconnect.get(15, TimeUnit.SECONDS);
+        }
+        ownerStore.disconnect(flow.web(), root);
+        assertEquals("DISCONNECTED", state(ownerStore, flow.web(), root));
+        assertThrows(IllegalStateException.class, () -> issuer.clientProof(tokens.refreshToken(), client, "REFRESH"));
+        try (var cases = externalCases()) {
+            String access = winner.orElse(tokens).accessToken();
+            assertThrows(SecurityException.class, () -> cases.authenticate(access, System.nanoTime()+8_000_000_000L));
+            disclosure(cases, unaffected.accessToken(), 7, 73, 100);
+        }
+        if (winner.isPresent()) {
+            assertThrows(IllegalStateException.class,
+                    () -> issuer.clientProof(winner.get().refreshToken(), client, "REFRESH"));
+        }
+        try (var c = owner(db)) {
+            assertEquals(1, auditEvents(c, root, "DISCONNECTED"));
+            assertEquals(winner.isPresent() ? 1 : 0, auditEvents(c, root, "REFRESHED"));
+            assertEquals(0, auditEvents(c, root, "REFRESH_REUSE"));
+        }
+        assertReplayStillRevokes(client);
+    }
+
+    private static void awaitStart(CountDownLatch ready, CountDownLatch start) throws InterruptedException {
+        ready.countDown();
+        assertTrue(start.await(10, TimeUnit.SECONDS), "Concurrent operation did not start");
+    }
+
+    private int auditEvents(Connection c, UUID root, String event) throws SQLException {
+        try (var query = c.prepareStatement("""
+                SELECT COUNT(*) FROM dbo.AiRememberedConnectionV1 r
+                JOIN dbo.AiDelegationGrant g ON g.ShaleClientId=r.ShaleClientId AND g.GrantId=r.OriginalGrantId
+                JOIN dbo.EntityActionAuditLog a ON a.ShaleClientId=r.ShaleClientId AND a.ActorUserId=r.UserId
+                    AND a.EntityType='AI_DELEGATION_GRANT' AND a.EntityId=g.Id
+                WHERE r.ConnectionId=? AND JSON_VALUE(a.Metadata,'$.AI_CONNECTION_EVENT')=?
+                """)) {
+            query.setObject(1, root);
+            query.setString(2, event);
+            try (var result = query.executeQuery()) {
+                assertTrue(result.next());
+                return result.getInt(1);
+            }
+        }
+    }
+
+    private Map<String,Integer> moduleIds() throws SQLException {
+        var ids = new TreeMap<String,Integer>();
+        try (var c = owner(db); var cmd = c.createStatement(); var rows = cmd.executeQuery("""
+                SELECT name,object_id FROM sys.procedures WHERE schema_id=SCHEMA_ID('dbo') AND name IN
+                ('AiPersistentRememberedRevokeRootV1','AiPersistentRememberedListConnectionsV1')
+                """)) {
+            while (rows.next()) ids.put(rows.getString(1), rows.getInt(2));
+        }
+        assertEquals(2, ids.size());
+        return ids;
+    }
+
+    private String catalogVersion() throws Exception {
+        try (var c = owner(db); var cmd = c.createStatement()) {
+            boolean rows = cmd.execute(Files.readString(CATALOG));
+            String version = null;
+            while (rows || cmd.getUpdateCount() != -1) {
+                if (rows) try (var result = cmd.getResultSet()) {
+                    if (result.getMetaData().getColumnName(1).equals("DisconnectCatalogVersion")) {
+                        assertNull(version);
+                        assertTrue(result.next());
+                        version = result.getString(1);
+                        assertFalse(result.next());
+                    }
+                }
+                rows = cmd.getMoreResults();
+            }
+            return assertInstanceOf(String.class, version);
+        }
+    }
+
+    private void setControls(boolean enabled) throws SQLException {
+        int bit = enabled ? 1 : 0;
+        try (var c = owner(db)) {
+            for (String table : new String[]{"AiProductCapability", "AiCimdProofControlV1", "AiCimdOAuthControlV1",
+                    "AiExternalControlV2", "AiDcrControlV3"}) {
+                sql(c, "UPDATE dbo." + table + " SET Enabled=" + bit + " WHERE Id=1");
+            }
+        }
+    }
 
     @Test void longHistoriesUseBoundedRevocationWritesAndRetainAudit() throws Exception {
         var registration = register();
@@ -132,7 +305,11 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
     }
 
     private void installDisconnectUpdate() throws Exception {
-        try (var c = owner(db)) { installSql(c, Files.readString(UPDATE)); }
+        runCatalogMutation(UPDATE);
+    }
+
+    private void runCatalogMutation(Path operation) throws Exception {
+        try (var c = owner(db)) { installSql(c, Files.readString(operation)); }
     }
 
     private void measure(String client, int generations, boolean patched) throws Exception {
@@ -161,9 +338,11 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
                 .filter(r -> r.connectionId().equals(root)).findFirst().orElseThrow().state());
         assertThrows(IllegalStateException.class, () -> external("v2issuer", 7, 72).clientProof(currentRefresh, client, "REFRESH"));
         int priorAudits;
+        String beforeAuditFault = null;
         try (var c = owner(db)) {
             priorAudits = count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='DISCONNECTED'");
             if (patched && generations == HISTORY[0]) {
+                beforeAuditFault = revocationSnapshot(c, root);
                 sql(c, "CREATE TRIGGER dbo.ScaleDisconnectFailure ON dbo.EntityActionAuditLog AFTER INSERT AS "
                         + "THROW 51000,'Synthetic required audit failure',1;");
             }
@@ -173,6 +352,11 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
                 assertThrows(IllegalStateException.class, () -> store.disconnect(flow.web(), root));
                 assertEquals("UNAVAILABLE", store.list(flow.web()).stream().filter(r -> r.connectionId().equals(root))
                         .findFirst().orElseThrow().state());
+                try (var c = owner(db)) {
+                    assertEquals(beforeAuditFault, revocationSnapshot(c, root),
+                            "Required audit failure must roll back the original authority and credential writes");
+                    assertEquals(0, auditEvents(c, root, "DISCONNECTED"));
+                }
             } finally {
                 try (var c = owner(db)) { sql(c, "DROP TRIGGER dbo.ScaleDisconnectFailure"); }
             }
@@ -229,6 +413,31 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
 
     private static String state(AiRememberedConnectionStore store, UUID web, UUID root) {
         return store.list(web).stream().filter(row -> row.connectionId().equals(root)).findFirst().orElseThrow().state();
+    }
+
+    private String revocationSnapshot(Connection c, UUID root) throws SQLException {
+        try (var query = c.prepareStatement("""
+                SELECT CONCAT(CASE WHEN r.RevokedAt IS NULL THEN 0 ELSE 1 END, '/',
+                    CASE WHEN g.RevokedAt IS NULL THEN 0 ELSE 1 END, '/',
+                    CASE WHEN s.RevokedAt IS NULL THEN 0 ELSE 1 END, '/',
+                    CASE WHEN a.RevokedAt IS NULL THEN 0 ELSE 1 END, '/',
+                    (SELECT COUNT(*) FROM dbo.AiRememberedRefreshV1 f
+                     WHERE f.ShaleClientId=r.ShaleClientId AND f.ConnectionId=r.ConnectionId AND f.RevokedAt IS NOT NULL), '/',
+                    (SELECT COUNT(*) FROM dbo.AiRememberedLeafV1 l
+                     JOIN dbo.AiRememberedAccessV1 x ON x.ShaleClientId=l.ShaleClientId AND x.SessionId=l.SessionId
+                     WHERE l.ShaleClientId=r.ShaleClientId AND l.ConnectionId=r.ConnectionId AND x.RevokedAt IS NOT NULL))
+                FROM dbo.AiRememberedConnectionV1 r
+                JOIN dbo.AiDelegationGrant g ON g.ShaleClientId=r.ShaleClientId AND g.GrantId=r.OriginalGrantId
+                JOIN dbo.AiDelegatedSession s ON s.ShaleClientId=r.ShaleClientId AND s.SessionId=r.OriginalSessionId
+                JOIN dbo.UserSessions a ON a.ShaleClientId=r.ShaleClientId AND a.SessionId=r.SecuritySessionId
+                WHERE r.ConnectionId=?
+                """)) {
+            query.setObject(1, root);
+            try (var result = query.executeQuery()) {
+                assertTrue(result.next(), "Fixture must contain all original authority rows");
+                return result.getString(1);
+            }
+        }
     }
 
     private void assertReplayStillRevokes(String client) throws Exception {
