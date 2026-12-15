@@ -70,6 +70,8 @@ function Format-DisconnectReleaseFailure([string]$Stage, [string]$Check,
         'STARTUP_POINTER_DRIFT','JAR_NAME_REFUSED','JAR_READBACK_REQUIRED','SCM_PROJECTION_FAILED','ORIGINAL_API_HASH_MISMATCH',
         'RUNNING_POINTER_ARTIFACT_DRIFT','CANDIDATE_REMOTE_HASH_MISMATCH','ORIGINAL_REMOTE_JAR_MISMATCH',
         'CANDIDATE_ALREADY_STAGED','IMMUTABLE_UPLOAD_FAILED','ORIGINAL_DOWNLOAD_FAILED',
+        'INVALID_TRANSFER_NAME','INVALID_TRANSFER_TARGET','TRANSFER_MUST_BE_NEW','CANDIDATE_TRANSFER_ACK_UNKNOWN',
+        'CANDIDATE_TRANSFER_HASH_MISMATCH','CANDIDATE_PUBLISH_UNCONFIRMED','STAGE_API_RECEIPT_REQUIRED',
         'PRODUCTION_API_CONFIGURATION_DRIFT','PRODUCTION_API_OVERRIDE_REQUIRES_REVIEW','REVIEWED_RESUME_OFF_BASELINE_REQUIRED',
         'REVIEWED_SERVING_FLAGS_REQUIRED','APP_SETTINGS_DRIFT','APP_STATE_DRIFT','API_OFF_ROUTES_NOT_CONFIRMED',
         'MUTATION_REQUIRES_APP_OFF','MCP_READY_REQUIRED','ORDINARY_API_HEALTH_FAILED','RESIDENT_STARTUP_OR_OFF_TIMEOUT',
@@ -97,6 +99,10 @@ function Format-DisconnectReleaseFailure([string]$Stage, [string]$Check,
             $httpStatus = [int]$cause.StatusCode
         }
         if ($cause -is [Data.SqlClient.SqlException]) { $sqlNumber = $cause.Number }
+        if ($cause.GetType().FullName -ceq 'System.Management.Automation.ScriptCallDepthException') {
+            if (-not $code) { $code = 'POWERSHELL_CALL_DEPTH_EXCEEDED' }
+            elseif (-not $underlying) { $underlying = 'POWERSHELL_CALL_DEPTH_EXCEEDED' }
+        }
         if ($cause.Data.Contains('ShaleScmExitCode') -and $cause.Data['ShaleScmExitCode'] -is [int]) {
             $scmExit = $cause.Data['ShaleScmExitCode']
         }

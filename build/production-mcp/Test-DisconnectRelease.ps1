@@ -202,4 +202,179 @@ $Stage = 'RestoreApi'
 if ($m.Artifact -cne 'Original' -or $m.App -cne 'OFF' -or $m.Variant -cne 'V1' -or $m.Writes -ne 4) {
     throw 'Unexpected restore outcome'
 }
-Write-Output 'PASS coordinated release approval, artifact, attestation, SQL OFF and rollback order mocks.'
+
+class DisconnectTestUploadClient {
+    [hashtable]$Fixture
+    DisconnectTestUploadClient([hashtable]$Fixture) { $this.Fixture = $Fixture }
+    [Net.Http.HttpResponseMessage] Send([Net.Http.HttpRequestMessage]$Request) {
+        $f = $this.Fixture
+        $f.PutCalls++
+        if ($Request.Method -ne [Net.Http.HttpMethod]::Put -or
+            $Request.RequestUri.AbsolutePath -cne ('/api/vfs/site/wwwroot/' + $f.Transfer) -or
+            $Request.Headers.IfNoneMatch.Count -ne 1 -or $Request.Headers.IfNoneMatch.ToString() -cne '*' -or
+            -not $f.Records.ContainsKey('StageApi-intent')) {
+            $f.BadRequest = $true
+            throw 'FIXTURE_EXPECTED_CONDITIONAL_TRANSFER'
+        }
+        $body = $Request.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)) -cne $f.Expected) {
+            $f.BadRequest = $true
+            throw 'FIXTURE_UNEXPECTED_TRANSFER_BYTES'
+        }
+        if ($f.Mode -ceq 'Rejected') {
+            $response = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::PreconditionFailed)
+            $response.Content = [Net.Http.StringContent]::new('fixture-private-response')
+            return $response
+        }
+        if ($f.Mode -ceq 'LostPartial') {
+            $f.Remote[$f.Transfer] = 'F'*64
+            throw [IO.IOException]::new('fixture-private-socket-detail')
+        }
+        $f.Remote[$f.Transfer] = $f.Expected
+        if ($f.Mode -ceq 'LostFull') { throw [IO.IOException]::new('fixture-private-socket-detail') }
+        return [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::Created)
+    }
+}
+
+# Run the real stage, mutation wrapper and upload functions with a fixture HTTP client.
+& {
+    foreach ($name in @('Invoke-ReleaseMutation','Get-ReleaseTransferName','Send-ReleaseJarTransfer',
+            'Move-ReleaseJarTransfer','Publish-ReleaseJar')) {
+        $definition = $parsed.Find({
+            $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -ceq $name
+        }, $false)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('shale-stage-api-test-'+[guid]::NewGuid().ToString('N'))
+    $state = Join-Path $testRoot ('pr2025-'+[guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($state)
+    try {
+        $Stage = 'StageApi'
+        $ReviewedCommit = 'a'*40
+        $localJar = Join-Path $state 'candidate-api.jar'
+        [IO.File]::WriteAllText($localJar,'fixture candidate jar bytes')
+        $expected = (Get-FileHash -LiteralPath $localJar).Hash
+        $plan = @{CandidateSHA256=$expected; CandidateName=('shale-mcp-pr2025-'+$expected.ToLowerInvariant()+'.jar')}
+        $transfer = Get-ReleaseTransferName
+        $fixture = @{Transfer=$transfer; Expected=$expected; Remote=@{}; Records=@{}; PutCalls=0;
+            PromoteCalls=0; BadRequest=$false; Mode='Normal'; PublishedVerified=$false; TransferVerified=$false}
+        $client = [DisconnectTestUploadClient]::new($fixture)
+        function Has-ReleaseState($Name) { $fixture.Records.ContainsKey($Name) }
+        function Save-ReleaseState($Name,$Data) {
+            $fixture.Records.Add($Name,$Data)
+            if ($Name -ceq 'StageApi-complete' -and -not $fixture.PublishedVerified) {
+                throw 'FIXTURE_COMPLETED_WITHOUT_INDEPENDENT_READBACK'
+            }
+        }
+        function Read-Host($Prompt) {
+            if ($Prompt.Contains('SHALE_PR2025_PublishApiArtifact')) {
+                if (-not $fixture.TransferVerified) { throw 'FIXTURE_APPROVAL_BEFORE_TRANSFER_VERIFICATION' }
+                if ($fixture.Mode -ceq 'DeclinePublication') { return 'decline' }
+                return 'SHALE_PR2025_PublishApiArtifact'
+            }
+            return 'SHALE_PR2025_StageApi'
+        }
+        function Get-ReleaseJarHash([string]$Name,[switch]$AllowMissing) {
+            if (-not $fixture.Remote.ContainsKey($Name)) {
+                if ($AllowMissing) { return 'ABSENT' }
+                throw 'JAR_READBACK_REQUIRED'
+            }
+            $hash = $fixture.Remote[$Name]
+            if ($Name -ceq $fixture.Transfer -and $hash -ceq $fixture.Expected) { $fixture.TransferVerified = $true }
+            if ($Name -ceq $plan.CandidateName -and $hash -ceq $fixture.Expected) { $fixture.PublishedVerified = $true }
+            return $hash
+        }
+        function Invoke-PilotScm([string]$Command) {
+            $fixture.PromoteCalls++
+            if (-not $fixture.TransferVerified -or -not $fixture.Records.ContainsKey('StageApi-publish-intent') -or
+                $Command -cnotmatch "^python3 -c .+b64decode\('([a-zA-Z0-9+/=]+)'\)") {
+                $fixture.BadRequest = $true
+                throw 'FIXTURE_UNEXPECTED_PUBLICATION'
+            }
+            $source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Matches[1]))
+            if (-not $source.Contains('renameat2') -or
+                -not $source.Contains("b'/home/site/wwwroot/$($fixture.Transfer)', -100, b'/home/site/wwwroot/$($plan.CandidateName)', 1")) {
+                $fixture.BadRequest = $true
+                throw 'FIXTURE_PUBLICATION_MUST_BE_NO_REPLACE'
+            }
+            if ($fixture.Mode -ceq 'PromotionConflict') {
+                # A different writer creates the final path after the precheck.
+                $fixture.Remote[$plan.CandidateName] = $fixture.Expected
+                throw 'SCM_PROJECTION_FAILED'
+            }
+            $fixture.Remote.Add($plan.CandidateName,$fixture.Remote[$fixture.Transfer])
+            $fixture.Remote.Remove($fixture.Transfer)
+            if ($fixture.Mode -ceq 'LostPromotion') { throw 'SCM_PROJECTION_FAILED' }
+            return 'PUBLISHED'
+        }
+        function Assert-ReleaseApi($App,$Artifact) {
+            if ($App -cne 'ON' -or $Artifact -cne 'Original') { throw 'FIXTURE_UNEXPECTED_STAGE_BASELINE' }
+        }
+        # Restore the real local hash guard after the earlier dispatch mocks.
+        . (Join-Path $PSScriptRoot 'DisconnectRelease.ps1')
+
+        foreach ($mode in @('Normal','Rejected','LostFull','LostPartial','DeclinePublication','PromotionConflict','LostPromotion','BadHash')) {
+            $fixture.Mode = $mode
+            $fixture.Remote.Clear()
+            $fixture.Records.Clear()
+            $fixture.PutCalls = 0
+            $fixture.PromoteCalls = 0
+            $fixture.BadRequest = $false
+            $fixture.PublishedVerified = $false
+            $fixture.TransferVerified = $false
+
+            # Corrupt the file after the protected intent to exercise the upload-time rehash.
+            if ($mode -ceq 'BadHash') {
+                Invoke-ApprovedDisconnectReleaseStep $Stage 'SHALE_PR2025_StageApi' {} {
+                    Save-ReleaseState 'StageApi-intent' @{}
+                    [IO.File]::WriteAllText($localJar,'changed fixture candidate')
+                } {
+                    Expect-Denial { Send-ReleaseJarTransfer $transfer } 'REVIEWED_RELEASE_ARTIFACT_REQUIRED'
+                } {}
+                if ($fixture.PutCalls) { throw 'Changed bytes reached HTTP' }
+                continue
+            }
+
+            $diagnostic = $null
+            try { & $dispatch | Out-Null }
+            catch { $diagnostic = Format-DisconnectReleaseFailure $Stage $script:releaseCheck $_ }
+            $success = $mode -cin @('Normal','LostFull','LostPromotion')
+            if ($fixture.BadRequest -or $fixture.PutCalls -ne 1 -or -not $fixture.Records.ContainsKey('StageApi-intent') -or
+                $fixture.Records.ContainsKey('StageApi-complete') -ne $success) {
+                throw "StageApi upload or evidence mismatch in $mode"
+            }
+            if ($success) {
+                if ($diagnostic -or $fixture.PromoteCalls -ne 1 -or -not $fixture.PublishedVerified -or $fixture.Remote.ContainsKey($transfer)) {
+                    throw "Expected one independently verified, immutable publication in $mode"
+                }
+            } else {
+                $reason = switch ($mode) {
+                    'Rejected' { 'IMMUTABLE_UPLOAD_FAILED httpStatus=412' }
+                    'LostPartial' { 'CANDIDATE_TRANSFER_ACK_UNKNOWN' }
+                    'DeclinePublication' { 'EXPLICIT_RELEASE_STAGE_APPROVAL_REQUIRED' }
+                    'PromotionConflict' { 'SCM_PROJECTION_FAILED' }
+                }
+                if (-not $diagnostic -or -not $diagnostic.Contains("underlying=$reason") -or
+                    $diagnostic.Contains('fixture-private') -or
+                    $fixture.PromoteCalls -ne [int]($mode -ceq 'PromotionConflict')) {
+                    throw "Upload failure or ambiguous acknowledgement diagnostic mismatch in $mode"
+                }
+                Expect-Denial { & $dispatch } 'PREVIOUS_ATTEMPT_RECONCILE_NO_RETRY'
+                if ($fixture.PutCalls -ne 1) { throw "Stage retried after $mode" }
+            }
+        }
+        [IO.File]::WriteAllText($localJar,'fixture candidate jar bytes')
+        $fixture.Records.Clear()
+        $fixture.Remote[$transfer] = $expected
+        Expect-Denial { & $dispatch } 'TRANSFER_MUST_BE_NEW'
+        if ($fixture.PutCalls -or $fixture.Records.Count) { throw 'Existing transfer reached authorized write path' }
+        $Stage = 'SwitchApi'
+        Expect-Denial { & $dispatch } 'STAGE_API_RECEIPT_REQUIRED'
+    } finally {
+        $entry = Get-Item -LiteralPath $testRoot
+        if ($entry.FullName -ceq $testRoot -and -not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $entry.FullName -Recurse -Force
+        }
+    }
+}
+Write-Output 'PASS coordinated release approval, immutable staging, acknowledgement reconciliation, and rollback order mocks.'

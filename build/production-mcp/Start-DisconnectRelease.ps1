@@ -122,7 +122,9 @@ function Get-ReleaseStartup {
 }
 function Get-ReleaseJarHash([string]$Name,[switch]$AllowMissing) {
     $script:releaseCheck = 'ApiArtifactReadback'
-    if ($Name -cnotmatch '^shale-[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar$') { throw 'JAR_NAME_REFUSED' }
+    if ($Name -cnotmatch '\Ashale-(?:[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}\.jar|transfer-[a-f0-9]{32}\.upload)\z') {
+        throw 'JAR_NAME_REFUSED'
+    }
     $path = "/home/site/wwwroot/$Name"
     # Kudu starts the named executable. Only /bin/sh interprets the guarded conditional.
     $guard = "if test -f $path && test ! -L $path; then sha256sum $path; elif test ! -e $path && test ! -L $path; then printf ABSENT; else exit 1; fi"
@@ -142,22 +144,93 @@ function Copy-ReleaseOriginal([string]$Name,[string]$Destination) {
     } finally { $response.Dispose() }
     Assert-DisconnectReleaseHash $Destination $previousHash
 }
-function Publish-ReleaseJar {
-    $script:releaseCheck = 'CandidateApiUpload'
+function Get-ReleaseTransferName {
+    $leaf = Split-Path $state -Leaf
+    if ($leaf -cnotmatch '\Apr2025-([a-f0-9]{32})\z') { throw 'INVALID_TRANSFER_NAME' }
+    return "shale-transfer-$($Matches[1]).upload"
+}
+function Send-ReleaseJarTransfer([string]$Transfer) {
+    if ($Transfer -cnotmatch '\Ashale-transfer-[a-f0-9]{32}\.upload\z') { throw 'INVALID_TRANSFER_NAME' }
+    if ((Get-ReleaseJarHash $Transfer -AllowMissing) -cne 'ABSENT') { throw 'TRANSFER_MUST_BE_NEW' }
+    $script:releaseCheck = 'CandidateApiTransfer'
     $file = Join-Path $state 'candidate-api.jar'
     $stream = [IO.File]::Open($file,'Open','Read','Read')
-    $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Put,"$scm/api/vfs/site/wwwroot/$($plan.CandidateName)")
-    $request.Content = [Net.Http.StreamContent]::new($stream)
     try {
         if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -cne $plan.CandidateSHA256) {
             throw 'REVIEWED_RELEASE_ARTIFACT_REQUIRED'
         }
         $stream.Position = 0
-        $request.Headers.IfNoneMatch.ParseAdd('*')
-        $response = $client.Send($request)
-        try { if (-not $response.IsSuccessStatusCode) { throw 'IMMUTABLE_UPLOAD_FAILED' } }
-        finally { $response.Dispose() }
-    } finally { $request.Dispose() }
+        $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Put,"$scm/api/vfs/site/wwwroot/$Transfer")
+        try {
+            $request.Headers.IfNoneMatch.ParseAdd('*')
+            $request.Content = [Net.Http.StreamContent]::new($stream)
+            try { $response = $client.Send($request) } catch {
+                throw [InvalidOperationException]::new('CANDIDATE_TRANSFER_ACK_UNKNOWN', $_.Exception)
+            }
+            try {
+                if (-not $response.IsSuccessStatusCode) {
+                    throw [Net.Http.HttpRequestException]::new('IMMUTABLE_UPLOAD_FAILED', $null, $response.StatusCode)
+                }
+            } finally { $response.Dispose() }
+        } finally { $request.Dispose() }
+    } finally { $stream.Dispose() }
+}
+function Move-ReleaseJarTransfer([string]$Transfer,[string]$Name) {
+    $script:releaseCheck = 'CandidateApiPublication'
+    if ($Transfer -cnotmatch '\Ashale-transfer-[a-f0-9]{32}\.upload\z' -or
+        $Name -cnotmatch '\Ashale-mcp-pr2025-[a-f0-9]{64}\.jar\z') { throw 'INVALID_TRANSFER_TARGET' }
+    # Same Linux no-replace promotion as PR #2023. Unavailable renameat2 fails closed.
+    $code = @'
+import ctypes
+rename = ctypes.CDLL(None, use_errno=True).renameat2
+rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+if rename(-100, b'/home/site/wwwroot/__FROM__', -100, b'/home/site/wwwroot/__TO__', 1) != 0:
+    raise SystemExit(1)
+print('PUBLISHED')
+'@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($code.Replace('__FROM__',$Transfer).Replace('__TO__',$Name)))
+    $answer = Invoke-PilotScm ('python3 -c "exec(__import__(''base64'').b64decode(''' + $encoded + '''))"')
+    if ($answer.Trim() -cne 'PUBLISHED') { throw 'CANDIDATE_PUBLISH_UNCONFIRMED' }
+}
+function Publish-ReleaseJar {
+    $transfer = Get-ReleaseTransferName
+    $uploadFailure = $null
+    try { Send-ReleaseJarTransfer $transfer } catch {
+        if ($_.Exception.Message -cne 'CANDIDATE_TRANSFER_ACK_UNKNOWN') { throw }
+        $uploadFailure = $_.Exception
+    }
+    try {
+        if ((Get-ReleaseJarHash $transfer -AllowMissing) -cne $plan.CandidateSHA256) {
+            throw 'CANDIDATE_TRANSFER_HASH_MISMATCH'
+        }
+    } catch {
+        if ($uploadFailure) { $script:releaseCheck = 'CandidateApiTransfer'; throw $uploadFailure }
+        throw
+    }
+
+    $script:releaseCheck = 'CandidateApiPublicationApproval'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $approval = Read-Host 'Type SHALE_PR2025_PublishApiArtifact to promote the verified transfer without replacing an existing file'
+    if ($approval -cne 'SHALE_PR2025_PublishApiArtifact' -or $clock.Elapsed.TotalMinutes -gt 15) {
+        throw 'EXPLICIT_RELEASE_STAGE_APPROVAL_REQUIRED'
+    }
+    Assert-ReleaseApi 'ON' 'Original'
+    if ((Get-ReleaseJarHash $plan.CandidateName -AllowMissing) -cne 'ABSENT') { throw 'CANDIDATE_ALREADY_STAGED' }
+    if ((Get-ReleaseJarHash $transfer -AllowMissing) -cne $plan.CandidateSHA256) { throw 'CANDIDATE_TRANSFER_HASH_MISMATCH' }
+    $script:releaseCheck = 'CandidateApiPublicationIntent'
+    Save-ReleaseState 'StageApi-publish-intent' @{Transfer=$transfer; Utc=[datetime]::UtcNow.ToString('o'); Source=$ReviewedCommit}
+    $publishFailure = $null
+    try { Move-ReleaseJarTransfer $transfer $plan.CandidateName } catch { $publishFailure = $_.Exception }
+    try {
+        $published = Get-ReleaseJarHash $plan.CandidateName -AllowMissing
+        $remaining = Get-ReleaseJarHash $transfer -AllowMissing
+        if ($published -cne $plan.CandidateSHA256 -or $remaining -cne 'ABSENT') {
+            throw 'CANDIDATE_PUBLISH_UNCONFIRMED'
+        }
+    } catch {
+        if ($publishFailure) { $script:releaseCheck = 'CandidateApiPublication'; throw $publishFailure }
+        throw
+    }
 }
 function Get-ReleaseWebsite {
     $script:releaseCheck = 'WebResourceDiscovery'
@@ -302,7 +375,7 @@ function Assert-ReleaseApi([string]$App,[string]$Artifact = '') {
             $discovery.Json.issuer -cne "$origin/oauth/mcp") { throw 'MCP_READY_REQUIRED' }
     }
 }
-function Invoke-ReleaseMutation([scriptblock]$Check,[scriptblock]$Write,[scriptblock]$Verify) {
+function Invoke-ReleaseMutation([scriptblock]$Check,[scriptblock]$Mutation,[scriptblock]$Verify) {
     $script:releaseCheck = 'ReleaseIntent'
     if (Has-ReleaseState "$Stage-intent") { throw 'PREVIOUS_ATTEMPT_RECONCILE_NO_RETRY' }
     & $Check
@@ -314,10 +387,8 @@ function Invoke-ReleaseMutation([scriptblock]$Check,[scriptblock]$Write,[scriptb
         $script:releaseCheck = 'ReleaseIntent'
         Save-ReleaseState "$Stage-intent" @{Stage=$Stage; Utc=[datetime]::UtcNow.ToString('o'); Source=$ReviewedCommit}
         Write-Host "$Stage attempt recorded"
-    } {
         $script:releaseCheck = 'ReleaseWrite'
-        & $Write
-    } {
+    } $Mutation {
         $script:releaseCheck = 'ReleaseReadback'
         & $Verify
         $script:releaseCheck = 'ReleaseReceipt'
@@ -490,6 +561,7 @@ try {
         'InspectApi' {
             $live = Get-ReleaseApi
             $live.StagedSHA256 = Get-ReleaseJarHash $plan.CandidateName -AllowMissing
+            $live.TransferSHA256 = Get-ReleaseJarHash (Get-ReleaseTransferName) -AllowMissing
             $live.Health = (Invoke-PilotHttp '/api/health').Status
             $live.DatabaseHealth = (Invoke-PilotHttp '/api/health/db').Status
             $live.McpStatus = (Invoke-PilotHttp '/mcp' 'POST' @{}).Status
@@ -512,6 +584,7 @@ try {
             Invoke-ReleaseMutation {
                 Assert-ReleaseApi 'ON' 'Original'
                 if ((Get-ReleaseJarHash $plan.CandidateName -AllowMissing) -cne 'ABSENT') { throw 'CANDIDATE_ALREADY_STAGED' }
+                if ((Get-ReleaseJarHash (Get-ReleaseTransferName) -AllowMissing) -cne 'ABSENT') { throw 'TRANSFER_MUST_BE_NEW' }
                 Assert-DisconnectReleaseHash (Join-Path $state 'candidate-api.jar') $plan.CandidateSHA256
             } { Publish-ReleaseJar } {
                 if ((Get-ReleaseJarHash $plan.CandidateName) -cne $plan.CandidateSHA256) { throw 'CANDIDATE_REMOTE_HASH_MISMATCH' }
@@ -522,6 +595,11 @@ try {
         { $_ -cin @('SqlOff','RecoverSqlOff') } { Set-ReleaseSqlOff }
         'SwitchApi' {
             Invoke-ReleaseMutation {
+                if (-not (Has-ReleaseState 'StageApi-complete')) { throw 'STAGE_API_RECEIPT_REQUIRED' }
+                $stageReceipt = Read-ReleaseState 'StageApi-complete'
+                if ($stageReceipt.Stage -cne 'StageApi' -or $stageReceipt.Source -cne $ReviewedCommit) {
+                    throw 'STAGE_API_RECEIPT_REQUIRED'
+                }
                 Assert-ReleaseApi 'OFF' 'Original'
                 Assert-ReleaseSql $false 'V1'
                 if ((Get-ReleaseJarHash $plan.CandidateName) -cne $plan.CandidateSHA256) { throw 'CANDIDATE_REMOTE_HASH_MISMATCH' }
