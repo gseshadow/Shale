@@ -44,12 +44,20 @@ function Test-StandingCompletion($Plan,$Receipt,$Report){
  }catch{return $false}
 }
 
-function Protect-ProductionStandingDirectory([string]$SettingsDirectory) {
+function Protect-ProductionStandingDirectory([string]$SettingsDirectory, [switch]$DisconnectRelease) {
  $full=[IO.Path]::GetFullPath($PSScriptRoot)
  if($SettingsDirectory){
   $full=[IO.Path]::GetFullPath($SettingsDirectory)
   $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../work'))
-  if((Split-Path $full -Parent) -ine $work -or (Split-Path $full -Leaf) -cnotmatch '^mcp-settings-[a-f0-9]{32}$' -or
+  $pattern='^mcp-settings-[a-f0-9]{32}$'
+  if($DisconnectRelease){
+   $work='C:\ShalePrivateEvidence\PR2023-production-20261215-094315'
+   $pattern='^pr2025-[a-f0-9]{32}$'
+   foreach($parent in @('C:\ShalePrivateEvidence',$work)){
+    if((Get-Item -LiteralPath $parent).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
+   }
+  }
+  if((Split-Path $full -Parent) -ine $work -or (Split-Path $full -Leaf) -cnotmatch $pattern -or
      ((Get-Item -LiteralPath $full).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
  }elseif(-not $full.StartsWith('C:\Eclipse\Workspace\shale-parent\work\production-mcp-remembered-connection\rollout-standing-',[StringComparison]::OrdinalIgnoreCase)){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
  if(-not $IsWindows){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}

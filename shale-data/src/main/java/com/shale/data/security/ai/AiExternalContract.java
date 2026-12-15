@@ -23,11 +23,11 @@ public enum AiExternalContract {
     }
 
     String registryResource() {
-        return switch(this) { case CIMD_V1 -> "/ai/registry-confinement-v1-catalog.sql"; case EXTERNAL_V2 -> "/ai/registry-external-v2-catalog.sql"; case DCR_V3 -> "/ai/registry-dcr-v3-catalog.sql"; case REMEMBERED_V1 -> "/ai/registry-remembered-v1-catalog.sql"; case UNTIL_REVOKED_V1 -> "/ai/registry-until-revoked-v1-catalog.sql"; };
+        return switch(this) { case CIMD_V1 -> "/ai/registry-confinement-v1-catalog.sql"; case EXTERNAL_V2 -> "/ai/registry-external-v2-catalog.sql"; case DCR_V3 -> "/ai/registry-dcr-v3-catalog.sql"; case REMEMBERED_V1 -> "/ai/registry-remembered-v1-catalog.sql"; case UNTIL_REVOKED_V1 -> "/ai/registry-until-revoked-disconnect-v2-catalog.sql"; };
     }
 
     String authorizationResource() {
-        return switch(this) { case CIMD_V1 -> "/ai/cimd-authorization-v1-catalog.sql"; case EXTERNAL_V2 -> "/ai/external-authorization-v2-catalog.sql"; case DCR_V3 -> "/ai/authorization-dcr-v3-catalog.sql"; case REMEMBERED_V1 -> "/ai/authorization-remembered-v1-catalog.sql"; case UNTIL_REVOKED_V1 -> "/ai/authorization-until-revoked-v1-catalog.sql"; };
+        return switch(this) { case CIMD_V1 -> "/ai/cimd-authorization-v1-catalog.sql"; case EXTERNAL_V2 -> "/ai/external-authorization-v2-catalog.sql"; case DCR_V3 -> "/ai/authorization-dcr-v3-catalog.sql"; case REMEMBERED_V1 -> "/ai/authorization-remembered-v1-catalog.sql"; case UNTIL_REVOKED_V1 -> "/ai/authorization-until-revoked-disconnect-v2-catalog.sql"; };
     }
 
     /** Both immutable predecessor and additive graph are mandatory, in independently bounded batches. */
