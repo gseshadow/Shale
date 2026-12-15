@@ -170,7 +170,10 @@ mapfile -t jars < <(
 )
 [[ ${#jars[@]} -eq 1 ]] || { printf '%s\n' 'Expected one serving JAR path' >&2; exit 1; }
 sha256sum -- "${jars[0]}"
-unzip -p "${jars[0]}" BOOT-INF/classes/META-INF/build-info.properties |
+mapfile -t build_entries < <(unzip -Z1 "${jars[0]}" |
+  grep -Ex '(BOOT-INF/classes/)?META-INF/build-info\.properties')
+[[ ${#build_entries[@]} -eq 1 ]] || { printf '%s\n' 'Expected one embedded build metadata entry' >&2; exit 1; }
+unzip -p "${jars[0]}" "${build_entries[0]}" | sed 's/\\:/:/g' |
   awk -F= '/^build\.version=[0-9]+\.[0-9]+\.[0-9]+$/ {version=$0; versions++}
            /^build\.time=[0-9T:.Z-]+$/ {time=$0; times++}
            END {if(versions!=1 || times!=1)exit 1; print version; print time}'

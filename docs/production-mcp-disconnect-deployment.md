@@ -15,7 +15,18 @@ The approved change scope is two stored procedure definitions, the Shale API JAR
 
 The three installed-schema scenarios passed on the hash-gated, TLS-validated disposable SQL Server fixture. They covered the exact V1 → V2 → V1 catalog round trip and stable object IDs and V1 receipts, owner and cross-tenant isolation, replay, and concurrent refresh/disconnect. A committed disconnect and its audit survived the catalog rollback. The scale case also covered expiry, live credential closure, idempotence, and an injected audit failure with transaction rollback. The ordinary 10,000-generation call completed in 419 ms on this qualification run. Use [the disposable fixture procedure](production-mcp-resource-authentication.md#recreate-the-pr-2018-fixture) and select `AiRememberedDisconnectScaleLocalSqlServerTest`.
 
-The retained PR #2023 JAR matched the reported production SHA-256, and its embedded V1 registry, authorization and remembered-predecessor catalog verifiers matched the reviewed files byte for byte. The local SQL fixture restored a catalog that passed the original verifier. The read-only command below still needs to verify the installed Azure SQL definitions and existing receipts directly. Query Store statement IDs and timing alone establish no exact definition or receipt comparison.
+The retained PR #2023 JAR matched the reported production SHA-256, and its embedded V1 registry, authorization and remembered-predecessor catalog verifiers matched the reviewed files byte for byte. The local SQL fixture restored a catalog that passed the original verifier. At **19:27:06 UTC on December 15, 2026**, the operator ran the exact read-only catalog batch in a fresh production SSMS session. At reviewed commit `fb5de0c87697991c21972678a73e2d2d4824a947`, SQL SHA-256 `9E70E4A006F70BBBDD049560BD2AB98FEC1A5F8AB77C492C9370960A7DAAF724`, it returned `RegistryConfinementFindingCount=0` and `DisconnectCatalogVersion=V1`. This verifies the installed definitions and original receipts at that time. The PowerShell wrapper rejected the expected first result set before reaching the version. The corrected parser requires the zero integer finding count followed by one recognized variant, and rejects malformed, extra or missing results. The SQL batch bytes are unchanged. The fixed parser was exercised offline with a multi-result `DbDataReader`; the release capture repeats the live check.
+
+The legacy schema-controller test previously lacked an ignored November packet directory. A fresh offline packet generated from the reviewed sources passed the controller, manifest-tamper, uncertain-result and credential-construction checks. It was removed. This qualifies the historical-format tooling against current reviewed source. The regenerated fixture is not a substitute for an archived original packet or a historical production receipt.
+
+## Prepared artifacts
+
+| Local package file | SHA-256 |
+| --- | --- |
+| `shale-api-pr2025.jar` | `AB95D7843CEC75E9299B1BB5E6DA551F6C984D71F31526845DEE176AB50003F3` |
+| `shale-web-pr2025.zip` | `E4A7984E10CBFB5D638387D9404B10600CB09828E67AD46BB89187E3B3AD0E58` |
+
+Both packages were built from the application sources at `fb5de0c87697991c21972678a73e2d2d4824a947`. The later parser, PowerShell, docs and offline-test changes do not alter those sources. The Maven Spring Boot bundle includes the Shale data library and build metadata. The Web archive contains the production API origin, routing config, root pages and built assets. The release runner is pinned to those exact hashes. A new release build needs refreshed artifact review and a corresponding pin update.
 
 ## Read-only preflight and release inputs
 
@@ -38,6 +49,62 @@ Each numbered mutation requires separate explicit authorization. Hold the produc
 4. **Upgrade SQL while independently OFF.** Run `Start-DisconnectCatalog.ps1 -Stage Upgrade` using the reviewed `-CatalogSHA256` and `-MutationSHA256` from offline `-Stage Review`. The runner checks the API OFF/health status and the exact V1 catalog before and after the explicit approval prompt. The SQL batch is a single OFF-gated transaction. Read back `V2` independently using `-Stage Inspect`, recheck SQL OFF and policy digest, and attest with the candidate's configured identities before activation. Ambiguous outcomes require the read-only catalog and control checks. A verification failure stops the change. Do not run another mutation based on the client error alone.
 5. **Reactivate in order.** Under separate authorizations, enable the approved five global controls through the same audited transition and then restore only the captured app serving feature values, using independent OFF readback and the expected product rowversion and policy digest. Verify all worker versions, fresh readiness, normal API/Web/DB health, discovery, and no unexpected changes to policies, role membership or artifacts. Reconcile serving flags and SQL independently if one branch fails. Use the existing [synthetic acceptance boundary](production-mcp-tenant-settings-rollout.md#5-synthetic-only-live-client-acceptance).
 
+### Exact PowerShell operator sequence
+
+Run from the reviewed clean checkout on the approved Windows operator workstation with PowerShell 7.5, JDK 21, the signed-in Azure CLI and reviewed `swa.cmd`. Confirm the production change lock, publishing freeze and recovery authority first. Extract no secrets from the older change. For Web rollback, obtain the exact retained production site ZIP from the approved recovery store and its independently recorded SHA-256. A ZIP with a wrapper directory or a hosted-content mismatch will fail Capture. The hosted readback verifies the root page and public files. The routing configuration is verified from the pinned ZIP and ordinary route smoke because the host does not ordinarily serve that file.
+
+Run only the following read-only capture block until the deployment window is authorized. The operator must open the live worker separately to compare the running JAR with the previously reviewed hash using the [restricted serving-worker readback](production-mcp-resource-authentication.md#read-only-production-jar-provenance). If Capture stops partway, preserve that directory and start a fresh one after reconciling the failure. The existing PR #2023 evidence and encrypted backups stay in place.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$commit = Read-Host 'Exact approved PR 2025 operator HEAD'
+if ((git rev-parse HEAD).Trim() -cne $commit) { throw 'Reviewed checkout required' }
+$artifactDir = Read-Host 'Folder containing the two prepared PR 2025 artifacts'
+$priorWeb = Read-Host 'Absolute path to the retained production Web ZIP'
+$priorWebHash = (Read-Host 'Independently recorded SHA-256 of the retained Web ZIP').ToUpperInvariant()
+$evidenceRoot = 'C:\ShalePrivateEvidence\PR2023-production-20261215-094315'
+$state = (New-Item -ItemType Directory -Path (Join-Path $evidenceRoot ('pr2025-' + [guid]::NewGuid().ToString('N')))).FullName
+$null = New-Item -ItemType Directory -Path .\work -Force
+$run = '.\build\production-mcp\Start-DisconnectRelease.ps1'
+$cfg = @{ StateDirectory = $state; ReviewedCommit = $commit }
+$apiHash = 'AB95D7843CEC75E9299B1BB5E6DA551F6C984D71F31526845DEE176AB50003F3'
+$webHash = 'E4A7984E10CBFB5D638387D9404B10600CB09828E67AD46BB89187E3B3AD0E58'
+& $run @cfg -Stage Capture -ApiJar (Join-Path $artifactDir 'shale-api-pr2025.jar') -ApiSHA256 $apiHash -WebZip (Join-Path $artifactDir 'shale-web-pr2025.zip') -WebSHA256 $webHash -PreviousWebZip $priorWeb -PreviousWebSHA256 $priorWebHash
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage InspectSql
+& $run @cfg -Stage InspectWeb
+```
+
+Expect original API and Web, SQL `V1` with all five controls ON and matching policy digest, API and database health 200, and MCP challenge 401. The runner downloads and independently hashes the prior API JAR into the protected directory and verifies the exact hosted Web contents against the retained ZIP before recording a fresh baseline.
+
+During the authorized window, run one line at a time. Inspect each result before advancing. A mutation requires its own case-sensitive `SHALE_PR2025_<Stage>` prompt. The SQL control batches additionally require a locked matching rowversion and policy digest, while procedure upgrade and restore require all five SQL controls OFF under the schema and capability locks.
+
+```powershell
+& $run @cfg -Stage StageApi
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage AppOff
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage SqlOff
+& $run @cfg -Stage InspectSql
+& $run @cfg -Stage SwitchApi
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage PublishWeb
+& $run @cfg -Stage InspectWeb
+# Check every serving worker with the restricted SSH readback. Enter its observed SHA-256.
+$workerHash = (Read-Host 'SHA-256 independently observed on the serving API worker').ToUpperInvariant()
+& $run @cfg -Stage UpgradeSql -ObservedWorkerSHA256 $workerHash
+& $run @cfg -Stage InspectSql
+& $run @cfg -Stage Attest
+& $run @cfg -Stage SqlOn
+& $run @cfg -Stage InspectSql
+& $run @cfg -Stage AppOn
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage InspectSql
+& $run @cfg -Stage InspectWeb
+```
+
+After `StageApi`, expect `StagedSHA256` to equal the candidate while the active pointer remains original. After each OFF boundary, verify the associated application or SQL state. After publication expect candidate Web. After `UpgradeSql` expect V2 with SQL still OFF. `Attest` qualifies the candidate with the 19 existing configured SQL inputs while OFF. `SqlOn` requires its receipt and the unchanged OFF rowversion. After `AppOn`, verify active candidate API and Web, SQL V2 ON, MCP challenge 401 and ordinary health 200. Verify the running JAR separately on the worker and complete the acceptance below. The runner uses the existing Azure CLI operation to read the deployment token into memory from the verified Web resource. It passes the token only in the child environment. [Azure SWA CLI deployment documentation](https://learn.microsoft.com/en-us/azure/static-web-apps/static-web-apps-cli-deploy)
+
 ## Acceptance after reactivation
 
 - Verify an ordinary browser login, current user identity, synthetic Case open, settings, and Web/API/DB health. Record resident MCP readiness and discovery plus at least two subsequent scheduled verifier passes. Compare normal authorized synthetic foreground operations and relevant timing/abort counts during verification. Observe Query Store using the [sanitized statement diagnostic](sql/mcp-disconnect-query-store-statements.sql). Independent ordinary workload remains within the agreed service baseline.
@@ -51,3 +118,27 @@ Each numbered mutation requires separate explicit authorization. Hold the produc
 1. Independently re-establish SQL and application OFF using freshly observed controls and settings. Observe and reconcile the actual running API artifact, Web release, and exact SQL catalog variant. Preserve previous receipts. Unknown drift, mixed controls, a lock timeout or lost acknowledgement keeps the change paused for reconciliation. Run the read-only SQL check first. Operators can retain the V2 SQL and candidate API with MCP OFF while investigating.
 2. If V2 committed and the prior API must return, separately authorize `-Stage RestoreV1` with the reviewed restore hash. It reverses the two definitions and removes only the two V2 receipts in one OFF-gated SQL transaction. Its old-catalog verification must pass against the original V1 receipt before commit. Independently run `-Stage Inspect` and require `V1`. Keep the compatible candidate API in place on any verification failure. No direct DDL, re-sealing, database-wide restore, credential restoration or audit deletion is part of this rollback. Completed disconnects remain committed.
 3. After `V1` is verified, separately restore the exact pre-window API pointer and its captured configuration projected OFF, conditional on the observed pointer and configuration. Verify the previous JAR on the worker, fresh Started/OFF evidence, and normal health. Then, if authorized, republish the exact retained previous Web release and confirm served asset hashes. The newer Web can continue to read a restored V1 API while that republish is pending. Keep SQL and app OFF and verify both after the last component change. Any reactivation requires a fresh assessment and separate authorization.
+
+Attempt the app and SQL containment branches independently. If one fails, continue the other through its independent readback and stop before restore. Use the same workstation, Windows account, reviewed checkout and state directory.
+
+```powershell
+& $run @cfg -Stage RecoverAppOff
+& $run @cfg -Stage InspectApi
+$observed = & $run @cfg -Stage InspectSql
+$observed
+& $run @cfg -Stage RecoverSqlOff -ObservedProductVersion $observed.ProductVersion
+& $run @cfg -Stage InspectSql
+# Both surfaces must now be OFF. Run RestoreSql only when the catalog still reads V2.
+& $run @cfg -Stage RestoreSql
+& $run @cfg -Stage InspectSql
+# Require V1. Run RestoreApi only when the candidate is still selected.
+& $run @cfg -Stage RestoreApi
+& $run @cfg -Stage InspectApi
+# Run RestoreWeb only when candidate assets are still hosted.
+& $run @cfg -Stage RestoreWeb
+& $run @cfg -Stage InspectWeb
+& $run @cfg -Stage InspectApi
+& $run @cfg -Stage InspectSql
+```
+
+If a mutation fails after its intent is recorded, the forward stage refuses replay. Use independent inspection and reconcile the observed state with the product audit and hosted artifacts before authorizing recovery. Leave MCP OFF if a previous startup or Web release cannot be identified. Retain the candidate upload for evidence and safe reconciliation.

@@ -20,43 +20,6 @@ if ($Stage -ceq 'Review') {
     return
 }
 
-function Invoke-DisconnectOwnerSql([string]$Batch, [switch]$ExpectCatalog) {
-    $builder = [System.Data.SqlClient.SqlConnectionStringBuilder]::new()
-    $builder['Data Source'] = 'tcp:shale.database.windows.net,1433'
-    $builder['Initial Catalog'] = 'Shale'
-    $builder['Encrypt'] = $true
-    $builder['TrustServerCertificate'] = $false
-    $builder['Pooling'] = $false
-    $builder['ConnectRetryCount'] = 0
-    $builder['Connect Timeout'] = 30
-    $builder['Application Name'] = 'Shale disconnect catalog qualification'
-    $connection = [System.Data.SqlClient.SqlConnection]::new($builder.ConnectionString, $credential)
-    try {
-        $connection.Open()
-        $command = $connection.CreateCommand()
-        try {
-            $command.CommandTimeout = 120
-            $command.CommandText = $Batch
-            if (-not $ExpectCatalog) { [void]$command.ExecuteNonQuery(); return }
-            $reader = $command.ExecuteReader()
-            try {
-                $version = $null
-                do {
-                    if ($reader.FieldCount -eq 1 -and $reader.GetName(0) -ceq 'DisconnectCatalogVersion') {
-                        if ($null -ne $version -or -not $reader.Read() -or $reader.IsDBNull(0)) {
-                            throw 'CATALOG_RESULT_REJECTED'
-                        }
-                        $version = $reader.GetString(0)
-                        if ($reader.Read()) { throw 'CATALOG_RESULT_REJECTED' }
-                    } elseif ($reader.Read()) { throw 'CATALOG_RESULT_REJECTED' }
-                } while ($reader.NextResult())
-                if ($version -cnotin @('V1','V2')) { throw 'CATALOG_RESULT_REJECTED' }
-                return $version
-            } finally { $reader.Dispose() }
-        } finally { $command.Dispose() }
-    } finally { $connection.Dispose() }
-}
-
 function Assert-DisconnectAppOff {
     try {
         $expected = @{
@@ -83,15 +46,16 @@ try {
     Write-Host "Target shale.database.windows.net/Shale. Stage $Stage."
     $password = Read-Host 'Existing production Shale owner credential (in memory)' -AsSecureString
     $credential = New-RememberedOwnerCredential $password
-    $inspect = { Invoke-DisconnectOwnerSql $verifyBatch -ExpectCatalog }
+    $inspect = { Invoke-DisconnectSql $verifyBatch $credential { param($reader) Read-DisconnectCatalogResult $reader } }
     if ($Stage -ceq 'Inspect') { & $inspect; return }
     Write-Host "Reviewed SQL SHA-256 $MutationSHA256. Serving controls must already be OFF."
     Invoke-DisconnectCatalogTransition $Stage $inspect { Assert-DisconnectAppOff } `
         { param($phrase) Read-Host "Type $phrase to approve this one SQL catalog transition" } `
-        { Invoke-DisconnectOwnerSql $mutationBatch }
+        { Invoke-DisconnectSql $mutationBatch $credential }
 } catch {
     $code = $_.Exception.Message
-    if ($code -cin @('EXPLICIT_SQL_STAGE_APPROVAL_REQUIRED','UNEXPECTED_CATALOG_VERSION_RECONCILE',
+    if ($code -cin @('CATALOG_RESULT_REJECTED','CATALOG_FINDINGS_REJECTED',
+            'EXPLICIT_SQL_STAGE_APPROVAL_REQUIRED','UNEXPECTED_CATALOG_VERSION_RECONCILE',
             'ORDINARY_HEALTH_AND_MCP_OFF_HTTP_REQUIRED','SQL_TRANSITION_OUTCOME_REQUIRES_READ_ONLY_RECONCILIATION')) {
         throw $code
     }

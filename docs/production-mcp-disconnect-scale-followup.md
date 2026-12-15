@@ -20,6 +20,8 @@ The browser's disconnect returned HTTP 503 at 18:04:45.702852915 UTC. The end of
 
 The projection returned no AI capability control transitions in the selected 17:00–19:00 UTC interval. The origin's current revision mismatch remains established. The evidence does not date the transition that produced it. The Hermes refresh failures and remote OAuth callback remain separate open issues.
 
+At 19:27:06 UTC on December 15, 2026, a fresh production SSMS session returned zero registry-confinement findings and V1 for the hash-pinned catalog batch. The PowerShell parser had rejected that first expected result set before reading the catalog version. The fix checks both result sets while retaining the same SQL bytes. [Live catalog record and operator procedure](production-mcp-disconnect-deployment.md)
+
 ## Disconnect work and audit boundaries
 
 The original procedure updates every unrevoked refresh row for the connection, including consumed generations, and revokes expired grants, sessions and credential leaves. Those historical writes invoke immutable-table triggers and RLS write predicates even though they do not stop another valid use. The original grant/session and the security anchor have a different role and are closed explicitly. Query Store currently shows statement totals grouped by the module: 70 regular and two aborted in 17:00–18:00 UTC, then 31 regular and three aborted in the partial 18:00–19:00 bucket. The approximately five-second aborted executions match the order of the current JDBC query budget. These are statement records and cannot be counted as five failed HTTP requests. CPU, buffer latch and unclassified waits support investigating statement work; the current snapshots establish no blocking only at the sample times.

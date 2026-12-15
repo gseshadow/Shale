@@ -16,6 +16,38 @@ function Assert-Failure([scriptblock]$Action, [string]$Code) {
     throw "Expected failure $Code"
 }
 
+function New-ResultTable([string]$Name, [type]$Type, [object[]]$Values) {
+    $table = [Data.DataTable]::new()
+    [void]$table.Columns.Add($Name, $Type)
+    foreach ($value in $Values) { [void]$table.Rows.Add(@($value)) }
+    return ,$table
+}
+function Read-TestCatalog([Data.DataTable[]]$Tables) {
+    $reader = [Data.DataTableReader]::new($Tables)
+    try { Read-DisconnectCatalogResult $reader } finally { $reader.Dispose() }
+}
+$count = New-ResultTable 'RegistryConfinementFindingCount' ([int]) @(0)
+$v1 = New-ResultTable 'DisconnectCatalogVersion' ([string]) @('V1')
+$v2 = New-ResultTable 'DisconnectCatalogVersion' ([string]) @('V2')
+Assert-Result (Read-TestCatalog @($count,$v1)) 'V1'
+Assert-Result (Read-TestCatalog @($count,$v2)) 'V2'
+Assert-Failure { Read-TestCatalog (,$v1) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog (,$count) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$count,$v1) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$v1,$v2) } 'CATALOG_RESULT_REJECTED'
+$nonzero = New-ResultTable 'RegistryConfinementFindingCount' ([int]) @(1)
+$wrongType = New-ResultTable 'RegistryConfinementFindingCount' ([string]) @('0')
+$unknown = New-ResultTable 'Unexpected' ([int]) @(0)
+$duplicate = New-ResultTable 'DisconnectCatalogVersion' ([string]) @('V1','V1')
+$nullVersion = New-ResultTable 'DisconnectCatalogVersion' ([string]) @([DBNull]::Value)
+$unknownVersion = New-ResultTable 'DisconnectCatalogVersion' ([string]) @('V3')
+Assert-Failure { Read-TestCatalog @($nonzero,$v1) } 'CATALOG_FINDINGS_REJECTED'
+Assert-Failure { Read-TestCatalog @($wrongType,$v1) } 'CATALOG_FINDINGS_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$unknown) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$duplicate) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$nullVersion) } 'CATALOG_RESULT_REJECTED'
+Assert-Failure { Read-TestCatalog @($count,$unknownVersion) } 'CATALOG_RESULT_REJECTED'
+
 $file = Join-Path $PSScriptRoot '../../docs/sql/ai-integration/until-revoked-disconnect-v2.sql'
 $hash = (Get-FileHash -LiteralPath $file).Hash
 Assert-Result (Read-DisconnectCatalogBatch $file $hash) ([IO.File]::ReadAllText($file))
