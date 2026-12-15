@@ -1,0 +1,13 @@
+{
+  "Id": "PR2023",
+  "Source": "96d8d1b05a0c7c7174f00d2a89bffeddc2700f11",
+  "Tree": "feed3e1f57e461dc20ad1a0a1394e1ec08bd5b9d",
+  "StateDirectory": "C:\\ShalePrivateEvidence\\PR2023-production-20261215-094315",
+  "OriginalName": "shale-mcp-settings-17b82058d340128ed01d6502862e31924f545d55f1793049dd301ba22c76e944.jar",
+  "OriginalHash": "17B82058D340128ED01D6502862E31924F545D55F1793049DD301BA22C76E944",
+  "OriginalBuildTime": "2026-12-02T21:29:49.391Z",
+  "CandidateHash": "D88FF3D5A52312CAE51BD63C55081CC51297AB31A55038E93D22017585E55D97",
+  "CandidateBytes": 56510205,
+  "CandidateBuildTime": "2026-12-15T16:12:32.617Z",
+  "Version": "1.1.139"
+}
