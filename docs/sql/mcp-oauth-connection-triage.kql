@@ -1,0 +1,39 @@
+// Run in the existing Shale App Service Log Analytics workspace. Results contain no raw log text.
+let start = datetime(2026-12-15T17:43:00Z);
+let stop = datetime(2026-12-15T18:12:00Z);
+let site = "/subscriptions/cd334e90-1e97-4b68-b4e3-80bf7b438546/resourceGroups/Shale/providers/Microsoft.Web/sites/shale-api";
+let console = AppServiceConsoleLogs
+    | where _ResourceId =~ site and TimeGenerated between (start .. stop)
+    | extend Line = tostring(ResultDescription)
+    | extend Event = case(
+        Line contains "MCP_INSTALLATION_VERIFICATION result=PASSED", "VERIFICATION_PASSED",
+        Line contains "MCP_INSTALLATION_VERIFICATION result=FAILED", "VERIFICATION_FAILED",
+        Line contains "SHALE_MCP_OAUTH_FAILURE stage=CLIENT_AUTH", "CLIENT_AUTH_FAILURE",
+        Line contains "SHALE_MCP_OAUTH_FAILURE stage=REFRESH", "REFRESH_FAILURE",
+        Line contains "SHALE_MCP_CONNECTION_FAILURE stage=CONNECTION_DISCONNECT", "DISCONNECT_FAILURE",
+        Line contains "SHALE_MCP_CONNECTION_FAILURE stage=CONNECTION_LIST", "CONNECTION_LIST_FAILURE",
+        Line contains "SHALE_MCP_SQL_TIMING " and Line contains " operation=AUTHENTICATE ", "RESOURCE_AUTH_SQL",
+        Line contains "MCP_RESOURCE_AUTH_REJECTED ", "RESOURCE_AUTH_REJECTED", "")
+    | where isnotempty(Event)
+    | extend AppUtc = todatetime(extract(@"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))", 1, Line))
+    | project TimeGenerated, AppUtc, Event, HttpStatus=int(null),
+        Reason=extract(@"(?:^| )reason=(SQL_REJECTED|SQL_TIMEOUT|SECURITY|INVALID_INPUT|UNAVAILABLE|DEADLINE|PROOF_REJECTED)(?: |$)",1,Line),
+        SqlCode=toint(extract(@"(?:^| )sqlCode=(-?\d{1,9})(?: |$)",1,Line)),
+        SqlState=extract(@"(?:^| )sqlState=(S0001|42000|08S01|HYT00|HYT01|NONE|UNKNOWN)(?: |$)",1,Line),
+        Flow=extract(@"(?:^| )flow=(AUTHORIZATION_CODE|REFRESH_TOKEN|REVOCATION|OTHER)(?: |$)",1,Line),
+        SqlProcedure=extract(@"\bsqlProcedure=(AiPersistentRememberedRequireAuthorityV1|AiPersistentRememberedRequireLifetimeV1|AiPersistentRememberedOAuthAuthorityV1|AiPersistentRememberedLoadClientProofV1|AiPersistentRememberedDisconnectV1|AiPersistentRememberedListConnectionsV1|AiPersistentRememberedRevokeRootV1|AiRememberedRequireAuthorityV1|AiRememberedRequireLifetimeV1|AiRememberedLoadClientProofV1|AiRememberedDisconnectV1|AiRememberedListConnectionsV1|AiRememberedRevokeRootV1|AiLockV1|AiActorV1|AiEnabledV1|UNKNOWN|NONE)(?: |$)",1,Line),
+        Namespace=extract(@"\bnamespace=(UNTIL_REVOKED_V1|LEGACY_V1|REMEMBERED_V1|EXTERNAL_V2|DCR_V3|CIMD_V1)(?: |$)",1,Line),
+        ElapsedMillis=toint(extract(@"\belapsedMillis=(\d{1,8})(?: |$)",1,Line)),
+        ExecuteMillis=toint(extract(@"\bexecuteMillis=(\d{1,8})(?: |$)",1,Line)),
+        SqlStage=extract(@"\bfailedStage=(CONNECTION|CONNECT|SETUP|EXECUTE|DRAIN|CLOSE|ENCODE|NONE)(?: |$)",1,Line);
+let http = AppServiceHTTPLogs
+    | where _ResourceId =~ site and TimeGenerated between (start .. stop)
+    | where CsMethod =~ "POST"
+    | extend Event = case(
+        CsUriStem == "/oauth/mcp/token", "TOKEN_HTTP",
+        CsUriStem matches regex @"^/api/mcp/connections/[A-Fa-f0-9-]{36}/disconnect$", "DISCONNECT_HTTP",
+        CsUriStem == "/mcp", "RESOURCE_HTTP", "")
+    | where isnotempty(Event)
+    | project TimeGenerated, Event, HttpStatus=toint(ScStatus), ElapsedMillis=toint(TimeTaken);
+union console, http
+| order by TimeGenerated asc

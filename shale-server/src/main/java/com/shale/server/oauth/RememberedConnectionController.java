@@ -27,13 +27,19 @@ public final class RememberedConnectionController {
     @GetMapping public ResponseEntity<List<AiRememberedConnectionStore.ConnectionInfo>> list(HttpServletRequest request) {
         var principal=state.requirePrincipal();var web=session(request,principal);
         try{return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(stores.apply(new AiOAuthExchangeStore.Owner(principal.shaleClientId(),principal.userId())).list(web));}
-        catch(IllegalStateException|SecurityException failure){throw unavailable();}
+        catch(IllegalStateException|SecurityException failure){
+            OAuthFailureDiagnostics.rejected(OAuthFailureDiagnostics.Stage.CONNECTION_LIST,failure);
+            throw unavailable();
+        }
     }
     @PostMapping("/{connectionId}/disconnect") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disconnect(@PathVariable(name="connectionId") UUID connectionId,HttpServletRequest request) {
         var principal=state.requirePrincipal();var web=session(request,principal);
         try{stores.apply(new AiOAuthExchangeStore.Owner(principal.shaleClientId(),principal.userId())).disconnect(web,connectionId);}
-        catch(IllegalStateException|SecurityException failure){throw unavailable();}
+        catch(IllegalStateException|SecurityException failure){
+            OAuthFailureDiagnostics.rejected(OAuthFailureDiagnostics.Stage.CONNECTION_DISCONNECT,failure);
+            throw unavailable();
+        }
     }
     private UUID session(HttpServletRequest request,ServerPrincipal principal) {
         String raw=BearerTokenServerSessionResolver.bearerToken(request);

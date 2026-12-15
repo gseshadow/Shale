@@ -4,6 +4,9 @@ import com.shale.core.security.ai.AiScope;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,6 +46,164 @@ class AiUntilRevokedPublicLocalSqlServerTest extends AiRememberedPublicLocalSqlS
         return persistentApproval(tenant,admin).decide(requested.approvalId(),requested.rowVersion(),AiTenantApplicationService.Decision.APPROVE,com.shale.core.security.ai.AiScope.fromMask(3),0);
     }
     @Override AiRememberedConnectionStore management(int tenant,int user){return persistent?new AiRememberedConnectionStore(provider("pconnections",tenant,user),AiExternalContract.UNTIL_REVOKED_V1):super.management(tenant,user);}
+
+    @Test void concurrentBoundRefreshRotatesOnceAndCommitsReplayRevocation() throws Exception {
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        var flow = dcrConsent(client, 7, 72);
+        var original = dcrRedeem(client, flow);
+        var unaffected = dcrRedeem(client, dcrConsent(client, 7, 73));
+        var issuer = external("v2issuer", 7, 72);
+        var resolver = external("v2resolver", null, null);
+        assertTrue(resolver.resolve(original.refreshToken(), register().identifier().value(), "REFRESH").isEmpty());
+        assertEquals("none", issuer.clientProof(original.refreshToken(), client, "REFRESH").method());
+        assertEquals("none", issuer.clientProof(original.refreshToken(), client, "REFRESH").method());
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Optional<AiOAuthCredentialStore.Tokens>> attempt = () -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) throw new AssertionError("Refresh barrier timed out");
+                try {
+                    return Optional.of(issuer.refresh(original.refreshToken(), client, null, null, null, null));
+                } catch (SecurityException denied) {
+                    return Optional.empty();
+                }
+            };
+            var first = workers.submit(attempt);
+            var second = workers.submit(attempt);
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertTrue(bothReady);
+            var winners = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS))
+                    .stream().flatMap(Optional::stream).toList();
+            assertEquals(1, winners.size(), "A second use of a bound refresh token must not mint another generation");
+            assertSqlCode(59101, () -> issuer.clientProof(winners.getFirst().refreshToken(), client, "REFRESH"));
+            try (var cases = externalCases()) {
+                assertThrows(SecurityException.class, () -> cases.authenticate(winners.getFirst().accessToken(),
+                        System.nanoTime() + 8_000_000_000L));
+                disclosure(cases, unaffected.accessToken(), 7, 73, 100);
+            }
+        }
+        try (var c = owner(db)) {
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE ActorUserId=72 "
+                    + "AND JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='REFRESHED'"));
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE ActorUserId=72 "
+                    + "AND JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='REFRESH_REUSE'"));
+        }
+        assertEquals("DISCONNECTED", management(7, 72).list(flow.web()).getFirst().state());
+    }
+
+    @Test void successorListsOlderRememberedRootAndAllowsAuditedOwnerDisconnectWithoutRefreshAuthority() throws Exception {
+        var persistentStore = management(7, 72);
+        var persistentIssuer = external("v2issuer", 7, 72);
+        var persistentResolver = external("v2resolver", null, null);
+        persistent = false;
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var olderStore = management(7, 72);
+        var root = olderStore.list(flow.web()).getFirst().connectionId();
+        assertEquals("none", external("v2issuer", 7, 72).clientProof(tokens.refreshToken(), client, "REFRESH").method());
+        persistent = true;
+
+        var listed = persistentStore.list(flow.web());
+        assertEquals(1, listed.size());
+        assertEquals(root, listed.getFirst().connectionId());
+        assertEquals("CONNECTED", listed.getFirst().state(),
+                "Connection lifecycle status does not establish successor OAuth authority");
+        assertTrue(persistentResolver.resolve(tokens.refreshToken(), client, "REFRESH").isPresent(),
+                "Owner resolution over common rows is not persistent authority");
+        assertSqlCode(59501, () -> persistentIssuer.clientProof(tokens.refreshToken(), client, "REFRESH"));
+        assertReadOnlyTriageProjection(root);
+        var anotherOwnerWeb = persistentWeb(7, 73);
+        assertSqlCode(59101, () -> management(7, 73).disconnect(anotherOwnerWeb, root));
+        assertSqlCode(59101, () -> persistentStore.disconnect(UUID.randomUUID(), root));
+
+        try (var c = owner(db)) {
+            sql(c, "CREATE TRIGGER dbo.SyntheticDisconnectAuditFailure ON dbo.EntityActionAuditLog AFTER INSERT AS "
+                    + "THROW 51000,'Synthetic disconnect audit failure',1;");
+        }
+        try {
+            assertSqlCode(51000, () -> persistentStore.disconnect(flow.web(), root));
+            assertEquals("CONNECTED", olderStore.list(flow.web()).getFirst().state());
+        } finally {
+            try (var c = owner(db)) { sql(c, "DROP TRIGGER dbo.SyntheticDisconnectAuditFailure"); }
+        }
+        persistentStore.disconnect(flow.web(), root);
+        persistentStore.disconnect(flow.web(), root);
+        assertEquals("DISCONNECTED", olderStore.list(flow.web()).getFirst().state());
+        try (var c = owner(db)) {
+            assertEquals(1, count(c, "SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE ActorUserId=72 "
+                    + "AND JSON_VALUE(Metadata,'$.AI_CONNECTION_EVENT')='DISCONNECTED'"));
+        }
+    }
+
+    private void assertReadOnlyTriageProjection(UUID root) throws Exception {
+        String query = Files.readString(Path.of("../docs/sql/mcp-oauth-connection-triage.sql")).replace(
+                "DECLARE @TenantId int = NULL, @OwnerId int = NULL, @ConnectionId uniqueidentifier = NULL;",
+                "DECLARE @TenantId int = 7, @OwnerId int = 72, @ConnectionId uniqueidentifier = '" + root + "';");
+        try (var c = owner(db); var command = c.createStatement()) {
+            boolean result = command.execute(query);
+            while (!result && command.getUpdateCount() != -1) result = command.getMoreResults();
+            assertTrue(result);
+            try (var rows = command.getResultSet()) {
+                assertTrue(rows.next());
+                assertTrue(rows.getBoolean("RootFound"));
+                assertTrue(rows.getBoolean("BaseIntegrationPresent"));
+                assertFalse(rows.getBoolean("PersistentTrustPresent"));
+                assertFalse(rows.getBoolean("PersistentApprovalBindingCurrent"));
+                assertFalse(rows.next());
+            }
+            for (boolean more = command.getMoreResults(); more || command.getUpdateCount() != -1;
+                    more = command.getMoreResults()) {
+                if (more) command.getResultSet().close();
+            }
+        }
+    }
+
+    @Test void clientProofSqlLockTimeoutIsDistinctFromAuthorityRejection() throws Exception {
+        var registration = register();
+        String client = registration.identifier().value();
+        approve(registration, 7, 72, 71);
+        var flow = dcrConsent(client, 7, 72);
+        var tokens = dcrRedeem(client, flow);
+        var root = management(7, 72).list(flow.web()).getFirst().connectionId();
+        var boundedIssuer = new AiCimdOAuthStore(() -> {
+            try {
+                var scoped = connection("pissuer", 7, 72);
+                try (var statement = scoped.createStatement()) {
+                    statement.execute("SET LOCK_TIMEOUT 300");
+                    return scoped;
+                } catch (SQLException failure) {
+                    scoped.close();
+                    throw failure;
+                }
+            } catch (SQLException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }, ISSUER, RESOURCE, AiExternalContract.UNTIL_REVOKED_V1);
+        try (var blocker = owner(db)) {
+            blocker.setAutoCommit(false);
+            try (var update = blocker.prepareStatement("UPDATE dbo.AiRememberedConnectionV1 "
+                    + "SET RefreshGeneration=RefreshGeneration WHERE ConnectionId=?")) {
+                update.setObject(1, root);
+                assertEquals(1, update.executeUpdate());
+                assertSqlCode(1222, () -> boundedIssuer.clientProof(tokens.refreshToken(), client, "REFRESH"));
+            } finally {
+                blocker.rollback();
+            }
+        }
+        assertEquals("none", boundedIssuer.clientProof(tokens.refreshToken(), client, "REFRESH").method());
+    }
+
+    private static void assertSqlCode(int code, org.junit.jupiter.api.function.Executable call) {
+        var failure = assertThrows(IllegalStateException.class, call);
+        assertEquals(code, assertInstanceOf(SQLException.class, failure.getCause()).getErrorCode());
+    }
     @Test void untilRevokedNativeOAuthCaseRefreshLogoutAndTenantRevocation()throws Exception {
         var registration=register();String client=registration.identifier().value();var aa=approve(registration,7,72,71);approve(registration,8,82,81);
         var a=dcrConsent(client,7,72);var b=dcrConsent(client,8,82);var first=dcrRedeem(client,a);var other=dcrRedeem(client,b);
