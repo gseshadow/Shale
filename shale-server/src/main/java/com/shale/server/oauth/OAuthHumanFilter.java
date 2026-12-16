@@ -19,6 +19,7 @@ final class OAuthHumanFilter extends OncePerRequestFilter {
         if(request.getRequestURI().substring(request.getContextPath().length()).equals("/oauth/mcp/token") || OAuthRevocation.matches(request)) {
             chain.doFilter(request,response); return;
         }
+        long started = System.nanoTime();
         var stage=OAuthFailureDiagnostics.Stage.HUMAN_AUTH;
         try {
             if(request.getContentLengthLong()>16384 || (request.getQueryString()!=null && request.getQueryString().length()>16384)) {
@@ -80,7 +81,15 @@ final class OAuthHumanFilter extends OncePerRequestFilter {
             } else chain.doFilter(request,response);
         } catch(SecurityException denied) { if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(401); } }
         catch(IllegalArgumentException invalid) { if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(400); } }
-        catch(IllegalStateException unavailable) { OAuthFailureDiagnostics.rejected(stage,unavailable); if(!response.isCommitted()) { response.resetBuffer(); response.setStatus(503); } }
+        catch(IllegalStateException unavailable) {
+            UUID correlation = UUID.randomUUID();
+            OAuthFailureDiagnostics.browserRejected(stage, unavailable, correlation, started);
+            if(!response.isCommitted()) {
+                response.resetBuffer();
+                response.setHeader("X-Shale-Operation-Id", correlation.toString());
+                response.setStatus(503);
+            }
+        }
         finally { SecurityContextHolder.clearContext(); }
     }
 }
