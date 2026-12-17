@@ -1,6 +1,7 @@
--- Production Shale, fresh SSMS query window, approved read-only SQL operator only.
--- Use the existing approved tenant-scoped connection setup, then enter the
--- independently verified synthetic tenant and user below. Keep the inputs private.
+-- Offline-validated diagnostic. Production SSMS use is blocked until an approved
+-- quota-specific operator boundary is available. A standard fresh operator
+-- connection is neutral. Preserve the matching tenant-context guard.
+-- Enter independently verified synthetic inputs only within the approved boundary.
 -- Do not change RLS, grant access, impersonate a runtime login or use NOLOCK.
 SET NOCOUNT ON;
 SET LOCK_TIMEOUT 3000;

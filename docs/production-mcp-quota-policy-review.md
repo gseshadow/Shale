@@ -10,14 +10,39 @@ of SQL saturation from that event alone.
 
 ## Reconcile the synthetic user's 195 units
 
-Run the [scoped incident diagnostic](sql/mcp-quota-incident-195.sql) through
-the existing approved tenant-scoped read-only operator connection in production
-Shale. Independently establish the synthetic tenant and actor, set only the two
-private input variables, and confirm effective SELECT and visibility of enabled
-tenant FILTER predicates on all six evidence tables. The batch neither sets
-tenant context nor changes permissions. The Case service identities are
-intentionally denied direct table reads. A permission or predicate visibility
-error is an investigation blocker. Keep only the aggregate output.
+The [scoped incident diagnostic](sql/mcp-quota-incident-195.sql) is **blocked for
+production SSMS**. Its matching tenant-context guard is deliberate, but the
+earlier draft assumed a supported operator setup without establishing one. The
+reported production operator session is connected to Shale with no open
+transaction and a missing tenant context. Keep the guard and retain the failure.
+
+The [production operator connection](production-mcp-binding-operator-discovery.md#4-read-sql-state-and-evaluate-the-mapping)
+is a fresh, certificate-validated SSMS connection to
+`tcp:shale.database.windows.net,1433`, database `Shale`, using existing
+authorized operator credentials. The documented metadata batch expects a
+neutral session. The [Contacts Phase 3A wrapper](contacts-phase-3a-readiness-runbook.md#method-b-sqlcmd-same-session-wrapper)
+sets caller-supplied context for that specific Contacts gate in one connection.
+Its approval does not extend to MCP quota history. MCP data procedures derive
+context internally from their own authority and restore it. Their service roles
+cannot read the evidence tables directly.
+
+The historical [authoritative RLS export](testing/case-read-local-security-verification.md#evidence-schema-and-contract-decision)
+documents explicit administrative branches in the predicate for `dbo` and
+`ShaleAdmins`. Verify the live predicate separately if a later design depends
+on it. Visibility through an administrative branch cannot establish tenant
+authorization or satisfy the current matching-context guard.
+
+Proposed next capability is a reviewed aggregate-only quota diagnostic through
+an approved operator surface. Bind the authenticated operator to a time-limited
+incident authorization that fixes the synthetic tenant, actor and UTC interval.
+Resolve scope inside the boundary, enforce it on every reservation and evidence
+join, and return only the existing aggregate results. Use the established
+audited privileged-access path to commit operator, approved scope, reason,
+UTC and correlation before releasing results. Reject unknown or expired
+authorization, mismatched scope, and audit failure. Keep raw table access and
+reusable tenant session initialization outside that capability. Qualify the
+permissions, RLS, negative scoping and output offline before a separate
+production review. No new operator capability is implemented here.
 
 The diagnostic uses the strict UTC interval
 `(2026-12-16 19:02:36.1833530, 2026-12-17 19:02:36.1833530)`.
