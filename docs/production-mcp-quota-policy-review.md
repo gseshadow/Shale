@@ -32,17 +32,16 @@ documents explicit administrative branches in the predicate for `dbo` and
 on it. Visibility through an administrative branch cannot establish tenant
 authorization or satisfy the current matching-context guard.
 
-Proposed next capability is a reviewed aggregate-only quota diagnostic through
-an approved operator surface. Bind the authenticated operator to a time-limited
-incident authorization that fixes the synthetic tenant, actor and UTC interval.
-Resolve scope inside the boundary, enforce it on every reservation and evidence
-join, and return only the existing aggregate results. Use the established
-audited privileged-access path to commit operator, approved scope, reason,
-UTC and correlation before releasing results. Reject unknown or expired
-authorization, mismatched scope, and audit failure. Keep raw table access and
-reusable tenant session initialization outside that capability. Qualify the
-permissions, RLS, negative scoping and output offline before a separate
-production review. No new operator capability is implemented here.
+The [dedicated operator packet](production-mcp-quota-operator-runbook.md)
+implements that aggregate-only boundary. Its independent approver binds the
+individual SQL operator to the fixed synthetic actor, interval and purpose.
+The signed procedure consumes the expiring authorization and commits an audit
+before it releases results. It uses the existing RLS predicate unchanged and
+leaves the caller's session neutral. Static ownership chaining supplies the six
+fixed reads without adding grants to the V2 ledger or audit objects. Review of
+the live predicate, marker role, and V2 receipt compatibility and separate
+production approval remain required. The ad hoc tenant-context batch remains an
+offline reference.
 
 The diagnostic uses the strict UTC interval
 `(2026-12-16 19:02:36.1833530, 2026-12-17 19:02:36.1833530)`.

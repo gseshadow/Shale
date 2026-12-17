@@ -1,5 +1,5 @@
--- Offline-validated diagnostic. Production SSMS use is blocked until an approved
--- quota-specific operator boundary is available. A standard fresh operator
+-- Offline-validated reference. For production SSMS, see the independently
+-- reviewed quota operator runbook and signed procedure. A standard fresh operator
 -- connection is neutral. Preserve the matching tenant-context guard.
 -- Enter independently verified synthetic inputs only within the approved boundary.
 -- Do not change RLS, grant access, impersonate a runtime login or use NOLOCK.
