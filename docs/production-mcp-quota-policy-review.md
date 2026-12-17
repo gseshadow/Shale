@@ -8,6 +8,77 @@ Source baseline is the deployed PR #2026 application commit
 user ceiling. It establishes an interactive usability limit, with no evidence
 of SQL saturation from that event alone.
 
+## Reconcile the synthetic user's 195 units
+
+Run the [scoped incident diagnostic](sql/mcp-quota-incident-195.sql) through
+the existing approved tenant-scoped read-only operator connection in production
+Shale. Independently establish the synthetic tenant and actor, set only the two
+private input variables, and confirm effective SELECT and visibility of enabled
+tenant FILTER predicates on all six evidence tables. The batch neither sets
+tenant context nor changes permissions. The Case service identities are
+intentionally denied direct table reads. A permission or predicate visibility
+error is an investigation blocker. Keep only the aggregate output.
+
+The diagnostic uses the strict UTC interval
+`(2026-12-16 19:02:36.1833530, 2026-12-17 19:02:36.1833530)`.
+It shows the hourly ledger, route/outcome attribution, and one reconciliation
+total. The exact failed timestamp is checked separately for its zero-cost
+search denial. Tenant/user filters apply to every row contributing to either
+result. Expected readout is `DeltaFrom195=0` with one zero-cost search denial
+at the boundary. If the boundary row is absent or there are coincident rows,
+verify the reservation timestamp (the admission clock and HTTP completion can
+differ) before interpreting a discrepancy. Simultaneous rows at the supplied
+timestamp cannot be ordered by this diagnostic.
+
+In catalog V2 the ledger stores only SEARCH and OVERVIEW. Admitted rows charge
+10 and 1 respectively, including an empty result or some failures after
+admission. Denied and pre-admission invalid attempts charge zero. If 195
+reconciles, it must have the form `10 × charged searches + charged overviews`.
+The balance allows at most 19 charged searches and requires at least five
+charged overviews. If exactly three searches were charged, 165 overview charges
+are needed, including the one verified successful overview. The verified
+overview accounts for one unit. Three *reported* searches do not establish
+30 charged units, so attribution remains open for the other 194.
+The 17:45–17:57 UTC production worker sample below contained 19 successful
+search executions. That is numerically compatible with 190 search units and
+five overview units. The worker sample carries no tenant/user attribution and
+covers only part of the day, so it cannot establish that breakdown.
+
+The ledger's unique invocation key prevents a second reservation for the same
+invocation. A fresh client submission can receive a new invocation. The ledger
+does not preserve prompt text or establish whether distinct invocations were
+manual actions, automated client fanout, or retries. The diagnostic matches
+route invocations on the full reservation ownership tuple, joins closed audit
+outcomes, and counts committed handoff markers. Persistent handoff also requires
+its recorded use. A read audit alone does not establish client receipt. An
+unmatched invocation can indicate a legacy writer, missing evidence or visibility
+limits. It is not proof of a particular client or predecessor route. Historical
+accounting and the confined predecessor/external routes share the reservation
+table. OAuth token, consent and metadata operations are not charged Case reads.
+
+Compare the total distinct registrations with the **distinct charged**
+registrations. Multiple registrations may create reservations for this same
+user without resetting the user limit. Given the reported equality of tenant,
+user and the failed request's integration at the same SQL quota snapshot,
+all 195 positive units would be in the intersection of that user and
+integration. Another registration could still have zero-cost attempts. This
+equality alone does not identify the client or proof namespace. The live scoped
+result is needed to establish the actual operation counts and attribution.
+
+Offline validation used SQL Server 2022 Developer with the six table definitions
+extracted from the reviewed source. The disposable fixture omitted unrelated
+foreign key dependencies and applied the documented tenant context predicate to
+all six tables. It reconciled 19 fixture searches and five fixture overviews
+to 195 through both report breakdowns, preserved a separate zero-cost boundary
+denial, and counted a second registration with zero charges only. It also
+exercised exact timestamp boundaries, all three namespace joins, unmatched
+invocations, read/handoff/terminal distinctions, a different user, an empty
+window, the wrong tenant, missing SELECT and disabled RLS. The SQL batch passed
+SQL Server 160 grammar and read-only statement checks. All workload and
+integration-share cells were recomputed and checked against the table.
+The available production SQL login returned 18456, state 235. No production
+reservation rows were read by this investigation.
+
 ## Enforcement today
 
 | Layer | Responsibility and evidence |
@@ -57,22 +128,22 @@ For qualification, assume all 20 employees are MCP users, three integrations
 share traffic, and one integration can carry 70% of calls. Repeat tests with
 all load on one integration. Counts below exclude errors, retries and discovery.
 
-| Workday scenario | Searches + overviews per employee | Tenant units at search cost 10 / 3 / 2 | Busiest integration at 70%, cost 3 |
+| Workday scenario | Searches + overviews per employee | Tenant units at search cost 10 / 3 / 2 | Busiest integration at 70%, cost 10 / 3 / 2 |
 | --- | --- | --- | --- |
-| Regular | 8 + 20 | 2,000 / 880 / 720 | 616 |
-| Busy | 20 + 40 | 4,800 / 2,800 / 2,400 | 1,960 |
-| Add 25% headroom to busy | 25 + 50 | 6,000 / 3,500 / 3,000 | 2,450 |
+| Regular | 8 + 20 | 2,000 / 880 / 720 | 1,400 / 616 / 504 |
+| Busy | 20 + 40 | 4,800 / 2,000 / 1,600 | 3,360 / 1,400 / 1,120 |
+| Add 25% headroom to busy | 25 + 50 | 6,000 / 2,500 / 2,000 | 4,200 / 1,750 / 1,400 |
 
 The current tenant and integration ceilings can reject a normal model day even
 though a regular employee uses only 100 units. A busy employee uses 240 units
-today. At search cost 3, the busy tenant model plus 25% consumes 3,500 work units
+today. At search cost 3, the busy tenant model plus 25% consumes 2,500 work units
 and up to 6,000 result positions, including repeats. Usage assumptions need
 validation with approved aggregate counts and no user or Case identifiers.
-Use 3,500 tenant, 175 per user and 2,450 for the busiest integration as the
+Use 2,500 tenant, 125 per user and 1,750 for the busiest integration as the
 first **workload demand points**, with an all-on-one-integration repeat at
-3,500. These are loads to sustain during tests. The requested 20,000 / 2,000 /
-10,000 envelope is a separate stress point, and the user figure is over eleven
-times this modeled busy-user demand. Select the smallest qualified envelope
+2,500. These are loads to sustain during tests. The requested 20,000 / 2,000 /
+10,000 envelope is a separate stress point, and the user figure is 16 times
+this modeled busy-user demand with headroom. Select the smallest qualified envelope
 with measured headroom rather than carrying all upper test points into a pilot.
 
 A coordinated minute of three searches and five overviews each yields 160
