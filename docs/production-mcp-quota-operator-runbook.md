@@ -9,7 +9,9 @@ controls and application code are outside its scope.
 
 Use the [migration](sql/quota-operator-install.sql),
 [procedure definitions](sql/quota-operator-procedures.sql) and
-[rollback](sql/quota-operator-rollback.sql) from the same commit. Verify the exact
+[rollback](sql/quota-operator-rollback.sql) from the same commit. Both packets
+include the same [target guard](sql/quota-operator-target.sql). Start with the
+[read-only production preflight](sql/quota-operator-preflight.sql). Verify the exact
 deployed V2 catalog and existing verifier receipts before and after installation.
 Independently review the six evidence FILTER bindings and the full
 sec.fn_FilterByTenant definition through the approved neutral catalog connection.
@@ -19,14 +21,17 @@ unreviewed database. Confirm an existing usable database master key and durable
 commits before installation.
 
 The reviewed predicate must contain its existing ShaleAdmins identity branch.
-The certificate user has no login and gains the marker only to supply it inside
-the fixed signed procedure. Neither caller role joins ShaleAdmins. The marker
-role must carry no direct grants, ownership or inherited role authority. If
+The diagnostic certificate user supplies that marker only inside the fixed
+signed procedure. A second certificate signs the public entry and countersigns
+the private reader. This entry-token check still refuses a direct call if
+someone accidentally grants EXECUTE on the private reader. Both certificate
+users are loginless, and neither caller role joins ShaleAdmins. The marker must
+be a dbo-owned role with no direct grants, securable ownership or inherited role authority. If
 the live catalog fails those checks, stop for security review. No existing role
 permissions are removed to make installation pass. The certificate supplies
 only the marker and narrow metadata permissions. Static dbo ownership chaining
 supplies the fixed reads without adding grants on the attested V2 tables.
-The signing private key is removed before commit. The signed code applies the
+Both signing private keys are removed before commit. The signed code applies the
 approved tenant and user to the ledger and enforces full reservation ownership
 on evidence joins. It does not change session context or RLS.
 
@@ -49,6 +54,10 @@ in names before supplying them. Do not pass credentials as SQLCMD variables.
 
 | Variable | Reviewed input |
 | --- | --- |
+| QuotaDeploymentMode | PRODUCTION or explicitly authorized NONPRODUCTION |
+| QuotaExpectedServer | Exact SERVERPROPERTY('ServerName') from the approved target's read-only preflight |
+| QuotaExpectedDatabase | Exact DB_NAME() from that same target |
+| QuotaExpectedEngineEdition | 5 for Azure SQL Database or 3 for qualifying SQL Server Developer |
 | SyntheticTenantId, SyntheticUserId | Independently verified synthetic scope |
 | OperatorDatabaseUser, OperatorOriginalLogin | Exact individual principal and original login |
 | ReviewedRlsSha256 | Independently reviewed predicate-definition hash |
@@ -57,35 +66,46 @@ With an approved Entra owner identity, the command form is:
 
 ```powershell
 sqlcmd -S tcp:shale.database.windows.net,1433 -d Shale -G -b `
-  -v SyntheticTenantId="<approved ID>" SyntheticUserId="<approved ID>" `
+  -v QuotaDeploymentMode=PRODUCTION QuotaExpectedServer="<reviewed exact logical server>" `
+     QuotaExpectedDatabase=Shale QuotaExpectedEngineEdition=5 `
+     SyntheticTenantId="<approved ID>" SyntheticUserId="<approved ID>" `
      OperatorDatabaseUser="<approved principal>" OperatorOriginalLogin="<approved login>" `
      ReviewedRlsSha256="<reviewed 0x-prefixed digest>" `
   -i docs/sql/quota-operator-install.sql
 ```
+
+Production is pinned to Azure SQL logical server shale, database Shale. A
+NONPRODUCTION packet requires its own explicitly approved server, database and
+engine pins. The production logical server is refused in that mode. Installation
+records the matched identity and rollback revalidates both its explicit pins and
+that record. A diagnostic copy restored to a different database or logical server
+cannot issue or consume an approval. Reauthorizing a restored copy requires a
+separately reviewed packet, never editing the receipt just to make rollback pass.
 
 The script installs no role members. Under separately authorized role assignment,
 give the bound individual operator membership in QuotaIncidentOperator and a
 different individual approver membership in QuotaIncidentApprover. Verify each
 has only the intended entry-point EXECUTE, no direct ledger or audit reads,
 and no impersonation, DDL, owner, signing or role-admin authority. Record the
-certificate signature, removed private key, exact signer metadata grants and unchanged
+certificate signatures, removed private keys, exact signer metadata grants and unchanged
 V2 catalog. Changing signed code requires a new reviewed signing packet.
 
 The owner can confirm signature, key removal and neutral execution identity
 using metadata only:
 
 ```sql
-SELECT CASE WHEN EXISTS (
-           SELECT 1 FROM sys.crypt_properties p JOIN sys.certificates c ON c.thumbprint=p.thumbprint
-           WHERE p.major_id=OBJECT_ID(N'quota_observer.ReadApprovedIncident195')
-             AND c.name=N'QuotaIncident195Certificate'
-             AND c.pvt_key_encryption_type_desc=N'NO_PRIVATE_KEY'
-       ) AND EXISTS (
-           SELECT 1 FROM sys.sql_modules
-           WHERE object_id=OBJECT_ID(N'quota_observer.ReadApprovedIncident195')
-             AND execute_as_principal_id IS NULL
-       ) THEN 'SIGNED_NO_PRIVATE_KEY_CALLER_CONTEXT' ELSE 'STOP' END AS DiagnosticModuleState;
+SELECT OBJECT_NAME(p.major_id) AS ModuleName,c.name AS SigningCertificate,
+       p.crypt_type_desc AS SignatureType,c.pvt_key_encryption_type_desc AS KeyState,
+       m.execute_as_principal_id AS ExecutionIdentityOverride
+FROM sys.crypt_properties p JOIN sys.certificates c ON c.thumbprint=p.thumbprint
+JOIN sys.sql_modules m ON m.object_id=p.major_id
+WHERE OBJECT_SCHEMA_NAME(p.major_id)=N'quota_observer'
+  AND c.name IN(N'QuotaIncident195Certificate',N'QuotaIncident195EntryCertificate')
+ORDER BY ModuleName,SigningCertificate;
 ```
+
+Require the public signature plus the private signature and countersignature, all
+with NO_PRIVATE_KEY and no execution identity override.
 
 ```sql
 ALTER ROLE QuotaIncidentOperator ADD MEMBER [approved individual operator];
@@ -117,7 +137,12 @@ SELECT @AuthorizationId AS AuthorizationId;
 ```
 
 Convey the single-use ID only to the bound operator via the approved private
-channel. The ID alone does not authorize execution.
+channel. The ID alone does not authorize execution. Issuance durably records the
+deployment and complete incident row versions plus a fingerprint of all six
+evidence-target identities and versions. Any configuration write, including one
+that restores identical values, invalidates outstanding approvals for that
+configuration. Verify and independently reauthorize the new configuration
+before issuing a replacement.
 
 ## Execute in SSMS and preserve evidence
 
@@ -131,8 +156,10 @@ DECLARE @AuthorizationId uniqueidentifier = NULL;
 EXEC quota_observer.RunIncident195 @AuthorizationId=@AuthorizationId;
 ```
 
-The procedure locks and consumes the approval and rechecks expiry after lock
-acquisition. Approval consumption and audit commit together before either result
+The procedure resets a caller's ROWCOUNT limit before processing. It acquires the
+same configuration locks as issuance, rejects stale approvals, and rechecks
+expiry after acquiring the consumption lock. Configuration remains locked
+through the audit commit. Approval consumption and audit commit together before either result
 set is emitted. The audit holds the operator SID and original login, authorization
 reference, fixed scope, purpose, timestamp and safe totals. Business data is
 read-only. A failed query or audit rolls back both writes. If a connection drops
@@ -168,26 +195,45 @@ with its role marker, and separate actual operator, second operator and approver
 SQL logins. It did not contain production data. The SQLCMD install ran with a
 fixture-specific independently read predicate hash.
 
+The [native test runner](../build/sql-confinement/Test-QuotaIncident195.ps1)
+uses [this fixture](../build/sql-confinement/QuotaIncident195Fixture.sql).
+Run it from the reviewed checkout against a fresh Docker SQL Server 2022
+Developer container with no network and no published port. The runner
+requires a task-owned name of the form shale-quota-remediation- followed by
+ten lowercase hexadecimal digits and a shale.task=quota-remediation-local
+label, and checks both the label and network mode before connecting. Pass
+the container name with -Container. Use a disposable SA password set with
+MSSQL_SA_PASSWORD when creating the container. Remove only that test container
+after the suite, including on failure.
+
 | Check | Native result |
 | --- | --- |
 | Correct operator, valid approval | Two aggregate result sets after one consumed approval and one durable audit. The fixture returned 195 units, 26 prior reservations, one audited handoff and one zero-cost failed search at the exact upper boundary. |
 | Tenant, actor and time scoping | Different tenant/user, wrong window/purpose, expired and operator self-approval attempts denied. Adjacent UTC boundary rows and other tenant/user rows did not affect the result. |
 | Source attribution | Remembered, predecessor, external, unmatched, handoff-unverified, audited handoff, invalid-input and quota-denial groups exercised. |
-| Least privilege | Wrong SQL operator, unsigned caller access to private entry, ledger SELECT and audit SELECT refused. Caller marker and session context unchanged. One signed module, no private key, no new grants on evidence objects and no impersonating module. |
+| Least privilege | Wrong SQL operator, private entry even with an injected EXECUTE grant, ledger SELECT and audit SELECT refused. Caller marker and session context unchanged. Two signatures and one countersignature, no private keys, no new grants on evidence objects and no impersonating module. |
 | Concurrency and replay | Concurrent duplicate approval reference and concurrent consumption each had one winner. Consumed and expired approvals released no results. |
+| Scope seal | Each incident field mutation and its subsequent revert refused without output or consumption. Deployment and evidence target revisions also refused. A concurrent configuration writer invalidated the older approval. The successful reader held configuration locks through the audit commit. |
+| ROWCOUNT and targets | A caller limit of one still returned complete hourly and attribution sets and the matching audit. Wrong logical server, database, engine and deployment mode failed for install and rollback. Rollback also refused a mismatch with the installed target record. |
 | Dependencies | Broken source ownership chain, disabled RLS and substituted FILTER returned no result and left approval unused. Refused audit insert returned no result and rolled back both writes. |
 | Empty and boundary evidence | An empty interval produced one audited zero total. A separate fixture write of an exact ownership-matched quota audit produced one audited quota denial at the boundary. |
-| Rollback | Native rollback removed all three entry points and the signer, and retained the five committed fixture audit records. |
+| Rollback | Native rollback removed all three entry points and both signers. Repeated rollback kept the diagnostic disabled and retained all fixture approvals and committed audit records. |
 
-This fixture establishes the module behavior on native SQL Server. Live Azure
-SQL identity behavior, live predicate/marker authority and the full deployed V2
-attestation remain independent release gates. The production 195-unit breakdown
-has not been run or established.
+This fixture establishes the module behavior on native SQL Server. Repeat
+the signed and countersigned flow using actual distinct Entra identities on an
+explicitly authorized nonproduction Azure SQL target. Verify the database
+master key is usable, the live predicate fingerprint independently reviewed,
+and the live marker role's owner, permissions, memberships and securables
+match the guard. Compare the full deployed V2 attestation before and after
+installation and rollback there. Identity and catalog preflight then need
+to pass on production under separate authorization. The production 195-unit
+breakdown has not been run or established.
 
 ## Rollback
 
 Under separate production authorization, run docs/sql/quota-operator-rollback.sql
-as the approved owner against Shale. It removes the three entry points and signer
+in SQLCMD mode as the approved owner with the same four validated target pins
+used for installation. It removes the three entry points and both signers
 and retains incident, approval and audit tables, plus the inert caller roles.
 Verify DISABLED_HISTORY_RETAINED, absence of the signer and entry points,
 unchanged controls and V2, and preserved audit counts. Reconcile any ambiguous

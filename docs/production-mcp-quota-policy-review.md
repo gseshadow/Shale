@@ -35,11 +35,13 @@ authorization or satisfy the current matching-context guard.
 The [dedicated operator packet](production-mcp-quota-operator-runbook.md)
 implements that aggregate-only boundary. Its independent approver binds the
 individual SQL operator to the fixed synthetic actor, interval and purpose.
-The signed procedure consumes the expiring authorization and commits an audit
-before it releases results. It uses the existing RLS predicate unchanged and
+Issuance seals the complete incident and deployment revisions plus the evidence
+target fingerprint. The countersigned procedure rejects stale approvals, resets
+caller ROWCOUNT and commits consumption and audit before it releases results.
+It uses the existing RLS predicate unchanged and
 leaves the caller's session neutral. Static ownership chaining supplies the six
 fixed reads without adding grants to the V2 ledger or audit objects. Review of
-the live predicate, marker role, and V2 receipt compatibility and separate
+the live predicate, marker role, target pins, and V2 receipt compatibility and separate
 production approval remain required. The ad hoc tenant-context batch remains an
 offline reference.
 

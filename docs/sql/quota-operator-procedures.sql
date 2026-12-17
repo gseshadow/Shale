@@ -6,36 +6,60 @@ CREATE PROCEDURE quota_observer.IssueIncident195Approval
     @ApprovalReference uniqueidentifier, @AuthorizationId uniqueidentifier OUTPUT
 AS
 BEGIN
+    SET ROWCOUNT 0;
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     SET LOCK_TIMEOUT 3000;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     SET @AuthorizationId=NULL;
-    IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0 OR DB_NAME()<>N'Shale'
+    IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0
        OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentApprover'),0)<>1
        OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentOperator'),0)<>0
+       OR ISNULL(IS_ROLEMEMBER(N'ShaleAdmins'),0)<>0
        OR ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL'),0)<>0
+       OR SUSER_SNAME() IS NULL OR ORIGINAL_LOGIN() IS NULL
        OR SUSER_SNAME() COLLATE Latin1_General_100_BIN2<>ORIGINAL_LOGIN() COLLATE Latin1_General_100_BIN2
        OR SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR SESSION_CONTEXT(N'PrincipalUserId') IS NOT NULL
+       OR NOT EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND delayed_durability_desc<>N'FORCED')
         THROW 50001,'QUOTA_APPROVAL_REFUSED',1;
 
-    DECLARE @now datetime2(7)=SYSUTCDATETIME(), @id uniqueidentifier=NEWID();
-    DECLARE @sid varbinary(85)=(SELECT sid FROM sys.database_principals WHERE principal_id=USER_ID());
-    IF @sid IS NULL OR @ApprovalReference IS NULL OR @ExpiresAtUtc IS NULL
-       OR @ExpiresAtUtc<=@now OR @ExpiresAtUtc>DATEADD(minute,30,@now)
-       OR NOT EXISTS(SELECT 1 FROM quota_observer.Incident
+    DECLARE @now datetime2(7), @id uniqueidentifier=NEWID(),
+            @deploymentVersion binary(8), @scopeVersion binary(8), @evidenceHash binary(32);
+    DECLARE @sid varbinary(85)=(SELECT sid FROM sys.database_principals
+                              WHERE principal_id=USER_ID() AND principal_id>4
+                                AND type IN('S','U','E') AND authentication_type<>0);
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        SELECT @deploymentVersion=TargetVersion FROM quota_observer.DeploymentTarget WITH(HOLDLOCK)
+        WHERE Id=1 AND LogicalServer=CONVERT(sysname,SERVERPROPERTY('ServerName')) COLLATE Latin1_General_100_BIN2
+          AND DatabaseName=DB_NAME() COLLATE Latin1_General_100_BIN2
+          AND EngineEdition=CONVERT(int,SERVERPROPERTY('EngineEdition'));
+        SELECT @scopeVersion=ScopeVersion FROM quota_observer.Incident WITH(HOLDLOCK)
            WHERE Id=1 AND TenantId=@SyntheticTenantId AND ActorId=@SyntheticUserId
              AND WindowStartUtc=@WindowStartUtc AND WindowEndUtc=@WindowEndUtc
              AND DATALENGTH(Purpose)=DATALENGTH(@Purpose)
              AND Purpose COLLATE Latin1_General_100_BIN2=@Purpose COLLATE Latin1_General_100_BIN2
-             AND OperatorSid<>@sid AND OperatorLogin<>ORIGINAL_LOGIN())
-        THROW 50001,'QUOTA_APPROVAL_REFUSED',1;
-
-    BEGIN TRY
+             AND OperatorSid<>@sid AND OperatorLogin<>ORIGINAL_LOGIN();
+        -- Read the same lock order as execution. Even a revert changes rowversion.
+        SELECT @evidenceHash=HASHBYTES('SHA2_256',STRING_AGG(
+               CONVERT(varchar(max),CONCAT(ObjectId,':',CONVERT(varchar(16),EvidenceVersion,2))),',')
+               WITHIN GROUP(ORDER BY ObjectId))
+        FROM quota_observer.IncidentEvidenceTarget WITH(HOLDLOCK)
+        HAVING COUNT(*)=6;
+        SET @now=SYSUTCDATETIME();
+        IF @sid IS NULL OR @deploymentVersion IS NULL OR @scopeVersion IS NULL OR @evidenceHash IS NULL
+           OR @ApprovalReference IS NULL OR @ExpiresAtUtc IS NULL
+           OR @ExpiresAtUtc<=@now OR @ExpiresAtUtc>DATEADD(minute,30,@now)
+            THROW 50001,'QUOTA_APPROVAL_REFUSED',1;
         INSERT quota_observer.Approval
-            (AuthorizationId,IncidentId,IssuedAtUtc,ExpiresAtUtc,ApproverSid,ApproverLogin,ApprovalReference)
-        VALUES(@id,1,@now,@ExpiresAtUtc,@sid,ORIGINAL_LOGIN(),@ApprovalReference);
+            (AuthorizationId,IncidentId,IssuedAtUtc,ExpiresAtUtc,ApproverSid,ApproverLogin,ApprovalReference,
+             DeploymentVersion,IncidentVersion,EvidenceFingerprint)
+        VALUES(@id,1,@now,@ExpiresAtUtc,@sid,ORIGINAL_LOGIN(),@ApprovalReference,
+               @deploymentVersion,@scopeVersion,@evidenceHash);
+        COMMIT TRANSACTION WITH (DELAYED_DURABILITY=OFF);
     END TRY
     BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
         THROW 50001,'QUOTA_APPROVAL_REFUSED',1;
     END CATCH;
     SET @AuthorizationId=@id;
@@ -44,12 +68,14 @@ GO
 CREATE PROCEDURE quota_observer.RunIncident195 @AuthorizationId uniqueidentifier
 AS
 BEGIN
+    SET ROWCOUNT 0;
     SET NOCOUNT ON;
-    IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0 OR DB_NAME()<>N'Shale' OR @AuthorizationId IS NULL
+    IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0 OR @AuthorizationId IS NULL
        OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentOperator'),0)<>1
        OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentApprover'),0)<>0
        OR ISNULL(IS_ROLEMEMBER(N'ShaleAdmins'),0)<>0
        OR ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL'),0)<>0
+       OR SUSER_SNAME() IS NULL OR ORIGINAL_LOGIN() IS NULL
        OR SUSER_SNAME() COLLATE Latin1_General_100_BIN2<>ORIGINAL_LOGIN() COLLATE Latin1_General_100_BIN2
        OR SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR SESSION_CONTEXT(N'PrincipalUserId') IS NOT NULL
         THROW 50002,'QUOTA_DIAGNOSTIC_REFUSED',1;
@@ -58,7 +84,8 @@ BEGIN
     IF EXISTS(
         SELECT 1 FROM (VALUES(N'dbo.AiQuotaReservation'),(N'dbo.AiRememberedInvocationV1'),
           (N'dbo.AiCaseDataInvocation'),(N'dbo.AiCimdInvocationV1'),(N'dbo.IntegrationAccessAuditLog'),
-          (N'dbo.AiRememberedUseV1'),(N'quota_observer.Approval'),(N'quota_observer.DiagnosticAudit')) t(ObjectName)
+          (N'dbo.AiRememberedUseV1'),(N'quota_observer.Approval'),(N'quota_observer.DiagnosticAudit'),
+          (N'quota_observer.DeploymentTarget'),(N'quota_observer.Incident'),(N'quota_observer.IncidentEvidenceTarget')) t(ObjectName)
         WHERE HAS_PERMS_BY_NAME(t.ObjectName,'OBJECT','SELECT')=1
            OR EXISTS(SELECT 1 FROM sys.columns c WHERE c.object_id=OBJECT_ID(t.ObjectName)
                AND HAS_PERMS_BY_NAME(t.ObjectName,'OBJECT','SELECT',c.name,'COLUMN')=1)
@@ -79,6 +106,7 @@ GO
 CREATE PROCEDURE quota_observer.ReadApprovedIncident195 @AuthorizationId uniqueidentifier
 AS
 BEGIN
+    SET ROWCOUNT 0;
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     SET LOCK_TIMEOUT 3000;
@@ -86,7 +114,8 @@ BEGIN
     SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     DECLARE @SyntheticTenantId int, @SyntheticUserId int, @WindowStartUtc datetime2(7), @FailedAtUtc datetime2(7),
             @ExpectedUnits bigint, @purpose varchar(32), @hash binary(32), @expiry datetime2(7),
-            @role int=DATABASE_PRINCIPAL_ID(N'ShaleAdmins'), @sid varbinary(85);
+            @role int=DATABASE_PRINCIPAL_ID(N'ShaleAdmins'), @sid varbinary(85),
+            @deploymentVersion binary(8), @scopeVersion binary(8), @evidenceHash binary(32);
     DECLARE @claim table (ExpiresAtUtc datetime2(7) NOT NULL);
     DECLARE @result table (
         Summary varchar(16) NOT NULL, Operation varchar(16) NULL, Admitted bit NULL, RowCost tinyint NULL,
@@ -97,37 +126,63 @@ BEGIN
     );
     DECLARE @boundaryAll bigint, @boundaryDenials bigint, @boundaryQuotaAudit bigint;
     BEGIN TRY
-        IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0 OR DB_NAME()<>N'Shale'
+        IF @@TRANCOUNT<>0 OR (2 & @@OPTIONS)<>0
+           OR NOT EXISTS(SELECT 1 FROM sys.user_token WHERE name=N'QuotaIncident195EntrySigner')
+           OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentOperator'),0)<>1
+           OR ISNULL(IS_ROLEMEMBER(N'QuotaIncidentApprover'),0)<>0
+           OR ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','CONTROL'),0)<>0
+           OR SUSER_SNAME() IS NULL OR ORIGINAL_LOGIN() IS NULL
+           OR SUSER_SNAME() COLLATE Latin1_General_100_BIN2<>ORIGINAL_LOGIN() COLLATE Latin1_General_100_BIN2
+           OR SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR SESSION_CONTEXT(N'PrincipalUserId') IS NOT NULL
            OR ISNULL(IS_MEMBER(N'ShaleAdmins'),0)<>1 OR @role IS NULL
            OR NOT EXISTS(SELECT 1 FROM sys.databases WHERE database_id=DB_ID() AND delayed_durability_desc<>N'FORCED')
             THROW 50002,'QUOTA_DIAGNOSTIC_REFUSED',1;
 
         BEGIN TRANSACTION;
+        SELECT @deploymentVersion=TargetVersion FROM quota_observer.DeploymentTarget WITH(HOLDLOCK)
+        WHERE Id=1 AND LogicalServer=CONVERT(sysname,SERVERPROPERTY('ServerName')) COLLATE Latin1_General_100_BIN2
+          AND DatabaseName=DB_NAME() COLLATE Latin1_General_100_BIN2
+          AND EngineEdition=CONVERT(int,SERVERPROPERTY('EngineEdition'));
         SELECT @sid=sid FROM sys.database_principals WHERE principal_id=USER_ID();
         SELECT @SyntheticTenantId=TenantId,@SyntheticUserId=ActorId,@WindowStartUtc=WindowStartUtc,
-               @FailedAtUtc=WindowEndUtc,@ExpectedUnits=ExpectedUnits,@purpose=Purpose,@hash=RlsHash
+               @FailedAtUtc=WindowEndUtc,@ExpectedUnits=ExpectedUnits,@purpose=Purpose,@hash=RlsHash,@scopeVersion=ScopeVersion
         FROM quota_observer.Incident WITH(HOLDLOCK)
         WHERE Id=1 AND OperatorPrincipalId=USER_ID() AND OperatorSid=@sid
           AND OperatorName=USER_NAME() COLLATE Latin1_General_100_BIN2
           AND OperatorLogin=ORIGINAL_LOGIN() COLLATE Latin1_General_100_BIN2;
-        IF @SyntheticTenantId IS NULL THROW 50002,'QUOTA_DIAGNOSTIC_REFUSED',1;
+        SELECT @evidenceHash=HASHBYTES('SHA2_256',STRING_AGG(
+               CONVERT(varchar(max),CONCAT(ObjectId,':',CONVERT(varchar(16),EvidenceVersion,2))),',')
+               WITHIN GROUP(ORDER BY ObjectId))
+        FROM quota_observer.IncidentEvidenceTarget WITH(HOLDLOCK)
+        HAVING COUNT(*)=6;
+        IF @deploymentVersion IS NULL OR @scopeVersion IS NULL OR @evidenceHash IS NULL
+            THROW 50002,'QUOTA_DIAGNOSTIC_REFUSED',1;
 
         UPDATE quota_observer.Approval WITH(UPDLOCK)
         SET ConsumedAtUtc=SYSUTCDATETIME()
         OUTPUT inserted.ExpiresAtUtc INTO @claim
         WHERE AuthorizationId=@AuthorizationId AND IncidentId=1 AND ConsumedAtUtc IS NULL
+          AND DeploymentVersion=@deploymentVersion AND IncidentVersion=@scopeVersion
+          AND EvidenceFingerprint=@evidenceHash
           AND ExpiresAtUtc>SYSUTCDATETIME();
         SELECT @expiry=ExpiresAtUtc FROM @claim;
         IF @expiry IS NULL OR @expiry<=SYSUTCDATETIME() THROW 50002,'QUOTA_DIAGNOSTIC_REFUSED',1;
 
         DECLARE @filterDefinition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'sec.fn_FilterByTenant'));
         IF @filterDefinition IS NULL OR HASHBYTES('SHA2_256',@filterDefinition)<>@hash
+           OR NOT EXISTS(SELECT 1 FROM sys.database_principals WHERE principal_id=@role
+                         AND type='R' AND owning_principal_id=USER_ID(N'dbo'))
            OR EXISTS(SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id=@role)
            OR EXISTS(SELECT 1 FROM sys.database_role_members WHERE member_principal_id=@role)
            OR EXISTS(SELECT 1 FROM sys.schemas WHERE principal_id=@role)
            OR EXISTS(SELECT 1 FROM sys.objects WHERE principal_id=@role)
            OR EXISTS(SELECT 1 FROM sys.database_principals WHERE owning_principal_id=@role)
-           OR (SELECT COUNT(*) FROM quota_observer.IncidentEvidenceTarget)<>6
+           OR EXISTS(SELECT 1 FROM sys.types WHERE principal_id=@role)
+           OR EXISTS(SELECT 1 FROM sys.xml_schema_collections WHERE principal_id=@role)
+           OR EXISTS(SELECT 1 FROM sys.certificates WHERE principal_id=@role)
+           OR EXISTS(SELECT 1 FROM sys.asymmetric_keys WHERE principal_id=@role)
+           OR EXISTS(SELECT 1 FROM sys.symmetric_keys WHERE principal_id=@role)
+           OR EXISTS(SELECT 1 FROM sys.fulltext_catalogs WHERE principal_id=@role)
            OR EXISTS(
               SELECT 1 FROM quota_observer.IncidentEvidenceTarget t
               WHERE NOT EXISTS(SELECT 1 FROM sys.security_predicates p
