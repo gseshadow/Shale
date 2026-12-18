@@ -362,6 +362,7 @@ function Capture-QuotaRelease {
     Assert-ReleaseApi 'ON' 'Original'
     $null=Read-Controls $control
     Assert-QuotaCatalog (Read-QuotaCatalog) 'BASELINE'
+    $script:releaseCheck='QuotaCaptureEvidence'
     Save-ReleaseState 'app-on' $on
     Save-ReleaseState 'app-off' $off
     Save-ReleaseState 'baseline' @{Control=$control;Fingerprints=$catalog.Fingerprints;Worker=$worker}

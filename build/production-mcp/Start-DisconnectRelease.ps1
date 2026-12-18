@@ -323,7 +323,12 @@ function Publish-ReleaseWeb([string]$Which) {
 }
 
 function Save-ReleaseState([string]$Name,$Data) {
-    $null = Save-DormantSettingsBackup $Data (Join-Path $state "$Name.dpapi.json") "$binding|$Name"
+    $path = Join-Path $state "$Name.dpapi.json"
+    if ($QuotaRelease -and $Name -cnotin @('app-on','app-off')) {
+        $null = Save-DormantSettingsBackup $Data $path "$binding|$Name" -StructuredReceipt
+    } else {
+        $null = Save-DormantSettingsBackup $Data $path "$binding|$Name"
+    }
 }
 function Read-ReleaseState([string]$Name) {
     $file = Get-Item -LiteralPath (Join-Path $state "$Name.dpapi.json")

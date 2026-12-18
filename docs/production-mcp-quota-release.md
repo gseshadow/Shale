@@ -32,6 +32,10 @@ API with application MCP and all five controls ON. Capture creates a new
 DPAPI-protected journal and independently verified artifact copies. Keep
 using the same Windows user and journal. Preserve all previous evidence.
 
+A Capture journal without its plan receipt is incomplete. Preserve its
+files and use the corrected runner for any later, separately authorized
+fresh Capture. Never fill in the missing plan or reuse partial receipts.
+
 ## Forward sequence
 
 Run one line at a time. Require verified completion before the next line.
