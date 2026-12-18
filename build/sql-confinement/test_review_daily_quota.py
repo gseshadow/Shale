@@ -12,7 +12,7 @@ import tempfile
 from threading import Barrier
 import unittest
 
-from review_daily_quota import OLD, NEW, SQL, bodies, change, inspect, render
+from review_daily_quota import CONTROLS, OLD, NEW, ROOT, SQL, bodies, catalog_prefix, change, inspect, pins, render
 
 NOW = 100_000
 SCHEMA = '''CREATE TABLE AiQuotaReservation(
@@ -61,13 +61,31 @@ class QuotaProposalTests(unittest.TestCase):
                 self.assertIn('CASE WHEN @admit=1 THEN @cost ELSE 0 END', updated)
                 self.assertIn('AI reservation already accounted.', updated)
 
-    def test_generated_scripts_remain_held_and_inspect_is_read_only(self):
+    def test_generated_scripts_are_off_gated_and_inspect_only_reads_catalog(self):
         for suffix, sql in [('migration', render(False)), ('rollback', render(True)), ('inspect', inspect())]:
             self.assertEqual((SQL / f'daily-quota-proposal-{suffix}.sql').read_text(), sql)
         for direction in (False, True):
-            commands = '\n'.join(line for line in render(direction).splitlines() if not line.startswith('--'))
-            self.assertTrue(commands.startswith('THROW 59809,'))
-        self.assertNotRegex(inspect(), r'(?im)^\s*(?:UPDATE|INSERT|ALTER|DELETE|EXEC|CREATE|DROP)\b')
+            sql = render(direction)
+            for control in CONTROLS:
+                self.assertIn(f'FROM dbo.{control} WITH(UPDLOCK,HOLDLOCK) WHERE Id=1 AND Enabled=0', sql)
+            for guard in ('DAILY_QUOTA_TARGET_REFUSED', 'DAILY_QUOTA_V2_REQUIRED',
+                          'DAILY_QUOTA_SOURCE_DEFINITION_REFUSED', 'DAILY_QUOTA_SQL_OFF_REQUIRED'):
+                self.assertLess(sql.index(guard), sql.index('EXEC sys.sp_executesql @body'))
+            self.assertIn('ROLLBACK TRANSACTION', sql)
+            self.assertNotIn('dbo.AiQuotaReservation', sql)
+        self.assertNotRegex(inspect(), r'(?im)^\s*(?:UPDATE|ALTER|DELETE|EXEC|CREATE|DROP)\b')
+        self.assertNotRegex(inspect(), r'(?im)^\s*INSERT\s+(?!@)')
+
+    def test_packaged_fingerprints_match_both_exact_catalogs(self):
+        self.assertEqual((ROOT / 'shale-data/src/main/resources/ai/daily-quota-catalog.sql').read_text(),
+                         catalog_prefix())
+        for name, old, new_create, new_alter in pins():
+            with self.subTest(name=name):
+                self.assertNotIn(old, (new_create, new_alter))
+                self.assertNotEqual(new_create, new_alter)
+                for fingerprint in (old, new_create, new_alter):
+                    self.assertIn(fingerprint, catalog_prefix())
+        self.assertIn("WHERE ModuleState<>'UPDATED'", catalog_prefix())
 
     def test_search_and_overview_exact_user_limit(self):
         self.seed([10]*49)

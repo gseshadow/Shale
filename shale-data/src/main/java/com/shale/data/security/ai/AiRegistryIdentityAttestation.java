@@ -22,7 +22,7 @@ public final class AiRegistryIdentityAttestation {
         this.publisher=Objects.requireNonNull(publisher);this.tenant=Objects.requireNonNull(tenant);
         this.catalog=Objects.requireNonNull(catalog);this.database=Objects.requireNonNull(database);
         try(var stream=getClass().getResourceAsStream(Objects.requireNonNull(contract).registryResource())) {
-            if(stream==null)throw new IllegalStateException();verification=new String(stream.readAllBytes(),StandardCharsets.UTF_8);
+            if(stream==null)throw new IllegalStateException();verification=AiDailyQuotaCatalog.batch(contract.registryResource(),new String(stream.readAllBytes(),StandardCharsets.UTF_8),contract);
         }catch(Exception missing){throw refused();}
     }
     public void verify() {

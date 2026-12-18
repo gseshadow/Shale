@@ -1,6 +1,6 @@
 # MCP rolling daily quota increase
 
-**HOLD. The currently deployed PR #2026 JAR rejects this SQL change.**
+**Draft coordinated API verifier and SQL release.**
 This draft starts at deployed source `c49de3edba478acf9770ed03a88bb9d81e5a5dae`.
 The retained API JAR SHA-256 is
 `1E1F4CE4DC1D27A62D9DE6B19E38C7BD4E59192E28579DBAED1A963B189AA626`.
@@ -66,55 +66,185 @@ are 5/1/2. No ledger rewrite or credit is proposed. Returning to the old
 thresholds would immediately count existing charges against those thresholds.
 The separate 195-unit incident remains unexplained by this work.
 
-### Why this is blocked
+## Coordinated verifier and SQL compatibility
 
-The live verifier reads immutable resource content from the accepted JAR.
-It performs predecessor and additive catalog checks at startup and during
-background refresh. The quota procedure hashes are part of that trust
-boundary. On the persistent path, the exact checked definition changes from
-`953e95f22aa0a359c831a8b2c47e55b753735e1b40764f29911dc024ce8d8169`
-to `bae3c5ee0367733a58320ac1918923419e5c490b234828b3d892cb5f4a6ae6c2`.
-The packaged registry and authorization checks expect the former, and
-the latter is absent from the accepted JAR. Changing module hashes or
-refreshing database-only seals cannot update those packaged checks. Existing
-catalog compatibility graphs also cover the predecessor routes. A SQL-only
-change would fail closed on verification, jeopardizing the functional MCP
-service.
+**Deployment hold.** Review the candidate and complete native catalog
+qualification before requesting a production change window.
 
-The generated migration and exact inverse rollback are review proposals.
-Each starts with an unconditional refusal for the deployed release.
-The proposed SQL retains objects and grants by using ALTER and checks the
-complete original and final definition hashes. The rollback verifies exact
-original catalog bytes before commit. Native SQL behavior and final
-catalog receipts would require separately approved validation with the
-coordinated verifier release. The proposals contain no permission, control,
-history, table, constraint, or application changes.
+The candidate verifies the installed V2 catalog with all six reviewed
+baseline definitions or all six reviewed quota definitions. It rejects
+missing bodies, unknown hashes, altered execution settings, unexpected
+signatures and mixed versions. For the updated catalog it requires the
+Disconnect V2 prerequisites and verifies exact reviewed hashes before
+projecting the original bytes into the immutable compatibility graphs and
+direct checks. Every other module, object, grant, RLS predicate and receipt
+is checked as before. The quota validator also explicitly checks the
+predecessor admission module bytes even though production uses the
+until-revoked contract. Earlier separately configured contract profiles
+retain their existing behavior and are outside this release.
 
-## Operator instructions
+Five original definitions have the reviewed CREATE prefix. The legacy
+reserve definition is pinned to the exact ALTER bytes derived from the
+last historical installer. The read-only inspection and native rollback
+test must establish that the actual catalog matches those bytes. The
+updated catalog recognizes both exact engine representations of the
+CREATE/ALTER prefix. The rollback batch requires the exact six original
+catalog hashes before it can commit. Neither script re-seals a catalog.
 
-1. In the reviewed checkout run the offline compatibility and predicate tests.
+| Serving API | SQL baseline (V2) | SQL updated quotas (V2) |
+| --- | --- | --- |
+| Retained PR #2026 JAR | Existing supported combination | Fails existing definition checks |
+| PR #2028 candidate | Expected to pass. Native qualification required. | Expected to pass. Native qualification required. |
 
-   ~~~powershell
-   py -3 -B build/sql-confinement/review_daily_quota.py --check --jar <retained-PR2026-JAR>
-   py -3 -B -m unittest discover -s build/sql-confinement -p test_review_daily_quota.py -v
-   ~~~
+The OFF-gated SQL scripts check the Azure SQL logical server and database,
+fresh owner connection, V2 receipt prerequisites, module metadata, and all
+five controls under the existing exclusive schema and capability locks.
+They use one transaction for the six ALTERs and verify final bytes and
+object IDs before commit. They do not change control state. Signing,
+permissions, schema installation, Web publication and ledger changes are
+outside the release. Keep the approved operator change record for the
+module DDL, including commit, file hashes, approvals, times, and results.
+Business and sensitive-access audit paths retain their existing checks and
+data.
 
-2. If separately authorized for a future read-only production check, use a
-   fresh TLS-validated Azure SQL owner session to the production Shale
-   database and execute only
-   [daily-quota-proposal-inspect.sql](sql/ai-integration/daily-quota-proposal-inspect.sql).
-   Require six BASELINE results, and retain only procedure names and states.
-   The inspection reads catalog metadata and emits no definitions or ledger
-   data. A missing/hidden or drift result needs investigation.
-3. Stop before any mutation. There is no deployable SQL-only sequence for
-   this JAR. A future authorized coordinated release must version and qualify
-   the exact new module hashes and dependent receipts, retain the unchanged
-   admission/security proofs, independently prove unchanged history with a
-   new release artifact, and qualify the paired rollback against both approved
-   catalog and application states. This draft does not change the application
-   or the currently deployed verifier.
+## Exact preflight and qualification commands
 
-The offline tests execute SQLite translations of the actual predicates.
-They cover exact boundaries, shared history, concurrent serialized attempts,
-zero-cost denials and tenant scoping. They do not qualify SQL Server locking,
-catalog metadata transitions, or Azure cutover.
+Use JDK 21 from a clean PR #2028 checkout. Keep both JARs outside Git.
+Replace the two path arguments with the actual archived files.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+git status --porcelain
+git rev-parse HEAD
+$released = Read-Host 'Absolute path to retained PR #2026 JAR'
+$candidate = Read-Host 'Absolute path to reviewed PR #2028 JAR'
+py -3 -B build/sql-confinement/review_daily_quota.py --check --jar $released --candidate $candidate
+if ($LASTEXITCODE) { throw 'JAR or generated SQL verification failed' }
+py -3 -B -m unittest discover -s build/sql-confinement -p test_review_daily_quota.py -v
+if ($LASTEXITCODE) { throw 'Quota regression failed' }
+Get-FileHash -Algorithm SHA256 -LiteralPath @(
+    $released, $candidate,
+    '.\docs\sql\ai-integration\daily-quota-proposal-inspect.sql',
+    '.\docs\sql\ai-integration\daily-quota-proposal-migration.sql',
+    '.\docs\sql\ai-integration\daily-quota-proposal-rollback.sql'
+)
+~~~
+
+Require all Python tests to pass. They exercise the exact predicates from
+all six modules, including rolling history, minute and lease boundaries,
+zero-cost denials, and serialized requests at the user boundary using an
+offline SQLite model. Maven's catalog tests exercise the candidate's wiring.
+These checks do not execute SQL Server DDL or qualify Azure SQL catalog bytes.
+
+Before release, run the installed-schema regression on an independently
+approved disposable fixture using the [existing TLS and private schema
+procedure](production-mcp-resource-authentication.md#recreate-the-pr-2018-fixture).
+In that authorized shell execute:
+
+~~~powershell
+mvn -B -ntp -pl shale-data -am '-Duser.timezone=Etc/UTC' '-Dtest=AiRememberedDisconnectScaleLocalSqlServerTest#coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift+catalogRoundTripPreservesV1BytesPermissionsReceiptsAndCommittedRevocation' '-Dsurefire.failIfNoSpecifiedTests=false' test
+~~~
+
+Require two executed tests and zero failures, errors or skips. The new
+scenario covers old and updated V2, original verifier refusal of updated
+SQL, guard and drift rejection, denied duplicate migration, and exact
+rollback. Also use the candidate and retained JARs with the existing
+19-input read-only attestation on the approved target and verify the
+rollback combination. Any discrepancy in the legacy reserve definition,
+catalog graphs or verifier identity permissions remains a hold.
+
+For a separately authorized production read-only preflight, open a fresh
+SSMS connection to the approved production logical server
+`shale.database.windows.net`, database `Shale`, using the approved owner
+identity, encryption and certificate validation. Open and execute the whole
+[daily-quota-proposal-inspect.sql](sql/ai-integration/daily-quota-proposal-inspect.sql)
+batch. Require six `BASELINE` records and `V2_MARKERS`. Marker presence
+only establishes a prerequisite. Run the existing V2 catalog check and
+configured 19-input attestation as independent full verifications.
+Preserve only sanitized outcome and fingerprint evidence.
+
+## Deployment and rollback order
+
+Separate approval is required for transfer upload, promotion, app OFF,
+SQL OFF, pointer changes, procedure changes, SQL ON and app ON. Establish
+the release lock, publishing freeze, rollback authority and a fresh
+protected journal before the first write. Preserve the PR #2026 evidence
+and capture each serving instance, nonce-bound JVM JAR, exact startup
+pointer and original configuration, Web provenance, ordinary health and
+discovery, V2, all five controls, tenant-policy digest and product rowversion.
+Require the retained PR #2026 SHA above and independent protection of its
+artifact and settings. Bind the reviewed candidate and SQL SHA-256 values
+in the private change record. Historical release runner entry points are
+pinned to other artifacts and cannot authorize this release. Before any
+mutation, qualify a new release-specific binding of the reviewed immutable
+upload, pointer, audited containment, and native attestation primitives.
+The [PR #2025 coordinated release runbook](production-mcp-disconnect-deployment.md)
+documents those primitives and the dual OFF/ON transitions.
+
+1. Stage only the candidate API JAR using conditional transfer creation and
+   independent remote hash verification. Separately promote to the immutable
+   digest-derived name, verify the destination digest and transfer absence,
+   and confirm the original remains active. Keep Web untouched.
+2. Obtain independent approval and set application MCP OFF first, then SQL
+   OFF through the existing audited five-control transition. Read both back
+   independently. Require matching policy digest and only expected control
+   rowversion changes. Application and database health remain HTTP 200.
+3. Authorize and switch only the API startup pointer while both layers are
+   OFF. Verify nonce-bound candidate bytes in every serving JVM, no prior
+   workers still serving, and ordinary health. Use the configured 19-input
+   verifier against the candidate and the still-baseline SQL catalog.
+4. Separately authorize the SQL change. On a fresh, validated production
+   SSMS owner connection as above, open and execute the exact reviewed
+   [migration batch](sql/ai-integration/daily-quota-proposal-migration.sql)
+   once. Require `DailyQuotaCatalogState = UPDATED`. In a different fresh
+   session execute the read-only inspection and require six `UPDATED`
+   records and `V2_MARKERS`. Verify the whole graph with the candidate's
+   configured 19-input attestation while OFF. Compare policy and controls
+   again. After an ambiguous acknowledgement inspect once and reconcile
+   before any subsequent mutation. Mixed, drift, lock failure or missing
+   evidence keeps the release stopped.
+5. Separately authorize SQL ON, verify all five controls and policy, then
+   separately authorize application MCP ON. Reverify running JAR bytes
+   after the restart boundary and continue to acceptance.
+
+For rollback, re-establish and independently verify application and SQL
+OFF through the audited controls. Reconcile all worker, control, and
+catalog states. If SQL is UPDATED, separately authorize and execute the
+[rollback batch](sql/ai-integration/daily-quota-proposal-rollback.sql)
+once from a fresh SSMS owner session. Inspect using a new read-only
+session and require all six BASELINE results. Run the original V2 catalog
+check and retained JAR attestation before switching. If SQL is already
+BASELINE, verify the same evidence and skip SQL DDL. Only then authorize
+restoring the captured exact PR #2026 startup pointer and settings with
+MCP still OFF. Verify the retained JAR digest on every live JVM and all
+ordinary health checks. Any restoration or reactivation of SQL and app
+MCP requires separate approval and a fresh readback. If the exact rollback
+hash checks fail, retain the compatible candidate and keep MCP OFF.
+All incurred reservations stay charged even when the previous limit is
+restored.
+
+## Production acceptance after authorized activation
+
+1. Record the current worker digest, unchanged Web provenance, API and
+   database health at HTTP 200, anonymous MCP POST challenge at HTTP 401,
+   and unchanged tenant-policy digest. Confirm SQL V2, five controls ON and
+   the exact six UPDATED fingerprints. Record the completed 19-input
+   verification and two distinct scheduled CASE_AND_EXTERNAL READY passes
+   strictly after activation.
+2. Use only the previously approved synthetic user, integration and synthetic
+   Case. Complete or resume the approved OAuth flow. Verify discovery finds
+   the existing read-only Case search and overview tools. Send one overview
+   for the known synthetic Case and one bounded search using a known three
+   or more character synthetic term. Require an authorized overview and a
+   synthetic-only search result. Record UTC, status, allowed operation
+   category, and opaque operation ID if provided. Keep Case data and secrets
+   out of the evidence summary.
+3. For those two calls use approved tenant-scoped aggregate/audit evidence
+   to verify the overview charged 1, search charged 10, and their expected
+   audit and handoff completed. Do not burn production quota to prove
+   boundaries or induce denials. Exercise boundaries, concurrency, and
+   negative authorization in the isolated qualification. Stop and reconcile
+   any unexpected outcome before retrying.
+
+The unexplained 195 units remain a separate investigation. Earlier
+deployment and functional acceptance records retain their existing status.

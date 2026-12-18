@@ -43,12 +43,12 @@ public final class AiCaseDataAttestation {
         String prefix=contract==Contract.V2?"/ai/confinement-v2":"/ai/confinement";
         String catalogResource=contract==Contract.V2?"/ai/confinement-v2-audit-lookup-catalog.sql":prefix+"-catalog.sql";
         try(var manifest=getClass().getResourceAsStream(prefix+"-modules.properties");var sql=getClass().getResourceAsStream(catalogResource)) {
-            if(manifest==null||sql==null)throw new IllegalStateException();definitions.load(manifest);catalog=new String(sql.readAllBytes(),StandardCharsets.UTF_8);
+            if(manifest==null||sql==null)throw new IllegalStateException();definitions.load(manifest);catalog=AiDailyQuotaCatalog.batch(catalogResource,new String(sql.readAllBytes(),StandardCharsets.UTF_8),registryContract);
         } catch(Exception missing) { throw refused(); }
         var catalogs=new ArrayList<String>();
         for(String catalogPath:registryContract.registryResources())try(var extension=getClass().getResourceAsStream(catalogPath)) {
             if(extension==null)throw new IllegalStateException();
-            catalogs.add(new String(extension.readAllBytes(),StandardCharsets.UTF_8));
+            catalogs.add(AiDailyQuotaCatalog.batch(catalogPath,new String(extension.readAllBytes(),StandardCharsets.UTF_8),registryContract));
         } catch(Exception missing) { throw refused(); }
         registryCatalog=List.copyOf(catalogs);
     }
@@ -189,7 +189,7 @@ public final class AiCaseDataAttestation {
                 p.setQueryTimeout(AcceptanceVerificationBudget.querySeconds(3));try(var r=p.executeQuery()){if(!r.next()||!definitions.getProperty("Source").equalsIgnoreCase(r.getString(1))||r.next())throw refused();}
             }
             stage="MODULE_BODIES";
-            verifyModules(review,definitions);
+            verifyModules(review,definitions,registryContract.untilRevokedApproval());
             stage="OWNERSHIP";
             requireNoTokenOwnership(review,tokens);
             // Reject positive grants to the login itself, including column exceptions to role DENY.
@@ -246,6 +246,10 @@ public final class AiCaseDataAttestation {
     }
     /** Same independently visible bodies and execution/ownership checks, with bounded transport. */
     static void verifyModules(Connection review,Properties definitions)throws SQLException {
+        verifyModules(review,definitions,false);
+    }
+
+    private static void verifyModules(Connection review,Properties definitions,boolean dailyQuota)throws SQLException {
         var modules=definitions.stringPropertyNames().stream().filter(name->!name.equals("Source")).sorted().toList();
         for(int start=0;start<modules.size();start+=64) {
             var batch=modules.subList(start,Math.min(start+64,modules.size()));
@@ -255,6 +259,7 @@ public final class AiCaseDataAttestation {
                     +"COALESCE(o.principal_id,s.principal_id) AS OwnerPrincipalId FROM sys.objects o JOIN sys.schemas s ON s.schema_id=o.schema_id "
                     +"JOIN sys.sql_modules m ON m.object_id=o.object_id WHERE s.name='dbo' AND o.name IN("
                     +String.join(",",Collections.nCopies(batch.size(),"?"))+")";
+            if(dailyQuota && batch.contains("AiDataAdmitV1"))sql=AiDailyQuotaCatalog.moduleQuery(sql);
             try(var query=review.prepareStatement(sql)) {
                 query.setQueryTimeout(AcceptanceVerificationBudget.querySeconds(3));
                 for(int index=0;index<batch.size();index++) {

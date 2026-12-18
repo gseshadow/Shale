@@ -65,6 +65,65 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
                 () -> external("v2issuer", 7, 72).clientProof(tokens.refreshToken(), client, "REFRESH"));
     }
 
+    @Test void coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift() throws Exception {
+        var migration=UPDATE.resolveSibling("daily-quota-proposal-migration.sql");
+        var rollback=UPDATE.resolveSibling("daily-quota-proposal-rollback.sql");
+        setControls(false);
+        installDisconnectUpdate();
+        assertEquals("V2",catalogVersion());
+        var baseline=quotaModules();
+        assertEquals(6,baseline.size());
+        try(var previous=externalCases()) { previous.ready(System.nanoTime()+10_000_000_000L); }
+        assertEquals(59809, assertThrows(SQLException.class, () -> runCatalogMutation(migration)).getErrorCode(),
+                "The shipped migration must reject the local target");
+
+        setControls(true);
+        assertEquals("DAILY_QUOTA_SQL_OFF_REQUIRED",
+                assertThrows(SQLException.class,()->localQuotaMutation(migration)).getMessage());
+        setControls(false);
+        localQuotaMutation(migration);
+        assertNotEquals(baseline,quotaModules());
+        assertThrows(SQLException.class,this::catalogVersion,
+                "Historical bytes must fail the original V2 verifier while quotas are updated");
+        try(var candidate=externalCases()) { candidate.ready(System.nanoTime()+10_000_000_000L); }
+        assertEquals("DAILY_QUOTA_SOURCE_DEFINITION_REFUSED",
+                assertThrows(SQLException.class,()->localQuotaMutation(migration)).getMessage());
+        localQuotaMutation(rollback);
+        assertEquals(baseline,quotaModules(),"Rollback must restore exact bytes and object IDs");
+        assertEquals("V2",catalogVersion());
+        try(var restored=externalCases()) { restored.ready(System.nanoTime()+10_000_000_000L); }
+
+        // One edited body is neither installed catalog. The candidate fails closed.
+        try(var c=owner(db)) {
+            sql(c,"EXEC(N'ALTER PROCEDURE dbo.AiReserveQuotaV1 AS RETURN;')");
+        }
+        assertThrows(AiInstallationVerificationFailure.class,()->externalAttestation().verify());
+    }
+
+    private Map<String,String> quotaModules() throws SQLException {
+        var definitions=new TreeMap<String,String>();
+        try(var c=owner(db);var query=c.createStatement();var rows=query.executeQuery("""
+                SELECT o.name, CONCAT(o.object_id,':',CONVERT(varchar(64),HASHBYTES('SHA2_256',m.definition),2))
+                FROM sys.objects o JOIN sys.sql_modules m ON m.object_id=o.object_id
+                WHERE o.schema_id=SCHEMA_ID('dbo') AND o.name IN ('AiDataAdmitV1','AiCimdDataAdmitV1',
+                    'AiExternalDataAdmitV2','AiRememberedDataAdmitV1','AiPersistentRememberedDataAdmitV1','AiReserveQuotaV1')
+                """)) {
+            while(rows.next())definitions.put(rows.getString(1),rows.getString(2));
+        }
+        return definitions;
+    }
+
+    private void localQuotaMutation(Path operation) throws Exception {
+        String batch=Files.readString(operation).replace("\r\n","\n");
+        int start=batch.indexOf("IF DB_NAME()"),end=batch.indexOf(" OR @@TRANCOUNT",start);
+        assertTrue(start>=0&&end>start);
+        assertTrue(db.matches("AiData_[0-9a-f]{32}_[0-9a-f]{32}"));
+        batch=batch.substring(0,start)+"IF DB_NAME() COLLATE Latin1_General_100_BIN2<>N'"+db+"'"
+                +" OR COALESCE(CONVERT(int,SERVERPROPERTY('EngineEdition')),0) NOT IN(2,3,4) OR USER_NAME()<>N'dbo'\n"
+                +batch.substring(end);
+        try(var c=owner(db)) {installSql(c,batch);}
+    }
+
     @Test void optimizedDisconnectSerializesWithRefreshAndDeniesOtherOwners() throws Exception {
         setControls(false);
         installDisconnectUpdate();
