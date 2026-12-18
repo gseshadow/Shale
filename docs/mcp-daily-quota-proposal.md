@@ -205,10 +205,7 @@ pointer and original configuration, Web provenance, ordinary health and
 discovery, V2, all five controls, tenant-policy digest and product rowversion.
 Require the retained PR #2026 SHA above and independent protection of its
 artifact and settings. Bind the reviewed candidate and SQL SHA-256 values
-in the private change record. Historical release runner entry points are
-pinned to other artifacts and cannot authorize this release. Before any
-mutation, qualify a new release-specific binding of the reviewed immutable
-upload, pointer, audited containment, and native attestation primitives.
+in the private change record. Use the [PR #2028 operator binding](production-mcp-quota-release.md) after independent tooling review. Its approval and journal are scoped to this release.
 The [PR #2025 coordinated release runbook](production-mcp-disconnect-deployment.md)
 documents those primitives and the dual OFF/ON transitions.
 
