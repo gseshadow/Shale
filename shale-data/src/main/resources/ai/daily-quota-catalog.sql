@@ -8,7 +8,7 @@ INSERT @DailyQuotaReviewed VALUES
  (N'AiExternalDataAdmitV2',0x26c5362b3d801b6741b8193a555aac989b708880328f5a022dc58a1912c7f3ed,0x1b34af3e57f0cc4013706d144eb9adea9fb634c0f41fadae83a58d1e7b596fd2,0x3e0325eefce5d7af1d5ae9a053d80fde688195d7328f04615c93d84d6cdb5c74),
  (N'AiRememberedDataAdmitV1',0x2bc5a7e6be5e362ce10e891a91b56433f701e779aad1d567e41481522df7f8c7,0x5c8dafcccc2f57125a2685a0027df6afde282cc97758b46eb82e85c1e69c5759,0x4155e977c18e3a45d883244c4330645c2d5194d2210f947e0bd3437f53f1030f),
  (N'AiPersistentRememberedDataAdmitV1',0x953e95f22aa0a359c831a8b2c47e55b753735e1b40764f29911dc024ce8d8169,0xbae3c5ee0367733a58320ac1918923419e5c490b234828b3d892cb5f4a6ae6c2,0xd68c9675e7b6cae433a37b80f0c50f2f1275441423432f1647bb212fec14a813),
- (N'AiReserveQuotaV1',0xdb0a8dbf8be0f9d52ec35b9af4f6b818684dab55896722a8eaa57459a5be300e,0x86b88e5b5ac3844f58bd68995472eeaf6ed1949f0ed18109170596893f5c6cef,0xf68af48b173d25d89dac946aaf517980579b5f15def2ea95e3bc48eb3a6fd781);
+ (N'AiReserveQuotaV1',0x4c8aedf778949a926fdd9705a9e042a1ce583321c54a8f85b52273e357ea0508,0x86b88e5b5ac3844f58bd68995472eeaf6ed1949f0ed18109170596893f5c6cef,0xf68af48b173d25d89dac946aaf517980579b5f15def2ea95e3bc48eb3a6fd781);
 DECLARE @DailyQuotaState table(
  Name sysname PRIMARY KEY, ObjectId int, ActualHash binary(32), ModuleState varchar(20));
 INSERT @DailyQuotaState
@@ -45,11 +45,8 @@ BEGIN
   SET @dqBody=REPLACE(@dqBody COLLATE Latin1_General_100_BIN2,N'COALESCE(SUM(CONVERT(int,RowCost)),0)+@cost>6000 OR',N'COALESCE(SUM(CONVERT(int,RowCost)),0)+@cost>1000 OR');
   SET @dqBody=REPLACE(@dqBody COLLATE Latin1_General_100_BIN2,N'COALESCE(SUM(CASE WHEN UserId=@u THEN CONVERT(int,RowCost) ELSE 0 END),0)+@cost>500 OR',N'COALESCE(SUM(CASE WHEN UserId=@u THEN CONVERT(int,RowCost) ELSE 0 END),0)+@cost>200 OR');
   SET @dqBody=REPLACE(@dqBody COLLATE Latin1_General_100_BIN2,N'COALESCE(SUM(CASE WHEN IntegrationId='+@dqIntegration+N' THEN CONVERT(int,RowCost) ELSE 0 END),0)+@cost>6000 OR',N'COALESCE(SUM(CASE WHEN IntegrationId='+@dqIntegration+N' THEN CONVERT(int,RowCost) ELSE 0 END),0)+@cost>500 OR');
-  -- Match the immutable historical catalog's exact bytes. The legacy reserve
-  -- was installed from an ALTER batch. ALTER retains CREATE for the other five.
-  IF @dqName=N'AiReserveQuotaV1' AND LEFT(@dqBody,17)=N'CREATE PROCEDURE '
-   SET @dqBody=STUFF(@dqBody,1,6,N'ALTER');
-  IF @dqName<>N'AiReserveQuotaV1' AND LEFT(@dqBody,16)=N'ALTER PROCEDURE '
+  -- Match the immutable historical catalog's exact stored CREATE bytes.
+  IF LEFT(@dqBody,16) COLLATE Latin1_General_100_BIN2=N'ALTER PROCEDURE '
    SET @dqBody=STUFF(@dqBody,1,5,N'CREATE');
   IF NOT EXISTS(SELECT 1 FROM @DailyQuotaReviewed WHERE Name=@dqName AND Baseline=HASHBYTES('SHA2_256',@dqBody))
    THROW 59809,'DAILY_QUOTA_PROJECTION_REFUSED',1;

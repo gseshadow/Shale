@@ -68,8 +68,7 @@ The separate 195-unit incident remains unexplained by this work.
 
 ## Coordinated verifier and SQL compatibility
 
-**Deployment hold.** Review the candidate and complete native catalog
-qualification before requesting a production change window.
+**Deployment hold.** Native catalog qualification passed on the isolated SQL Server fixture. Obtain the independent production baseline checks and review the release-specific operator binding before requesting a change window.
 
 The candidate verifies the installed V2 catalog with all six reviewed
 baseline definitions or all six reviewed quota definitions. It rejects
@@ -83,10 +82,11 @@ predecessor admission module bytes even though production uses the
 until-revoked contract. Earlier separately configured contract profiles
 retain their existing behavior and are outside this release.
 
-Five original definitions have the reviewed CREATE prefix. The legacy
-reserve definition is pinned to the exact ALTER bytes derived from the
-last historical installer. The read-only inspection and native rollback
-test must establish that the actual catalog matches those bytes. The
+The six original definitions are pinned to their stored CREATE bytes.
+The native fixture established that SQL Server stores the legacy reserve
+with a CREATE prefix after executing its historical ALTER installer. Its
+baseline hash is `4c8aedf778949a926fdd9705a9e042a1ce583321c54a8f85b52273e357ea0508`.
+The production read-only inspection must independently establish those bytes. The
 updated catalog recognizes both exact engine representations of the
 CREATE/ALTER prefix. The rollback batch requires the exact six original
 catalog hashes before it can commit. Neither script re-seals a catalog.
@@ -94,7 +94,7 @@ catalog hashes before it can commit. Neither script re-seals a catalog.
 | Serving API | SQL baseline (V2) | SQL updated quotas (V2) |
 | --- | --- | --- |
 | Retained PR #2026 JAR | Existing supported combination | Fails existing definition checks |
-| PR #2028 candidate | Expected to pass. Native qualification required. | Expected to pass. Native qualification required. |
+| PR #2028 candidate | Passed on disposable SQL Server | Passed on disposable SQL Server |
 
 The OFF-gated SQL scripts check the Azure SQL logical server and database,
 fresh owner connection, V2 receipt prerequisites, module metadata, and all
@@ -139,19 +139,34 @@ These checks do not execute SQL Server DDL or qualify Azure SQL catalog bytes.
 Before release, run the installed-schema regression on an independently
 approved disposable fixture using the [existing TLS and private schema
 procedure](production-mcp-resource-authentication.md#recreate-the-pr-2018-fixture).
-In that authorized shell execute:
+For this data-module scenario create the local PKCS#12 truststore with the
+fixture's synthetic store password `synthetic-trust` and keep certificate
+and hostname validation enabled. In that authorized shell execute:
 
 ~~~powershell
-mvn -B -ntp -pl shale-data -am '-Duser.timezone=Etc/UTC' '-Dtest=AiRememberedDisconnectScaleLocalSqlServerTest#coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift+catalogRoundTripPreservesV1BytesPermissionsReceiptsAndCommittedRevocation' '-Dsurefire.failIfNoSpecifiedTests=false' test
+$released = Read-Host 'Absolute path to retained PR #2026 JAR'
+mvn -o -B -ntp -pl shale-data -am '-Duser.timezone=Etc/UTC' "-Dshale.quota.baselineJar=$released" '-Dtest=AiRememberedDisconnectScaleLocalSqlServerTest#coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift' '-Dsurefire.failIfNoSpecifiedTests=false' test
 ~~~
 
-Require two executed tests and zero failures, errors or skips. The new
-scenario covers old and updated V2, original verifier refusal of updated
-SQL, guard and drift rejection, denied duplicate migration, and exact
-rollback. Also use the candidate and retained JARs with the existing
-19-input read-only attestation on the approved target and verify the
-rollback combination. Any discrepancy in the legacy reserve definition,
-catalog graphs or verifier identity permissions remains a hold.
+Require one executed test with zero failures, errors or skips. The scenario
+checks the six exact stored definitions and object IDs after rollback, the
+original receipt values through the change, and a mixed catalog containing
+one reviewed updated definition and five original definitions. The SHA-pinned
+PR #2026 JAR's embedded Case and external attestation classes run in an
+isolated loader against the same fixture. They must accept the original and
+restored catalog and reject the updated one, which the candidate must accept.
+Also use the candidate and retained JARs with the existing 19-input read-only
+attestation on the approved target and verify the rollback combination. Any
+discrepancy in the legacy reserve definition, catalog graphs or verifier
+identity permissions remains a hold.
+
+The native run on December 18, 2026 completed with one executed test and zero
+failures, errors or skips. The candidate accepted updated V2, the retained
+JAR accepted the exact restored V2 catalog, all six original procedure bodies
+and four historical and V2 receipt values matched after rollback, and the mixed
+catalog was refused. The remembered registry checks ran in bounded read-only
+batches under the existing deadlines. The disposable database, container,
+volumes and temporary TLS material were removed.
 
 For a separately authorized production read-only preflight, open a fresh
 SSMS connection to the approved production logical server

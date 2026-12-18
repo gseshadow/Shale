@@ -47,7 +47,9 @@ def bodies():
         matches = [body for body in snippets if re.match(head, body)]
         if len(matches) != 1:
             raise ValueError(f'{name}: expected exactly one deployed source definition')
-        yield name, matches[0]
+        # SQL Server retains CREATE in sys.sql_modules for the historical reserve ALTER,
+        # as verified against the installed baseline and its original catalog receipt.
+        yield name, as_verb(matches[0], 'CREATE')
 
 
 def change(name, body, source, target):
@@ -209,11 +211,8 @@ BEGIN
    THROW 59809,'DAILY_QUOTA_CATALOG_DRIFT',1;
   SET @dqIntegration=CASE WHEN @dqName=N'AiReserveQuotaV1' THEN N'@integration' ELSE N'@IntegrationId' END;
 """ + '\n'.join(transforms(NEW, OLD, '@dqBody', "'+@dqIntegration+N'")) + """
-  -- Match the immutable historical catalog's exact bytes. The legacy reserve
-  -- was installed from an ALTER batch. ALTER retains CREATE for the other five.
-  IF @dqName=N'AiReserveQuotaV1' AND LEFT(@dqBody,17)=N'CREATE PROCEDURE '
-   SET @dqBody=STUFF(@dqBody,1,6,N'ALTER');
-  IF @dqName<>N'AiReserveQuotaV1' AND LEFT(@dqBody,16)=N'ALTER PROCEDURE '
+  -- Match the immutable historical catalog's exact stored CREATE bytes.
+  IF LEFT(@dqBody,16) COLLATE Latin1_General_100_BIN2=N'ALTER PROCEDURE '
    SET @dqBody=STUFF(@dqBody,1,5,N'CREATE');
   IF NOT EXISTS(SELECT 1 FROM @DailyQuotaReviewed WHERE Name=@dqName AND Baseline=HASHBYTES('SHA2_256',@dqBody))
    THROW 59809,'DAILY_QUOTA_PROJECTION_REFUSED',1;

@@ -48,7 +48,7 @@ public final class AiCaseDataAttestation {
         var catalogs=new ArrayList<String>();
         for(String catalogPath:registryContract.registryResources())try(var extension=getClass().getResourceAsStream(catalogPath)) {
             if(extension==null)throw new IllegalStateException();
-            catalogs.add(AiDailyQuotaCatalog.batch(catalogPath,new String(extension.readAllBytes(),StandardCharsets.UTF_8),registryContract));
+            catalogs.addAll(AiDailyQuotaCatalog.registryBatches(catalogPath,new String(extension.readAllBytes(),StandardCharsets.UTF_8),registryContract));
         } catch(Exception missing) { throw refused(); }
         registryCatalog=List.copyOf(catalogs);
     }
