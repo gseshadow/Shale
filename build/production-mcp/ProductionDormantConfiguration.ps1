@@ -52,25 +52,36 @@ function Assert-CurrentDormantSettings($Current,$Changes){
  if($Current.ContainsKey('SHALE_AI_OAUTH_IDENTITY') -and $Current['SHALE_AI_OAUTH_IDENTITY'] -cne 'PRODUCTION'){throw 'EXISTING_IDENTITY_NOT_PRODUCTION'}
  if($Current.ContainsKey('SHALE_AI_OAUTH_PUBLICORIGIN') -and $Current['SHALE_AI_OAUTH_PUBLICORIGIN'] -cne 'https://api.myshale.com'){throw 'EXISTING_PUBLIC_ORIGIN_DIFFERS'}
 }
-function Save-DormantSettingsBackup($Current,[string]$Path,[string]$Binding){
+function Save-DormantSettingsBackup($Current,[string]$Path,[string]$Binding,[switch]$StructuredReceipt){
  if(-not $IsWindows -or (Test-Path -LiteralPath $Path)){throw 'FRESH_WINDOWS_SETTINGS_BACKUP_REQUIRED'}
- $plain=[Text.Encoding]::UTF8.GetBytes(($Current|ConvertTo-Json -Compress -Depth 4))
+ $depth=if($StructuredReceipt){16}else{4}
+ $plain=[Text.Encoding]::UTF8.GetBytes(($Current|ConvertTo-Json -Compress -Depth $depth -WarningAction Stop))
  try{
   $cipher=[Security.Cryptography.ProtectedData]::Protect($plain,[Text.Encoding]::UTF8.GetBytes($Binding),[Security.Cryptography.DataProtectionScope]::CurrentUser)
   $bytes=[Text.Encoding]::UTF8.GetBytes((@{Version=1;Kind='SHALE_PRODUCTION_SETTINGS_ROLLBACK';Binding=$Binding;Mode='DPAPI-CurrentUser';Ciphertext=[Convert]::ToBase64String($cipher)}|ConvertTo-Json -Compress))
   $stream=[IO.FileStream]::new($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough)
   try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+  if($StructuredReceipt){
+   # Verify the exact serialized receipt, including nested values and types.
+   $null=Read-DormantSettingsBackup $Path $Binding -ExpectedPlaintext $plain
+  }else{
+   $roundtrip=Read-DormantSettingsBackup $Path $Binding
+   if((Get-SettingsFingerprint $roundtrip) -cne (Get-SettingsFingerprint $Current)){throw 'SETTINGS_BACKUP_ROUNDTRIP_FAILED'}
+  }
  }finally{[Security.Cryptography.CryptographicOperations]::ZeroMemory($plain)}
- $roundtrip=Read-DormantSettingsBackup $Path $Binding
- if((Get-SettingsFingerprint $roundtrip) -cne (Get-SettingsFingerprint $Current)){throw 'SETTINGS_BACKUP_ROUNDTRIP_FAILED'}
- $roundtrip=$null
  return @{RoundtripVerified=$true;CipherSHA256=(Get-FileHash -LiteralPath $Path).Hash;Mode='DPAPI-CurrentUser'}
 }
-function Read-DormantSettingsBackup([string]$Path,[string]$Binding){
+function Read-DormantSettingsBackup([string]$Path,[string]$Binding,[byte[]]$ExpectedPlaintext){
  $e=Get-Content -LiteralPath $Path -Raw|ConvertFrom-Json
  if($e.Version -ne 1 -or $e.Kind -cne 'SHALE_PRODUCTION_SETTINGS_ROLLBACK' -or $e.Binding -cne $Binding -or $e.Mode -cne 'DPAPI-CurrentUser'){throw 'SETTINGS_BACKUP_BINDING_REFUSED'}
  $plain=$null
- try{$plain=[Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($e.Ciphertext),[Text.Encoding]::UTF8.GetBytes($Binding),[Security.Cryptography.DataProtectionScope]::CurrentUser);return [Text.Encoding]::UTF8.GetString($plain)|ConvertFrom-Json -AsHashtable -DateKind String}finally{if($plain){[Security.Cryptography.CryptographicOperations]::ZeroMemory($plain)}}
+ try{
+  $plain=[Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($e.Ciphertext),[Text.Encoding]::UTF8.GetBytes($Binding),[Security.Cryptography.DataProtectionScope]::CurrentUser)
+  if($null -ne $ExpectedPlaintext -and -not [Security.Cryptography.CryptographicOperations]::FixedTimeEquals($plain,$ExpectedPlaintext)){
+   throw 'SETTINGS_BACKUP_ROUNDTRIP_FAILED'
+  }
+  return [Text.Encoding]::UTF8.GetString($plain)|ConvertFrom-Json -AsHashtable -DateKind String
+ }finally{if($plain){[Security.Cryptography.CryptographicOperations]::ZeroMemory($plain)}}
 }
 function Invoke-ApprovedDormantConfiguration($Changes,[string]$Approval,[scriptblock]$Read,[scriptblock]$Protect,[scriptblock]$Write,[scriptblock]$Verify,[scriptblock]$Journal){
  Assert-DormantConfigurationApproval $Approval
