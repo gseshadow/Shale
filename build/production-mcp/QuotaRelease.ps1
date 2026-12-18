@@ -200,7 +200,7 @@ function Invoke-QuotaOperation([string]$Action) {
     $intent=@{Action=$Action; Kind='intent'; Run=(Split-Path $state -Leaf); Source=$ReviewedCommit
         ID=[guid]::NewGuid().ToString('N'); Utc=[datetime]::UtcNow.ToString('o'); Control=$before.Control
         Artifact=$before.Api.Artifact; Fingerprints=$before.Sql.Fingerprints}
-    if ($Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff','MigrateSql','RestoreSql')) {
+    if ($Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff','MigrateSql','RestoreSql','SqlOn','RestoreSqlOn')) {
         $intent.Worker=Read-QuotaWorker $before.Api.Jar $before.Api.SHA256
     }
     if ($Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff')) {
