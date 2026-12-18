@@ -54,7 +54,7 @@ class AiDailyQuotaCatalogTest {
             assertEquals(4,batches.size());
             assertTrue(batches.get(0).contains("Explicit C2 successor required"));
             assertTrue(batches.get(1).contains("C1 catalog drift; never refresh receipts."));
-            assertTrue(batches.get(2).contains("Registry catalog drift; never refresh receipts."));
+            assertTrue(batches.get(2).contains("Registry confinement catalog drift; never refresh receipts."));
             assertTrue(batches.get(3).contains("Remembered catalog drift; never refresh receipts."));
             assertEquals(java.util.List.of(original),
                     AiDailyQuotaCatalog.registryBatches(path,original,AiExternalContract.REMEMBERED_V1));
