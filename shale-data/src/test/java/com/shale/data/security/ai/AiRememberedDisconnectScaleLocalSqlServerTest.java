@@ -74,9 +74,21 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
                 () -> external("v2issuer", 7, 72).clientProof(tokens.refreshToken(), client, "REFRESH"));
     }
 
+    @Override String prerequisiteText(String migration) throws Exception {
+        String sql=super.prerequisiteText(migration);
+        if(!Boolean.getBoolean("shale.quota.reserveCrLf")||!migration.equals("phase3b2c2.sql"))return sql;
+        // Seed only the reviewed legacy definition before the historical catalogs are sealed.
+        String begin="EXEC(N'ALTER PROCEDURE dbo.AiReserveQuotaV1\n";
+        String next="EXEC(N'CREATE PROCEDURE dbo.ResolveAiRefreshV1";
+        int start=sql.indexOf(begin),end=sql.indexOf(next,start);
+        assertTrue(start>=0&&start==sql.lastIndexOf(begin)&&end>start,"Expected one reviewed reserve installer statement");
+        return sql.substring(0,start)+sql.substring(start,end).replace("\n","\r\n")+sql.substring(end);
+    }
+
     @Test void coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift(@TempDir Path extracted) throws Exception {
         var migration=UPDATE.resolveSibling("daily-quota-proposal-migration.sql");
         var rollback=UPDATE.resolveSibling("daily-quota-proposal-rollback.sql");
+        String style=Boolean.getBoolean("shale.quota.reserveCrLf")?"CRLF":"LF";
         try(var retained=retainedQuotaVerifier(extracted)) {
             setControls(false);
             installDisconnectUpdate();
@@ -84,6 +96,12 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
             var receipts=quotaReceipts();
             var baseline=quotaModules();
             assertEquals(6,baseline.size());
+            String reserve=baseline.get("AiReserveQuotaV1").definition();
+            assertEquals(style.equals("CRLF")
+                            ?"d73f52950fa61ac68eacda3ffae87e5148d50384fc2e8ddb1c301f7124a64d07"
+                            :"4c8aedf778949a926fdd9705a9e042a1ce583321c54a8f85b52273e357ea0508",
+                    HexFormat.of().formatHex(AiSql.hash(reserve.getBytes(java.nio.charset.StandardCharsets.UTF_16LE))));
+            assertQuotaInspection("BASELINE",style);
             verifyRetainedQuotaCatalog(retained);
             try(var previous=externalCases()) { previous.requireInstallationReady(); }
             assertEquals(59809, assertThrows(SQLException.class, () -> runCatalogMutation(migration)).getErrorCode(),
@@ -95,6 +113,10 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
             setControls(false);
             localQuotaMutation(migration);
             var updated=quotaModules();
+            assertQuotaInspection("UPDATED",style);
+            String updatedReserve=updated.get("AiReserveQuotaV1").definition();
+            assertEquals(reserve.lines().count(),updatedReserve.lines().count());
+            assertEquals(reserve.chars().filter(ch->ch=='\r').count(),updatedReserve.chars().filter(ch->ch=='\r').count());
             assertEquals(baseline.keySet(),updated.keySet());
             for(var name:baseline.keySet()) {
                 assertEquals(baseline.get(name).objectId(),updated.get(name).objectId(),name);
@@ -115,6 +137,7 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
                     assertThrows(SQLException.class,()->localQuotaMutation(migration)).getMessage());
 
             localQuotaMutation(rollback);
+            assertQuotaInspection("BASELINE",style);
             assertTrue(baseline.equals(quotaModules()),"Rollback must restore all six exact definitions and object IDs");
             assertEquals(receipts,quotaReceipts(),"Rollback must retain the original V2 receipts");
             assertEquals("V2",catalogVersion());
@@ -131,8 +154,16 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
             assertTrue(updated.get("AiPersistentRememberedDataAdmitV1").definition().replaceFirst("^CREATE ","ALTER ")
                     .equals(mixed.get("AiPersistentRememberedDataAdmitV1").definition().replaceFirst("^CREATE ","ALTER ")));
             assertThrows(AiInstallationVerificationFailure.class,()->externalAttestation().verify());
-            System.out.println("NATIVE_QUOTA_ACCEPTANCE restoredModules=6 preservedReceipts=4 "
-                    +"candidateUpdated="+(candidateFailure==null?"PASS":"FAILED")+" originalRestored=PASS mixedCatalogRefused=PASS");
+            try(var c=owner(db)) {
+                sql(c,baseline.get("AiPersistentRememberedDataAdmitV1").definition().replaceFirst("^CREATE PROCEDURE ","ALTER PROCEDURE "));
+                sql(c,reserve.replaceFirst("^CREATE PROCEDURE ","ALTER PROCEDURE ")+" /* native unknown definition */");
+            }
+            assertThrows(AiInstallationVerificationFailure.class,()->externalAttestation().verify());
+            assertEquals("DAILY_QUOTA_SOURCE_DEFINITION_REFUSED",
+                    assertThrows(SQLException.class,()->localQuotaMutation(migration)).getMessage());
+            System.out.println("NATIVE_QUOTA_ACCEPTANCE lineEndings="+style+" restoredModules=6 preservedReceipts=4 "
+                    +"candidateUpdated="+(candidateFailure==null?"PASS":"FAILED")
+                    +" originalRestored=PASS mixedCatalogRefused=PASS unknownRefused=PASS");
             if(candidateFailure!=null) {
                 throw new AssertionError("Updated catalog verification: "+candidateFailure.diagnostic()
                         +" predecessor="+candidateFailure.predecessor(),candidateFailure);
@@ -213,15 +244,41 @@ class AiRememberedDisconnectScaleLocalSqlServerTest extends AiUntilRevokedPublic
         }
     }
 
+    private void assertQuotaInspection(String state,String reserveStyle) throws Exception {
+        var inspection=UPDATE.resolveSibling("daily-quota-proposal-inspect.sql");
+        try(var c=owner(db);var query=c.createStatement()) {
+            assertTrue(query.execute(localQuotaBatch(inspection)));
+            try(var rows=query.getResultSet()) {
+                int matched=0;
+                while(rows.next()) {
+                    assertEquals(state,rows.getString("ModuleState"));
+                    String name=rows.getString("Name");
+                    assertEquals(name.equals("AiReserveQuotaV1")?reserveStyle:"LF",rows.getString("DefinitionLineEndings"));
+                    assertTrue(rows.getString("DefinitionSHA256").matches("[0-9A-F]{64}"),name);
+                    matched++;
+                }
+                assertEquals(6,matched);
+            }
+            assertTrue(query.getMoreResults());
+            try(var rows=query.getResultSet()) {
+                assertTrue(rows.next());
+                assertEquals("V2_MARKERS",rows.getString("DisconnectCatalogPrerequisite"));
+            }
+        }
+    }
+
     private void localQuotaMutation(Path operation) throws Exception {
+        try(var c=owner(db)) {installSql(c,localQuotaBatch(operation));}
+    }
+
+    private String localQuotaBatch(Path operation) throws Exception {
         String batch=Files.readString(operation).replace("\r\n","\n");
         int start=batch.indexOf("IF DB_NAME()"),end=batch.indexOf(" OR @@TRANCOUNT",start);
         assertTrue(start>=0&&end>start);
         assertTrue(db.matches("AiData_[0-9a-f]{32}_[0-9a-f]{32}"));
-        batch=batch.substring(0,start)+"IF DB_NAME() COLLATE Latin1_General_100_BIN2<>N'"+db+"'"
+        return batch.substring(0,start)+"IF DB_NAME() COLLATE Latin1_General_100_BIN2<>N'"+db+"'"
                 +" OR COALESCE(CONVERT(int,SERVERPROPERTY('EngineEdition')),0) NOT IN(2,3,4) OR USER_NAME()<>N'dbo'\n"
                 +batch.substring(end);
-        try(var c=owner(db)) {installSql(c,batch);}
     }
 
     @Test void optimizedDisconnectSerializesWithRefreshAndDeniesOtherOwners() throws Exception {

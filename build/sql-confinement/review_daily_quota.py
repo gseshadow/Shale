@@ -153,17 +153,22 @@ def as_verb(body, verb):
 
 def pins():
     for name, original in bodies():
-        changed = change(name, original, OLD, NEW)
-        yield (name, definition_hash(original), definition_hash(as_verb(changed, 'CREATE')),
-               definition_hash(as_verb(changed, 'ALTER')))
+        formats = [('LF', original)]
+        if name == 'AiReserveQuotaV1':
+            formats.append(('CRLF', original.replace('\n', '\r\n')))
+        for line_endings, stored in formats:
+            changed = change(name, stored, OLD, NEW)
+            yield (name, line_endings, definition_hash(stored),
+                   definition_hash(as_verb(changed, 'CREATE')), definition_hash(as_verb(changed, 'ALTER')))
 
 
 def reviewed():
     return """DECLARE @DailyQuotaReviewed table(
- Name sysname PRIMARY KEY, Baseline binary(32), UpdatedCreate binary(32), UpdatedAlter binary(32));
+ Name sysname, LineEndings varchar(4), Baseline binary(32), UpdatedCreate binary(32), UpdatedAlter binary(32),
+ PRIMARY KEY(Name,LineEndings));
 INSERT @DailyQuotaReviewed VALUES
-""" + ',\n'.join(f" (N'{name}',0x{old},0x{new_create},0x{new_alter})"
-                for name, old, new_create, new_alter in pins()) + ';\n'
+""" + ',\n'.join(f" (N'{name}','{line_endings}',0x{old},0x{new_create},0x{new_alter})"
+                for name, line_endings, old, new_create, new_alter in pins()) + ';\n'
 
 
 def transforms(source, target, variable, integration):
@@ -174,9 +179,10 @@ def transforms(source, target, variable, integration):
 
 def snapshot():
     return """DECLARE @DailyQuotaState table(
- Name sysname PRIMARY KEY, ObjectId int, ActualHash binary(32), ModuleState varchar(20));
+ Name sysname PRIMARY KEY, ObjectId int, ActualHash binary(32), LineEndings varchar(4),
+ ModuleState varchar(20));
 INSERT @DailyQuotaState
- SELECT r.Name,m.object_id,h.ActualHash,CASE
+ SELECT n.Name,m.object_id,h.ActualHash,r.LineEndings,CASE
   WHEN m.definition IS NULL THEN 'MISSING_OR_HIDDEN'
   WHEN COALESCE(o.principal_id,s.principal_id)<>1 OR m.uses_ansi_nulls<>1 OR m.uses_quoted_identifier<>1
     OR m.execute_as_principal_id IS NOT NULL
@@ -184,9 +190,11 @@ INSERT @DailyQuotaState
   WHEN h.ActualHash=r.Baseline THEN 'BASELINE'
   WHEN h.ActualHash IN (r.UpdatedCreate,r.UpdatedAlter) THEN 'UPDATED'
   ELSE 'DRIFT' END
- FROM @DailyQuotaReviewed r LEFT JOIN sys.sql_modules m ON m.object_id=OBJECT_ID(N'dbo.'+r.Name,N'P')
+ FROM (SELECT DISTINCT Name FROM @DailyQuotaReviewed) n
+ LEFT JOIN sys.sql_modules m ON m.object_id=OBJECT_ID(N'dbo.'+n.Name,N'P')
  LEFT JOIN sys.objects o ON o.object_id=m.object_id LEFT JOIN sys.schemas s ON s.schema_id=o.schema_id
- CROSS APPLY(SELECT HASHBYTES('SHA2_256',m.definition) AS ActualHash) h;
+ CROSS APPLY(SELECT HASHBYTES('SHA2_256',m.definition) AS ActualHash) h
+ LEFT JOIN @DailyQuotaReviewed r ON r.Name=n.Name AND h.ActualHash IN(r.Baseline,r.UpdatedCreate,r.UpdatedAlter);
 """
 
 
@@ -211,10 +219,12 @@ BEGIN
    THROW 59809,'DAILY_QUOTA_CATALOG_DRIFT',1;
   SET @dqIntegration=CASE WHEN @dqName=N'AiReserveQuotaV1' THEN N'@integration' ELSE N'@IntegrationId' END;
 """ + '\n'.join(transforms(NEW, OLD, '@dqBody', "'+@dqIntegration+N'")) + """
-  -- Match the immutable historical catalog's exact stored CREATE bytes.
+  -- Match the historical CREATE bytes for this exact updated representation.
+  -- Threshold substitution and the verb change leave line endings intact.
   IF LEFT(@dqBody,16) COLLATE Latin1_General_100_BIN2=N'ALTER PROCEDURE '
    SET @dqBody=STUFF(@dqBody,1,5,N'CREATE');
-  IF NOT EXISTS(SELECT 1 FROM @DailyQuotaReviewed WHERE Name=@dqName AND Baseline=HASHBYTES('SHA2_256',@dqBody))
+  IF NOT EXISTS(SELECT 1 FROM @DailyQuotaReviewed WHERE Name=@dqName
+    AND @dqActual IN(UpdatedCreate,UpdatedAlter) AND Baseline=HASHBYTES('SHA2_256',@dqBody))
    THROW 59809,'DAILY_QUOTA_PROJECTION_REFUSED',1;
   INSERT @DailyQuotaProjection VALUES(@dqId,@dqActual,@dqBody);
   FETCH NEXT FROM dqModules INTO @dqId,@dqName,@dqActual;
@@ -260,7 +270,8 @@ def render(reverse):
  END;
  CLOSE modules;
  DEALLOCATE modules;
- IF EXISTS(SELECT 1 FROM @DailyQuotaState q JOIN @DailyQuotaReviewed r ON q.Name=r.Name
+ IF EXISTS(SELECT 1 FROM @DailyQuotaState q JOIN @DailyQuotaReviewed r
+ ON q.Name=r.Name AND q.LineEndings=r.LineEndings
  LEFT JOIN sys.sql_modules m ON m.object_id=q.ObjectId AND q.ObjectId=OBJECT_ID(N'dbo.'+q.Name,N'P')
  WHERE m.definition IS NULL OR """.rstrip()
                   + ("\n HASHBYTES('SHA2_256',m.definition)<>r.Baseline"
@@ -274,7 +285,8 @@ def inspect():
     return ("-- Read-only module identity evidence. Returns no definitions, data, or credentials.\n"
             + FENCE.replace('SET XACT_ABORT ON;\n', '')
             + reviewed() + snapshot()
-            + "SELECT Name,ModuleState FROM @DailyQuotaState ORDER BY Name;\n"
+            + "SELECT Name,ModuleState,LineEndings AS DefinitionLineEndings,\n"
+            + " CONVERT(char(64),ActualHash,2) AS DefinitionSHA256 FROM @DailyQuotaState ORDER BY Name;\n"
             + "SELECT CASE WHEN " + V2 + "=2 THEN 'V2_MARKERS' ELSE 'REFUSED' END AS DisconnectCatalogPrerequisite;\n")
 
 

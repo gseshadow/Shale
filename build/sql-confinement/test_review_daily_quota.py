@@ -12,7 +12,7 @@ import tempfile
 from threading import Barrier
 import unittest
 
-from review_daily_quota import CONTROLS, OLD, NEW, ROOT, SQL, bodies, catalog_prefix, change, inspect, pins, render
+from review_daily_quota import CONTROLS, OLD, NEW, ROOT, SQL, bodies, catalog_prefix, change, definition_hash, inspect, pins, render
 
 NOW = 100_000
 SCHEMA = '''CREATE TABLE AiQuotaReservation(
@@ -79,13 +79,31 @@ class QuotaProposalTests(unittest.TestCase):
     def test_packaged_fingerprints_match_both_exact_catalogs(self):
         self.assertEqual((ROOT / 'shale-data/src/main/resources/ai/daily-quota-catalog.sql').read_text(),
                          catalog_prefix())
-        for name, old, new_create, new_alter in pins():
-            with self.subTest(name=name):
+        for name, line_endings, old, new_create, new_alter in pins():
+            with self.subTest(name=name, line_endings=line_endings):
                 self.assertNotIn(old, (new_create, new_alter))
                 self.assertNotEqual(new_create, new_alter)
                 for fingerprint in (old, new_create, new_alter):
                     self.assertIn(fingerprint, catalog_prefix())
         self.assertIn("WHERE ModuleState<>'UPDATED'", catalog_prefix())
+
+    def test_only_reserve_accepts_the_confirmed_crlf_variant(self):
+        fingerprints = {(name, style): old for name, style, old, _, _ in pins()}
+        self.assertEqual(7, len(fingerprints))
+        self.assertEqual({('AiReserveQuotaV1', 'CRLF')},
+                         {(name, style) for name, style in fingerprints if style != 'LF'})
+        self.assertEqual('d73f52950fa61ac68eacda3ffae87e5148d50384fc2e8ddb1c301f7124a64d07',
+                         fingerprints['AiReserveQuotaV1', 'CRLF'])
+        self.assertEqual('4c8aedf778949a926fdd9705a9e042a1ce583321c54a8f85b52273e357ea0508',
+                         fingerprints['AiReserveQuotaV1', 'LF'])
+        reserve = dict(bodies())['AiReserveQuotaV1']
+        mixed_endings = reserve.replace('\n', '\r\n', 1)
+        self.assertNotIn(definition_hash(mixed_endings), fingerprints.values())
+        self.assertNotIn(definition_hash(change('AiReserveQuotaV1', mixed_endings, OLD, NEW)),
+                         {fingerprint for _, _, _, create, alter in pins() for fingerprint in (create, alter)})
+        for rollback in (False, True):
+            self.assertIn('q.Name=r.Name AND q.LineEndings=r.LineEndings', render(rollback))
+        self.assertIn('LineEndings AS DefinitionLineEndings', inspect())
 
     def test_search_and_overview_exact_user_limit(self):
         self.seed([10]*49)

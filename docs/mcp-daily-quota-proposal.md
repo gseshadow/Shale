@@ -82,14 +82,19 @@ predecessor admission module bytes even though production uses the
 until-revoked contract. Earlier separately configured contract profiles
 retain their existing behavior and are outside this release.
 
-The six original definitions are pinned to their stored CREATE bytes.
-The native fixture established that SQL Server stores the legacy reserve
-with a CREATE prefix after executing its historical ALTER installer. Its
-baseline hash is `4c8aedf778949a926fdd9705a9e042a1ce583321c54a8f85b52273e357ea0508`.
-The production read-only inspection must independently establish those bytes. The
-updated catalog recognizes both exact engine representations of the
-CREATE/ALTER prefix. The rollback batch requires the exact six original
-catalog hashes before it can commit. Neither script re-seals a catalog.
+The six original definitions are pinned to their exact stored CREATE bytes.
+The production and native forms of the legacy reserve definition contain the
+same reviewed SQL with different line endings.
+
+| Legacy reserve form | Stored baseline SHA-256 |
+| --- | --- |
+| Production CRLF | `D73F52950FA61AC68EACDA3FFAE87E5148D50384FC2E8DDB1C301F7124A64D07` |
+| Native LF | `4C8AEDF778949A926FDD9705A9E042A1CE583321C54A8F85B52273E357EA0508` |
+
+The other five definitions each have one approved baseline representation.
+The updated catalog accepts only its exact reviewed hashes. Migration and
+rollback verify the resulting bytes against the fingerprints for the
+observed line endings, preserving the historical receipt inputs.
 
 | Serving API | SQL baseline (V2) | SQL updated quotas (V2) |
 | --- | --- | --- |
@@ -145,38 +150,49 @@ and hostname validation enabled. In that authorized shell execute:
 
 ~~~powershell
 $released = Read-Host 'Absolute path to retained PR #2026 JAR'
-mvn -o -B -ntp -pl shale-data -am '-Duser.timezone=Etc/UTC' "-Dshale.quota.baselineJar=$released" '-Dtest=AiRememberedDisconnectScaleLocalSqlServerTest#coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift' '-Dsurefire.failIfNoSpecifiedTests=false' test
+$scenario = '-Dtest=AiRememberedDisconnectScaleLocalSqlServerTest#coordinatedQuotaRoundTripAcceptsBothCatalogsAndRefusesDrift'
+foreach ($reserveCrLf in 'true','false') {
+    mvn -o -B -ntp -pl shale-data -am '-Duser.timezone=Etc/UTC' "-Dshale.quota.baselineJar=$released" "-Dshale.quota.reserveCrLf=$reserveCrLf" $scenario '-Dsurefire.failIfNoSpecifiedTests=false' test
+    if ($LASTEXITCODE) { throw 'Native quota round trip failed' }
+}
 ~~~
 
-Require one executed test with zero failures, errors or skips. The scenario
-checks the six exact stored definitions and object IDs after rollback, the
-original receipt values through the change, and a mixed catalog containing
-one reviewed updated definition and five original definitions. The SHA-pinned
-PR #2026 JAR's embedded Case and external attestation classes run in an
-isolated loader against the same fixture. They must accept the original and
-restored catalog and reject the updated one, which the candidate must accept.
-Also use the candidate and retained JARs with the existing 19-input read-only
-attestation on the approved target and verify the rollback combination. Any
-discrepancy in the legacy reserve definition, catalog graphs or verifier
-identity permissions remains a hold.
+Require one executed test in each run with zero failures, errors or skips.
+The CRLF run seeds the historical reserve statement in that format before
+catalog sealing and verifies the exact production SHA-256 before migration.
+Both runs check the six stored definitions and object IDs after rollback,
+the four original and Disconnect V2 receipt values, and rejection of
+mixed and unrecognized definitions. The SHA-pinned PR #2026 JAR's embedded
+Case and external attestation classes run in an isolated loader against
+each fixture. They must accept the original and restored catalog and
+reject the updated one, which the candidate must accept. Also use the
+candidate and retained JARs with the existing 19-input read-only attestation
+on the approved target. A discrepancy in definitions, catalog graphs or
+verifier permissions is a hold.
 
-The native run on December 18, 2026 completed with one executed test and zero
-failures, errors or skips. The candidate accepted updated V2, the retained
-JAR accepted the exact restored V2 catalog, all six original procedure bodies
-and four historical and V2 receipt values matched after rollback, and the mixed
-catalog was refused. The remembered registry checks ran in bounded read-only
-batches under the existing deadlines. The disposable database, container,
-volumes and temporary TLS material were removed.
+The December 18, 2026 native qualification passed both runs with zero
+failures, errors or skips. The production CRLF run verified the reported
+baseline digest before migration and after rollback. The candidate accepted
+both updated forms, the retained JAR accepted both restored forms, and both
+runs rejected mixed and unknown catalogs. The disposable fixtures were removed.
 
 For a separately authorized production read-only preflight, open a fresh
 SSMS connection to the approved production logical server
 `shale.database.windows.net`, database `Shale`, using the approved owner
 identity, encryption and certificate validation. Open and execute the whole
 [daily-quota-proposal-inspect.sql](sql/ai-integration/daily-quota-proposal-inspect.sql)
-batch. Require six `BASELINE` records and `V2_MARKERS`. Marker presence
-only establishes a prerequisite. Run the existing V2 catalog check and
-configured 19-input attestation as independent full verifications.
-Preserve only sanitized outcome and fingerprint evidence.
+batch. Require exactly six `BASELINE` rows and `V2_MARKERS`. The five
+previously verified admission procedures must show `DefinitionLineEndings = LF`
+and their pinned digests. Require `dbo.AiReserveQuotaV1` to show
+`DefinitionLineEndings = CRLF` and
+`DefinitionSHA256 = D73F52950FA61AC68EACDA3FFAE87E5148D50384FC2E8DDB1C301F7124A64D07`.
+The script displays the procedure name as `AiReserveQuotaV1`.
+Any other reserve result, including the approved disposable LF fingerprint,
+is a discrepancy against the observed production baseline. Marker presence
+establishes a prerequisite. Run the existing full V2 catalog check with the
+retained JAR and the configured 19-input attestation as independent
+verifications. Preserve the six raw digests and line-ending classifications
+in the protected release journal.
 
 ## Deployment and rollback order
 
@@ -213,7 +229,9 @@ documents those primitives and the dual OFF/ON transitions.
    [migration batch](sql/ai-integration/daily-quota-proposal-migration.sql)
    once. Require `DailyQuotaCatalogState = UPDATED`. In a different fresh
    session execute the read-only inspection and require six `UPDATED`
-   records and `V2_MARKERS`. Verify the whole graph with the candidate's
+   records and `V2_MARKERS`. Require the reserve definition to retain
+   its captured CRLF format and match its reviewed updated fingerprint
+   in the inspection batch. Verify the whole graph with the candidate's
    configured 19-input attestation while OFF. Compare policy and controls
    again. After an ambiguous acknowledgement inspect once and reconcile
    before any subsequent mutation. Mixed, drift, lock failure or missing
@@ -224,10 +242,13 @@ documents those primitives and the dual OFF/ON transitions.
 
 For rollback, re-establish and independently verify application and SQL
 OFF through the audited controls. Reconcile all worker, control, and
-catalog states. If SQL is UPDATED, separately authorize and execute the
+catalog states. If SQL is UPDATED, first compare its approved line-ending
+classification with the captured baseline. A representation change requires
+reconciliation. Then separately authorize and execute the
 [rollback batch](sql/ai-integration/daily-quota-proposal-rollback.sql)
 once from a fresh SSMS owner session. Inspect using a new read-only
-session and require all six BASELINE results. Run the original V2 catalog
+session and require all six BASELINE results with the exact captured
+hashes and formats, including the original CRLF hash. Run the original V2 catalog
 check and retained JAR attestation before switching. If SQL is already
 BASELINE, verify the same evidence and skip SQL DDL. Only then authorize
 restoring the captured exact PR #2026 startup pointer and settings with
