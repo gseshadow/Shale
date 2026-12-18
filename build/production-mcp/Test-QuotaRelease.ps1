@@ -9,6 +9,7 @@ $pins=Get-QuotaReleasePins
 $operations=Get-QuotaReleaseOperations
 $state=Join-Path ([IO.Path]::GetTempPath()) 'pr2028-00000000000000000000000000000000'
 $ReviewedCommit='f'*40
+$journalSource=$ReviewedCommit
 $transfer='shale-transfer-00000000000000000000000000000000.upload'
 $plan=@{CandidateName='shale-mcp-pr2028-candidate.jar';CandidateSHA256=$pins.Candidate;PolicyDigest=('B'*64);BaselineFingerprint=''}
 $receipt=@{}
@@ -35,7 +36,7 @@ function Save-ReleaseState($Name,$Data) {
     $receipt.Add($Name,$Data)
 }
 function Set-ReceiptPair($Action,[string]$ID=[guid]::NewGuid().ToString('N')) {
-    $i=@{Action=$Action;Kind='intent';Run=(Split-Path $state -Leaf);Source=$ReviewedCommit;ID=$ID;Control=(Read-Controls)}
+    $i=@{Action=$Action;Kind='intent';Run=(Split-Path $state -Leaf);Source=$journalSource;ID=$ID;Control=(Read-Controls)}
     $c=$i.Clone();$c.Kind='complete'
     Save-ReleaseState "$Action-intent" $i
     Save-ReleaseState "$Action-complete" $c
@@ -139,6 +140,91 @@ foreach($action in 'Upload','Promote','MigrateSql','RestoreSql') {
     if ((Invoke-QuotaReconcile $action).Result -cne 'VERIFIED' -or $probe.Writes -ne 1) { throw 'RECONCILIATION_MUTATED' }
     Check-Denial { Invoke-QuotaOperation $action } 'QUOTA_PREVIOUS_ATTEMPT_RECONCILE'
 }
+# Mock only the verified file boundary and Java launch for the attestation scenarios.
+function Assert-DisconnectReleaseHash($Path,$Hash) {
+    if ($probe.BadJar -or [IO.Path]::GetFileName($Path) -cne $probe.ExpectedFile -or
+        $Hash -cne $probe.ExpectedHash) { throw 'REVIEWED_RELEASE_ARTIFACT_REQUIRED' }
+}
+function Get-PilotSettings { @{Synthetic='test'} }
+function Invoke-TenantSettingsNativeAttestation($Root,$State,$Jar,$SHA256,$Settings,[switch]$WithSettings,[string]$Stage) {
+    if (-not $WithSettings -or $Stage -cne $probe.Action -or $SHA256 -cne $probe.ExpectedHash -or
+        [IO.Path]::GetFileName($Jar) -cne $probe.ExpectedFile) { throw 'SYNTHETIC_VERIFIER_BINDING' }
+    $probe.VerifierCalls++
+    $script:releaseCheck='NativeVerifierResult'
+    switch ($probe.VerifierMode) {
+        Fail { throw 'NATIVE_VERIFIER_DID_NOT_ATTEST' }
+        Malformed { 'Native installation attested 18 configured SQL inputs.';return }
+        Drift { $probe.Version='1'*16 }
+    }
+    'Native installation attested 19 configured SQL inputs.'
+}
+$previous='f9a8687d008f24db6cd74c18cfd702c2d6cff9f7'
+Check-Denial { Get-QuotaJournalSource Capture $ReviewedCommit $previous } 'QUOTA_JOURNAL_COMPATIBILITY_REFUSED'
+Check-Denial { Get-QuotaJournalSource Reconcile $ReviewedCommit ('0'*40) } 'QUOTA_JOURNAL_COMPATIBILITY_REFUSED'
+$journalSource=Get-QuotaJournalSource Reconcile $ReviewedCommit $previous
+if ($journalSource -cne $previous) { throw 'OLD_JOURNAL_NOT_PRESERVED' }
+foreach($action in 'AttestBaseline','AttestUpdated','AttestRestored') {
+    Reset-Probe
+    $probe.Action=$action
+    $probe.BadJar=$false
+    $probe.VerifierCalls=0
+    $probe.ExpectedFile=if($action -ceq 'AttestRestored'){'original-api.jar'}else{'candidate-api.jar'}
+    $probe.ExpectedHash=if($action -ceq 'AttestRestored'){$pins.Original}else{$pins.Candidate}
+    $probe.App='OFF';$probe.Enabled=$false
+    $probe.Artifact=if($action -ceq 'AttestRestored'){'Original'}else{'Candidate'}
+    if($action -ceq 'AttestUpdated'){$probe.Variant='UPDATED'}
+    # Construct the durable state left by an interruption before the initial verifier finished.
+    $intent=@{Action=$action;Kind='intent';Run=(Split-Path $state -Leaf);Source=$journalSource;ID=[guid]::NewGuid().ToString('N')
+        Artifact=$probe.Artifact;Control=(Read-Controls);Fingerprints=(Read-QuotaCatalog).Fingerprints}
+    Save-ReleaseState "$action-intent" $intent
+    $priorCrash="$action-reattest-$([guid]::NewGuid().ToString('N'))-started"
+    Save-ReleaseState $priorCrash @{ID=$intent.ID}
+    $probe.Response="SHALE_PR2028_RECONCILE_$action"
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_RECONCILE_APPROVAL_REQUIRED'
+    if($probe.VerifierCalls){throw 'REUSED_MUTATION_APPROVAL'}
+    $probe.Response="SHALE_PR2028_REATTEST_$action"
+    $probe.BadJar=$true
+    Check-Denial { Invoke-QuotaReconcile $action } 'REVIEWED_RELEASE_ARTIFACT_REQUIRED'
+    $probe.BadJar=$false
+    $probe.Version='1'*16
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_ATTESTATION_INTENT_DRIFT'
+    $probe.Version='0'*16
+    $plan.PolicyDigest='C'*64
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_ATTESTATION_INTENT_DRIFT'
+    $plan.PolicyDigest='B'*64
+    $probe.CatalogMixed=$true
+    if($action -cne 'AttestUpdated'){Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_CATALOG_DRIFT_OR_MIXED'}
+    $probe.CatalogMixed=$false
+    $variant=$probe.Variant
+    $probe.Variant=if($variant -ceq 'UPDATED'){'BASELINE'}else{'UPDATED'}
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_CATALOG_STATE_REFUSED'
+    $probe.Variant=$variant
+    if($probe.VerifierCalls){throw 'DRIFT_REACHED_VERIFIER'}
+
+    $probe.VerifierMode='Fail'
+    Check-Denial { Invoke-QuotaReconcile $action } 'NATIVE_VERIFIER_DID_NOT_ATTEST'
+    $probe.VerifierMode='Malformed'
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_ATTESTATION_PASS_REQUIRED'
+    $probe.VerifierMode='Drift'
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_ATTESTATION_INTENT_DRIFT'
+    $probe.Version='0'*16
+    if ((Read-QuotaReceipt $action complete) -or @($receipt.Keys | Where-Object {$_ -like "$action-reattest-*-failed"}).Count -ne 3) {
+        throw 'FAILED_REATTESTATION_EVIDENCE_REQUIRED'
+    }
+    $probe.VerifierMode='Pass'
+    $success=@(Invoke-QuotaReconcile $action)
+    $complete=Assert-QuotaReceiptPair $action
+    if ($success.Count -ne 2 -or $success[0].Result -cne 'VERIFIED' -or $complete.ID -cne $intent.ID -or $complete.Source -cne $previous -or $complete.Tooling -cne $ReviewedCommit -or
+        (Read-QuotaReceipt $action intent).ID -cne $intent.ID -or -not $receipt.ContainsKey($priorCrash)) {
+        throw 'ATTESTATION_RECOVERY_BINDING_FAILED'
+    }
+    Check-Denial { Invoke-QuotaReconcile $action } 'QUOTA_INCOMPLETE_INTENT_REQUIRED'
+    Check-Denial { Invoke-QuotaOperation $action } 'QUOTA_PREVIOUS_ATTEMPT_RECONCILE'
+    if($probe.Writes -or $probe.VerifierCalls -ne 4){throw 'ATTESTATION_RECOVERY_REPLAYED'}
+}
+$journalSource=$ReviewedCommit
+Write-Output 'PASS interrupted, failed, drifted, recovered and duplicate attestation reconciliation for all three stages.'
+
 # Ensure the actual public dispatch refuses an out-of-profile stage before setup.
 $runner = Join-Path $PSScriptRoot 'Start-DisconnectRelease.ps1'
 Check-Denial { & $runner -Stage Upload -ReviewedCommit $ReviewedCommit -StateDirectory $state } 'QUOTA_RELEASE_PROFILE_REQUIRED'

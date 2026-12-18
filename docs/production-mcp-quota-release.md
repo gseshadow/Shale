@@ -73,14 +73,49 @@ Inspect first. Preserve incomplete intent and never replay its stage.
 Reconcile independently checks the recorded mutation's postconditions.
 Its **SHALE_PR2028_RECONCILE_Stage** prompt approves only a local completion
 receipt when the expected outcome is proved. If readback is inconclusive,
-keep the intent and stop for review. An interrupted read-only attestation
-requires operator reconciliation before the forward sequence can continue.
+keep the intent and stop for review. Use the separate read-only recovery
+procedure below for an incomplete attestation.
 
 ~~~powershell
 & $run @cfg -Stage Inspect
 $attempt = Read-Host 'Exact recorded incomplete mutation stage'
 & $run @cfg -Stage Reconcile -Attempt $attempt
 ~~~
+
+### Recover an incomplete attestation
+
+Use the existing protected journal and the corrected reviewed checkout.
+Set $cfg.ReviewedCommit to the exact corrected tooling commit from the PR.
+If the journal was created under the earlier binding, also set its original
+commit explicitly and retain that setting for all subsequent stages.
+
+~~~powershell
+$cfg.ReviewedCommit = Read-Host 'Exact corrected reviewed operator tooling commit'
+$cfg.JournalCommit = 'f9a8687d008f24db6cd74c18cfd702c2d6cff9f7'
+~~~
+
+Omit JournalCommit for a journal created at the corrected tooling commit.
+Run only the command for the action with the incomplete intent.
+
+~~~powershell
+& $run @cfg -Stage Reconcile -Attempt AttestBaseline
+& $run @cfg -Stage Reconcile -Attempt AttestUpdated
+& $run @cfg -Stage Reconcile -Attempt AttestRestored
+~~~
+
+The respective fresh credential-use prompts are
+**SHALE_PR2028_REATTEST_AttestBaseline**, **SHALE_PR2028_REATTEST_AttestUpdated**,
+and **SHALE_PR2028_REATTEST_AttestRestored**. The same read-only verifier
+uses the pinned candidate JAR for baseline and updated checks and the
+pinned retained PR #2026 JAR for the restored check. The exact SQL
+fingerprints, artifact, OFF controls, product rowversion, and policy
+digest must match the original intent before and after verification.
+
+Require a verified completion and the exact
+**Native installation attested 19 configured SQL inputs.** success line.
+An interruption or failure preserves the original intent and attempt
+evidence. Each further read-only attempt requires fresh approval.
+A completed intent cannot be reconciled again.
 
 For rollback, execute RecoverAppOff only if application MCP is ON. Execute
 RecoverSqlOff only if SQL is ON, supplying the ProductVersion independently

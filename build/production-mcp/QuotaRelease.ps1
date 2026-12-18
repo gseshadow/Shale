@@ -37,7 +37,8 @@ function Read-QuotaReceipt([string]$Action,[string]$Kind) {
     $name="$Action-$Kind"
     if (-not (Has-ReleaseState $name)) { return }
     $row=Read-ReleaseState $name
-    if ($row.Action -cne $Action -or $row.Kind -cne $Kind -or $row.Source -cne $ReviewedCommit -or
+    if ($row.Action -cne $Action -or $row.Kind -cne $Kind -or $row.Source -cne $journalSource -or
+        ($row.ContainsKey('Tooling') -and $row.Tooling -cne $ReviewedCommit) -or
         $row.Run -cne (Split-Path $state -Leaf) -or $row.ID -cnotmatch '\A[a-f0-9]{32}\z') { throw 'QUOTA_RECEIPT_BINDING_REFUSED' }
     return $row
 }
@@ -197,7 +198,7 @@ function Invoke-QuotaOperation([string]$Action) {
             $attest.Control.PolicyDigest -cne $before.Control.PolicyDigest) { throw 'QUOTA_CURRENT_ATTESTATION_REQUIRED' }
     }
 
-    $intent=@{Action=$Action; Kind='intent'; Run=(Split-Path $state -Leaf); Source=$ReviewedCommit
+    $intent=@{Action=$Action; Kind='intent'; Run=(Split-Path $state -Leaf); Source=$journalSource; Tooling=$ReviewedCommit
         ID=[guid]::NewGuid().ToString('N'); Utc=[datetime]::UtcNow.ToString('o'); Control=$before.Control
         Artifact=$before.Api.Artifact; Fingerprints=$before.Sql.Fingerprints}
     if ($Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff','MigrateSql','RestoreSql','SqlOn','RestoreSqlOn')) {
@@ -234,30 +235,88 @@ function Invoke-QuotaOperation([string]$Action) {
             'MigrateSql' { Invoke-DisconnectSql $quotaMigrate $credential }
             'RestoreSql' { Invoke-DisconnectSql $quotaRestore $credential }
             {$_ -cin @('AttestBaseline','AttestUpdated','AttestRestored')} {
-                $old=$Action -ceq 'AttestRestored'
-                $jar=Join-Path $state $(if($old){'original-api.jar'}else{'candidate-api.jar'})
-                $hash=if($old){$pins.Original}else{$pins.Candidate}
-                Invoke-TenantSettingsNativeAttestation $root $state $jar $hash (Get-PilotSettings) -WithSettings -Stage $Action
+                Invoke-QuotaReadOnlyAttestation $Action
             }
         }
         $live=Get-QuotaPostcondition $Action $intent
         Complete-QuotaOperation $intent $live
     } catch {
-        if ($isAttestation) { throw }
+        if ($isAttestation) {
+            $safe=Format-DisconnectReleaseFailure $Action $script:releaseCheck $_
+            Save-ReleaseState "$Action-failed" @{Action=$Action;Run=$intent.Run;Source=$intent.Source;ID=$intent.ID
+                Utc=[datetime]::UtcNow.ToString('o');Failure=$safe}
+            throw
+        }
         throw [InvalidOperationException]::new('QUOTA_OUTCOME_REQUIRES_RECONCILE_NO_RETRY',$_.Exception)
     }
 }
 
 function Complete-QuotaOperation($Intent,$Live) {
-    Save-ReleaseState "$($Intent.Action)-complete" @{Action=$Intent.Action;Kind='complete';Run=$Intent.Run;Source=$Intent.Source
+    Save-ReleaseState "$($Intent.Action)-complete" @{Action=$Intent.Action;Kind='complete';Run=$Intent.Run;Source=$Intent.Source;Tooling=$ReviewedCommit
         ID=$Intent.ID;Utc=[datetime]::UtcNow.ToString('o');Control=$Live.Control;Fingerprints=$Live.Sql.Fingerprints}
     @{Stage=$Intent.Action;Result='VERIFIED';Catalog=$Live.Sql.Variant;App=$Live.Api.App;Artifact=$Live.Api.Artifact}
 }
 
+function Get-QuotaAttestationArtifact([string]$Action) {
+    if ($Action -ceq 'AttestRestored') {
+        return @{Path=(Join-Path $state 'original-api.jar'); SHA256=$pins.Original}
+    }
+    return @{Path=(Join-Path $state 'candidate-api.jar'); SHA256=$pins.Candidate}
+}
+
+function Invoke-QuotaReadOnlyAttestation([string]$Action) {
+    $jar=Get-QuotaAttestationArtifact $Action
+    Assert-DisconnectReleaseHash $jar.Path $jar.SHA256
+    $result=@(Invoke-TenantSettingsNativeAttestation $root $state $jar.Path $jar.SHA256 (Get-PilotSettings) -WithSettings -Stage $Action)
+    if ($result.Count -ne 1 -or $result[0] -cne 'Native installation attested 19 configured SQL inputs.') {
+        throw 'QUOTA_ATTESTATION_PASS_REQUIRED'
+    }
+    Write-Output $result[0]
+}
+
+function Test-QuotaAttestationRecovery($Intent) {
+    $live=Test-QuotaGate $operations[$Intent.Action]
+    $jar=Get-QuotaAttestationArtifact $Intent.Action
+    Assert-DisconnectReleaseHash $jar.Path $jar.SHA256
+    if ($live.Api.Artifact -cne $Intent.Artifact -or
+        $live.Control.ProductVersion -cne $Intent.Control.ProductVersion -or
+        $live.Control.PolicyDigest -cne $Intent.Control.PolicyDigest -or
+        (Get-QuotaFingerprint $live.Sql.Fingerprints) -cne (Get-QuotaFingerprint $Intent.Fingerprints)) {
+        throw 'QUOTA_ATTESTATION_INTENT_DRIFT'
+    }
+    return $live
+}
+
+function Invoke-QuotaAttestationRecovery($Intent) {
+    $null=Test-QuotaAttestationRecovery $Intent
+    $phrase="SHALE_PR2028_REATTEST_$($Intent.Action)"
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    if ((Read-Host "Type $phrase to approve fresh private credential use for this read-only attestation") -cne $phrase -or
+        $clock.Elapsed.TotalMinutes -gt 15) { throw 'QUOTA_RECONCILE_APPROVAL_REQUIRED' }
+    $null=Test-QuotaAttestationRecovery $Intent
+    $attemptName="$($Intent.Action)-reattest-$([guid]::NewGuid().ToString('N'))"
+    $attempt=@{Action=$Intent.Action;Run=$Intent.Run;Source=$Intent.Source;Tooling=$ReviewedCommit;ID=$Intent.ID;Utc=[datetime]::UtcNow.ToString('o')}
+    Save-ReleaseState "$attemptName-started" $attempt
+    try {
+        $pass=Invoke-QuotaReadOnlyAttestation $Intent.Action
+        $live=Test-QuotaAttestationRecovery $Intent
+    } catch {
+        $safe=Format-DisconnectReleaseFailure $Intent.Action $script:releaseCheck $_
+        Save-ReleaseState "$attemptName-failed" ($attempt+@{Failure=$safe})
+        throw
+    }
+    Complete-QuotaOperation $Intent $live
+    Write-Output $pass
+}
+
 function Invoke-QuotaReconcile([string]$Action) {
-    if ($Action -cnotin @($operations.Keys) -or $Action -cin @('AttestBaseline','AttestUpdated','AttestRestored')) { throw 'QUOTA_MUTATION_ATTEMPT_REQUIRED' }
+    if ($Action -cnotin @($operations.Keys)) { throw 'QUOTA_MUTATION_ATTEMPT_REQUIRED' }
     $intent=Read-QuotaReceipt $Action 'intent'
     if (-not $intent -or (Assert-QuotaReceiptPair $Action)) { throw 'QUOTA_INCOMPLETE_INTENT_REQUIRED' }
+    if ($Action -cin @('AttestBaseline','AttestUpdated','AttestRestored')) {
+        Invoke-QuotaAttestationRecovery $intent
+        return
+    }
     $live=Get-QuotaPostcondition $Action $intent
     $phrase="SHALE_PR2028_RECONCILE_$Action"
     $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -310,6 +369,15 @@ function Capture-QuotaRelease {
     @{Stage='Capture';Result='VERIFIED';Catalog='BASELINE';App='ON';Artifact='Original'}
 }
 
+function Get-QuotaJournalSource([string]$StageName,[string]$ToolingCommit,[string]$RequestedJournalCommit) {
+    if (-not $RequestedJournalCommit) { return $ToolingCommit }
+    # This is the sole earlier PR #2028 journal format authorized for continuation.
+    if ($StageName -ceq 'Capture' -or $RequestedJournalCommit -cne 'f9a8687d008f24db6cd74c18cfd702c2d6cff9f7') {
+        throw 'QUOTA_JOURNAL_COMPATIBILITY_REFUSED'
+    }
+    return $RequestedJournalCommit
+}
+
 function Invoke-QuotaRelease {
     $pins=Get-QuotaReleasePins
     $operations=Get-QuotaReleaseOperations
@@ -349,7 +417,12 @@ function Invoke-QuotaRelease {
         'S-1-5-18' -cnotin @($rules.IdentityReference.Value) -or @($rules | Where-Object {
             $_.IsInherited -or $_.AccessControlType -ne 'Allow' -or $_.FileSystemRights -ne 'FullControl'
         }).Count) { throw 'QUOTA_PRIVATE_ACL_REQUIRED' }
-    $binding="ShaleQuotaRelease2028|$appId|$ReviewedCommit|$(Split-Path $state -Leaf)"
+    $journalSource=Get-QuotaJournalSource $Stage $ReviewedCommit $JournalCommit
+    if ($journalSource -cne $ReviewedCommit) {
+        & $git -C $root merge-base --is-ancestor $journalSource $ReviewedCommit
+        if ($LASTEXITCODE) { throw 'QUOTA_JOURNAL_COMPATIBILITY_REFUSED' }
+    }
+    $binding="ShaleQuotaRelease2028|$appId|$journalSource|$(Split-Path $state -Leaf)"
     $leases=[Collections.Generic.List[IDisposable]]::new()
     try {
         foreach($path in (Join-Path $evidenceRoot 'server-only-api.lock'),(Join-Path $state 'operator.lock')) {
@@ -360,7 +433,7 @@ function Invoke-QuotaRelease {
         }
         if ($Stage -cne 'Capture') {
             $script:plan=Read-ReleaseState 'plan'
-            if ($plan.Source -cne $ReviewedCommit -or $plan.ReleaseSource -cne $pins.Source -or $plan.Run -cne (Split-Path $state -Leaf) -or
+            if ($plan.Source -cne $journalSource -or $plan.ReleaseSource -cne $pins.Source -or $plan.Run -cne (Split-Path $state -Leaf) -or
                 $plan.CandidateSHA256 -cne $pins.Candidate -or $plan.OriginalSHA256 -cne $pins.Original) { throw 'QUOTA_PLAN_BINDING_REFUSED' }
             Assert-DisconnectReleaseHash (Join-Path $state 'candidate-api.jar') $pins.Candidate
             Assert-DisconnectReleaseHash (Join-Path $state 'original-api.jar') $pins.Original

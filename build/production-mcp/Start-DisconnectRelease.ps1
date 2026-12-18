@@ -10,7 +10,8 @@ param(
     [string]$ApiJar, [string]$ApiSHA256, [string]$WebZip, [string]$WebSHA256,
     [string]$PreviousWebZip, [string]$PreviousWebSHA256,
     [string]$ObservedProductVersion, [string]$ObservedWorkerSHA256,
-    [switch]$QuotaRelease, [string]$BaselineJar, [string]$Attempt
+    [switch]$QuotaRelease, [string]$BaselineJar, [string]$Attempt,
+    [ValidatePattern('^[a-f0-9]{40}$')][string]$JournalCommit
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -512,7 +513,7 @@ if ($QuotaRelease) {
     try { Invoke-QuotaRelease } catch { throw (Format-DisconnectReleaseFailure $Stage $releaseCheck $_) }
     return
 }
-if ($BaselineJar -or $Attempt -or $Stage -cin @('Inspect','Upload','Promote','Switch','AttestBaseline','MigrateSql','AttestUpdated',
+if ($BaselineJar -or $Attempt -or $JournalCommit -or $Stage -cin @('Inspect','Upload','Promote','Switch','AttestBaseline','MigrateSql','AttestUpdated',
         'AttestRestored','RestoreSqlOn','RestoreAppOn','Verify','Reconcile')) { throw 'QUOTA_RELEASE_PROFILE_REQUIRED' }
 try {
     $catalogBatch = Read-DisconnectCatalogBatch (Join-Path $sqlPath 'until-revoked-disconnect-catalog-check.sql') $catalogHash
