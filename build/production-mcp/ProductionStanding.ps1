@@ -44,15 +44,15 @@ function Test-StandingCompletion($Plan,$Receipt,$Report){
  }catch{return $false}
 }
 
-function Protect-ProductionStandingDirectory([string]$SettingsDirectory, [switch]$DisconnectRelease) {
+function Protect-ProductionStandingDirectory([string]$SettingsDirectory, [switch]$DisconnectRelease, [switch]$QuotaRelease) {
  $full=[IO.Path]::GetFullPath($PSScriptRoot)
  if($SettingsDirectory){
   $full=[IO.Path]::GetFullPath($SettingsDirectory)
   $work=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../work'))
   $pattern='^mcp-settings-[a-f0-9]{32}$'
-  if($DisconnectRelease){
+  if($DisconnectRelease -or $QuotaRelease){
    $work='C:\ShalePrivateEvidence\PR2023-production-20261215-094315'
-   $pattern='^pr2025-[a-f0-9]{32}$'
+   $pattern=if($QuotaRelease){'^pr2028-[a-f0-9]{32}$'}else{'^pr2025-[a-f0-9]{32}$'}
    foreach($parent in @('C:\ShalePrivateEvidence',$work)){
     if((Get-Item -LiteralPath $parent).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PRIVATE_DIRECTORY_SCOPE_REQUIRED'}
    }

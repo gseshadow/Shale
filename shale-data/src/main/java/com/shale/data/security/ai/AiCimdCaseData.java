@@ -57,7 +57,7 @@ public final class AiCimdCaseData implements AutoCloseable {
         var batches=new ArrayList<String>();
         for(String path:contract.authorizationResources())try(var stream=getClass().getResourceAsStream(path)) {
             if(stream==null)throw unavailable();
-            batches.add(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            batches.add(AiDailyQuotaCatalog.batch(path,new String(stream.readAllBytes(), StandardCharsets.UTF_8),contract));
         } catch(Exception failure) { throw unavailable(); }
         verification=List.copyOf(batches);
         ready(com.shale.data.config.InstallationVerificationBudget.deadline());

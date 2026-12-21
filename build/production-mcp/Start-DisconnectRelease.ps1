@@ -3,13 +3,15 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet('Capture','InspectApi','InspectSql','InspectWeb','StageApi','AppOff','SqlOff','SwitchApi',
-        'PublishWeb','UpgradeSql','Attest','SqlOn','AppOn','RecoverAppOff','RecoverSqlOff','RestoreSql','RestoreApi','RestoreWeb',IgnoreCase=$false)]
+        'PublishWeb','UpgradeSql','Attest','SqlOn','AppOn','RecoverAppOff','RecoverSqlOff','RestoreSql','RestoreApi','RestoreWeb','Inspect','Upload','Promote','Switch','AttestBaseline','MigrateSql','AttestUpdated','AttestRestored','RestoreSqlOn','RestoreAppOn','Verify','Reconcile',IgnoreCase=$false)]
     [string]$Stage,
     [Parameter(Mandatory)][string]$StateDirectory,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ReviewedCommit,
     [string]$ApiJar, [string]$ApiSHA256, [string]$WebZip, [string]$WebSHA256,
     [string]$PreviousWebZip, [string]$PreviousWebSHA256,
-    [string]$ObservedProductVersion, [string]$ObservedWorkerSHA256
+    [string]$ObservedProductVersion, [string]$ObservedWorkerSHA256,
+    [switch]$QuotaRelease, [string]$BaselineJar, [string]$Attempt,
+    [ValidatePattern('^[a-f0-9]{40}$')][string]$JournalCommit
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -82,7 +84,8 @@ function Read-Controls($Expected = $null, $To = [DBNull]::Value) {
 }
 function Invoke-PrivateConfigurationApi([string]$Method,[string]$Uri,$Body=$null) {
     $key = "$Method $Uri"
-    if ($key -cnotin @(('GET '+$arm+'?api-version=2024-11-01'),"GET $arm/config/web?api-version=2024-11-01",
+    if ($key -ceq "GET $arm/instances?api-version=2024-11-01" -and -not $QuotaRelease) { throw 'RELEASE_TARGET_REFUSED' }
+    if ($key -cnotin @(('GET '+$arm+'?api-version=2024-11-01'),"GET $arm/instances?api-version=2024-11-01","GET $arm/config/web?api-version=2024-11-01",
         "PATCH $arm/config/web?api-version=2024-11-01","POST $arm/config/appsettings/list?api-version=2024-11-01",
         "PUT $arm/config/appsettings?api-version=2024-11-01","POST $scm/api/command")) { throw 'RELEASE_TARGET_REFUSED' }
     $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method),$Uri)
@@ -175,10 +178,10 @@ function Send-ReleaseJarTransfer([string]$Transfer) {
         } finally { $request.Dispose() }
     } finally { $stream.Dispose() }
 }
-function Move-ReleaseJarTransfer([string]$Transfer,[string]$Name) {
+function Move-ReleaseJarTransfer([string]$Transfer,[string]$Name,[ValidateSet('pr2025','pr2028')][string]$Release='pr2025') {
     $script:releaseCheck = 'CandidateApiPublication'
     if ($Transfer -cnotmatch '\Ashale-transfer-[a-f0-9]{32}\.upload\z' -or
-        $Name -cnotmatch '\Ashale-mcp-pr2025-[a-f0-9]{64}\.jar\z') { throw 'INVALID_TRANSFER_TARGET' }
+        $Name -cnotmatch ('\Ashale-mcp-'+$Release+'-[a-f0-9]{64}\.jar\z')) { throw 'INVALID_TRANSFER_TARGET' }
     # Same Linux no-replace promotion as PR #2023. Unavailable renameat2 fails closed.
     $code = @'
 import ctypes
@@ -320,7 +323,12 @@ function Publish-ReleaseWeb([string]$Which) {
 }
 
 function Save-ReleaseState([string]$Name,$Data) {
-    $null = Save-DormantSettingsBackup $Data (Join-Path $state "$Name.dpapi.json") "$binding|$Name"
+    $path = Join-Path $state "$Name.dpapi.json"
+    if ($QuotaRelease -and $Name -cnotin @('app-on','app-off')) {
+        $null = Save-DormantSettingsBackup $Data $path "$binding|$Name" -StructuredReceipt
+    } else {
+        $null = Save-DormantSettingsBackup $Data $path "$binding|$Name"
+    }
 }
 function Read-ReleaseState([string]$Name) {
     $file = Get-Item -LiteralPath (Join-Path $state "$Name.dpapi.json")
@@ -505,6 +513,13 @@ function Set-ReleasePointer([string]$From,[string]$To) {
     $null = Invoke-PrivateConfigurationApi 'PATCH' "$arm/config/web?api-version=2024-11-01" @{properties=@{appCommandLine=$plan[($To+'Startup')]}}
 }
 
+if ($QuotaRelease) {
+    . (Join-Path $PSScriptRoot 'QuotaRelease.ps1')
+    try { Invoke-QuotaRelease } catch { throw (Format-DisconnectReleaseFailure $Stage $releaseCheck $_) }
+    return
+}
+if ($BaselineJar -or $Attempt -or $JournalCommit -or $Stage -cin @('Inspect','Upload','Promote','Switch','AttestBaseline','MigrateSql','AttestUpdated',
+        'AttestRestored','RestoreSqlOn','RestoreAppOn','Verify','Reconcile')) { throw 'QUOTA_RELEASE_PROFILE_REQUIRED' }
 try {
     $catalogBatch = Read-DisconnectCatalogBatch (Join-Path $sqlPath 'until-revoked-disconnect-catalog-check.sql') $catalogHash
     $controlsBatch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tenant-settings/controls.sql'))
