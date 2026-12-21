@@ -18,15 +18,27 @@ public interface MaterialItemServicePort {
     int saveLocation(int tenant,int actor,Location value);
     record Search(String title,Integer type,String format,String status,Integer location,Long request,LocalDate start,LocalDate end,int offset) {}
     List<MaterialItemSummaryDto> search(long caseId,int tenant,Search filter);
-    enum FulfillmentChoice { UNCHANGED, PARTIAL, FULFILLED }
-    record CustodyEvent(long eventId,String type,LocalDateTime effectiveAt,LocalDateTime recordedAt,int actor,String previousState,String newState) {}
+    enum FulfillmentChoice {
+        UNCHANGED, PARTIAL, FULFILLED;
+        public Optional<String> requestStatus(){
+            return switch(this){
+                case UNCHANGED -> Optional.empty();
+                case PARTIAL -> Optional.of("PARTIALLY_RECEIVED");
+                case FULFILLED -> Optional.of("FULLY_RECEIVED");
+            };
+        }
+    }
+    record CustodyEvent(long eventId,String type,LocalDateTime effectiveAt,LocalDateTime recordedAt,int actor,Long correctsEventId,String previousState,String newState) {}
     record Transfer(int tenant,int actor,long caseId,long id,String status,Integer user,Integer contact,Integer organization,String holder,LocalDate expectedReturn,String correctionReason,byte[] version) {}
     MaterialItemDetailDto transfer(Transfer command);
     List<CustodyEvent> history(long caseId,long id,int tenant,long after);
     Optional<MaterialItemDetailDto> identify(long caseId,int tenant,String identifier);
     void softDeleteMaterialItem(SoftDeleteMaterialItemCommand command);
 
-    record CreateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, Long materialRequestId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, int receivedByUserId, LocalDateTime receivedAt, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String storageLocation, Integer externalLinkId, String physicalCondition, String custodyStatus) {
+    record CreateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, Long materialRequestId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, int receivedByUserId, LocalDateTime receivedAt, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String storageLocation, Integer externalLinkId, String physicalCondition, String custodyStatus, Integer storageLocationId, String copyKind) {
+        public CreateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, Long materialRequestId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, int receivedByUserId, LocalDateTime receivedAt, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String storageLocation, Integer externalLinkId, String physicalCondition, String custodyStatus) {
+            this(shaleClientId, actorUserId, caseId, materialRequestId, materialTypeId, format, name, description, sourceContactId, sourceOrganizationId, sourceText, receivedByUserId, receivedAt, relevantStartDate, relevantEndDate, completeness, quantityCount, pageCount, fileCount, storageLocation, externalLinkId, physicalCondition, custodyStatus, null, null);
+        }
         public CreateMaterialItemCommand {
             if(receivedAt==null) receivedAt=LocalDateTime.now(java.time.ZoneOffset.UTC);
             if(receivedByUserId==0) receivedByUserId=actorUserId;

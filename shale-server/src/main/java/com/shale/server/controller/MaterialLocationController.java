@@ -31,6 +31,12 @@ public final class MaterialLocationController {
         return materials.saveLocation(session.requireShaleClientId(),session.requireUserId(),location);
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public void conflict(IllegalStateException failure){
+        throw new org.springframework.web.server.ResponseStatusException(
+            "Location changed".equals(failure.getMessage())?HttpStatus.CONFLICT:HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
     @ExceptionHandler(SecurityException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public void forbidden() {}

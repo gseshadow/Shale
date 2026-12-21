@@ -64,6 +64,13 @@ public final class MaterialInventoryController {
         return materials.history(caseId,id,authorize(caseId),after);
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public void conflict(IllegalStateException failure){
+        if("Material item changed.".equals(failure.getMessage()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public void invalid() {}
@@ -72,7 +79,7 @@ public final class MaterialInventoryController {
     public MaterialItemDetailDto createMaterialItem(@PathVariable("caseId") long caseId,@RequestBody CreateMaterialItemCommand c) {
         int tenant=authorize(caseId);
         return materials.createMaterialItem(new CreateMaterialItemCommand(tenant,session.requireUserId(),caseId,
-            c.materialRequestId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.receivedByUserId(), c.receivedAt(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.storageLocation(), c.externalLinkId(), c.physicalCondition(), c.custodyStatus()));
+            c.materialRequestId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.receivedByUserId(), c.receivedAt(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.storageLocation(), c.externalLinkId(), c.physicalCondition(), c.custodyStatus(), c.storageLocationId(), c.copyKind()));
     }
 
     @PostMapping("/updateMaterialItem")

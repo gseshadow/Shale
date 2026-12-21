@@ -6,6 +6,12 @@ BEGIN TRY
  (SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id=p.object_id
  WHERE p.target_object_id=OBJECT_ID('dbo.MaterialItems') AND p.predicate_type_desc='FILTER' AND s.is_enabled=1)
  THROW 51000,'Material foundation and enabled tenant policy required',1;
+ IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.MaterialItems')
+ AND name='FK_MaterialItems_Request_Tenant_Case' AND is_disabled=0 AND is_not_trusted=0)
+ OR NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.MaterialItems') AND name='Id'
+ AND is_identity=1 AND TYPE_NAME(user_type_id)='bigint')
+ OR OBJECT_ID('dbo.MaterialStorageLocations') IS NOT NULL OR OBJECT_ID('dbo.MaterialCustodyEvents') IS NOT NULL
+ THROW 51007,'Unexpected inventory schema or missing tenant request constraint',1;
  IF COL_LENGTH('dbo.MaterialItems','PublicId') IS NOT NULL
  THROW 51001,'Inventory schema already present or incompatible. Verify before proceeding.',1;
 
@@ -33,10 +39,11 @@ BEGIN TRY
  UpdatedAt datetime2, UpdatedByUserId int, RowVer rowversion, UNIQUE(ShaleClientId,Id));
  CREATE UNIQUE INDEX UX_Location_Name ON dbo.MaterialStorageLocations(ShaleClientId,NormalizedName) WHERE IsActive=1;
  EXEC(N'ALTER TABLE dbo.MaterialItems ADD FOREIGN KEY(ShaleClientId,StorageLocationId) REFERENCES dbo.MaterialStorageLocations(ShaleClientId,Id)');
+ EXEC(N'CREATE INDEX IX_Material_Storage ON dbo.MaterialItems(ShaleClientId,CaseId,StorageLocationId,ReceivedAt DESC) WHERE IsDeleted=0');
  CREATE TABLE dbo.MaterialCustodyEvents(
  EventId bigint IDENTITY PRIMARY KEY, ShaleClientId int NOT NULL, CaseId int NOT NULL, MaterialItemId bigint NOT NULL,
  EventType varchar(32) NOT NULL, EffectiveAt datetime2 NOT NULL, RecordedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
- RecordedByUserId int NOT NULL, PreviousState nvarchar(max), NewState nvarchar(max) NOT NULL,
+ RecordedByUserId int NOT NULL, CorrectsEventId bigint NULL, PreviousState nvarchar(max), NewState nvarchar(max) NOT NULL,
  FOREIGN KEY(ShaleClientId,CaseId,MaterialItemId) REFERENCES dbo.MaterialItems(ShaleClientId,CaseId,Id));
  CREATE INDEX IX_Custody_Context ON dbo.MaterialCustodyEvents(ShaleClientId,CaseId,MaterialItemId,EventId);
  EXEC(N'CREATE SECURITY POLICY sec.MaterialStorageLocationsPolicy
@@ -58,12 +65,19 @@ BEGIN TRY
  SET NOCOUNT ON;
  IF EXISTS(SELECT 1 FROM deleted d LEFT JOIN inserted i ON i.Id=d.Id WHERE i.Id IS NULL OR i.PublicId<>d.PublicId OR i.ShaleClientId<>d.ShaleClientId OR i.CaseId<>d.CaseId)
  THROW 51002,''Permanent material identity cannot change'',1;
+ IF EXISTS(SELECT 1 FROM inserted i LEFT JOIN deleted d ON d.Id=i.Id
+ WHERE i.StorageLocationId IS NOT NULL AND (d.StorageLocationId IS NULL OR d.StorageLocationId<>i.StorageLocationId)
+ AND NOT EXISTS(SELECT 1 FROM dbo.MaterialStorageLocations l WITH (HOLDLOCK)
+ WHERE l.ShaleClientId=i.ShaleClientId AND l.Id=i.StorageLocationId AND l.IsActive=1))
+ THROW 51008,''Inactive or unavailable location'',1;
  IF NOT (UPDATE(CustodyStatus) OR UPDATE(StorageLocation) OR UPDATE(StorageLocationId) OR UPDATE(ExternalLinkId) OR UPDATE(HolderUserId) OR UPDATE(HolderText) OR UPDATE(HolderContactId) OR UPDATE(HolderOrganizationId) OR UPDATE(ExpectedReturnDate)) RETURN;
  DECLARE @correct bit=0; IF UPDATE(CorrectionReason) SET @correct=1;
- INSERT dbo.MaterialCustodyEvents(ShaleClientId,CaseId,MaterialItemId,EventType,EffectiveAt,RecordedByUserId,PreviousState,NewState)
+ INSERT dbo.MaterialCustodyEvents(ShaleClientId,CaseId,MaterialItemId,EventType,EffectiveAt,RecordedByUserId,CorrectsEventId,PreviousState,NewState)
  SELECT i.ShaleClientId,i.CaseId,i.Id,CASE WHEN d.Id IS NULL THEN ''RECEIVED'' WHEN @correct=1 AND i.CorrectionReason IS NOT NULL THEN ''CORRECTION'' WHEN d.CustodyStatus=i.CustodyStatus THEN ''MOVE'' ELSE i.CustodyStatus END,
  CASE WHEN d.Id IS NULL THEN i.ReceivedAt ELSE COALESCE(i.ReturnedOrReleasedAt,SYSUTCDATETIME()) END,
  CASE WHEN d.Id IS NULL THEN i.CreatedByUserId ELSE i.UpdatedByUserId END,
+ CASE WHEN @correct=1 AND i.CorrectionReason IS NOT NULL THEN
+ (SELECT MAX(h.EventId) FROM dbo.MaterialCustodyEvents h WHERE h.ShaleClientId=i.ShaleClientId AND h.CaseId=i.CaseId AND h.MaterialItemId=i.Id) END,
  (SELECT d.CustodyStatus,d.StorageLocationId,d.StorageLocation,d.ExternalLinkId,d.HolderUserId,d.HolderContactId,d.HolderOrganizationId,d.HolderText,d.ExpectedReturnDate,d.ReturnedOrReleasedAt,d.ReturnedOrReleasedToContactId,d.ReturnedOrReleasedToOrganizationId,d.ReturnedOrReleasedToText,d.ReturnReleaseMethod,d.ReturnReleaseNotes,d.TrackingNumber,d.DispositionByUserId,d.CorrectionReason,dl.Name AS LocationName WHERE d.Id IS NOT NULL FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
  (SELECT i.CustodyStatus,i.StorageLocationId,i.StorageLocation,i.ExternalLinkId,i.HolderUserId,i.HolderContactId,i.HolderOrganizationId,i.HolderText,i.ExpectedReturnDate,i.ReturnedOrReleasedAt,i.ReturnedOrReleasedToContactId,i.ReturnedOrReleasedToOrganizationId,i.ReturnedOrReleasedToText,i.ReturnReleaseMethod,i.ReturnReleaseNotes,i.TrackingNumber,i.DispositionByUserId,i.CorrectionReason,il.Name AS LocationName WHERE i.Id IS NOT NULL FOR JSON PATH, WITHOUT_ARRAY_WRAPPER)
  FROM inserted i LEFT JOIN deleted d ON d.Id=i.Id

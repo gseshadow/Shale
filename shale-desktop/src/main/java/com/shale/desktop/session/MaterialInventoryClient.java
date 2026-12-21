@@ -63,7 +63,13 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
         return List.of(call(path(caseId)+"search",f,MaterialItemSummaryDto[].class));
     }
     public List<MaterialItemSummaryDto> listMaterialItems(long caseId,int tenant){
-        return search(caseId,tenant,new Search(null,null,null,null,null,null,null,null,0));
+        List<MaterialItemSummaryDto> items=new ArrayList<>();
+        List<MaterialItemSummaryDto> page;
+        do {
+            page=search(caseId,tenant,new Search(null,null,null,null,null,null,null,null,items.size()));
+            items.addAll(page);
+        } while(page.size()==100);
+        return List.copyOf(items);
     }
     public Optional<MaterialItemDetailDto> getMaterialItem(long caseId,long id,int tenant,int actor){
         return Optional.ofNullable(call(path(caseId)+id,null,MaterialItemDetailDto.class));
