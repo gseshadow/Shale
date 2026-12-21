@@ -132,7 +132,7 @@ class CaseMaterialsNewRequestWindowTest {
         String confirmMethod = methodBody(source, "boolean confirmDiscardNewRequest");
         assertTrue(source.contains("Button save=semanticButton(ControlStyles.Purpose.PRIMARY, ControlStyles.Size.STANDARD, \"Save\",null)"));
         assertTrue(method.contains("if(confirmDiscardNewRequest(stage))stage.close()"));
-        assertTrue(confirmMethod.contains("AppDialogs.showChoice"));
+        assertTrue(confirmMethod.contains("AppDialogs.showDiscardConfirmation"));
         assertTrue(confirmMethod.contains("\"Discard New Request?\""));
         assertTrue(source.contains("svc.createMaterialRequest(cmd)"));
         assertFalse(method.contains("updateMaterialRequest"));

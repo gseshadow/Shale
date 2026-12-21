@@ -68,6 +68,11 @@ public final class PhiAuditService {
     private void append(Connection con, Integer userId, String tableName, String fieldName, Long recordId, String action, Object oldValue, Object newValue) {
         LocalDate dateValue = (newValue instanceof LocalDate d) ? d : null;
         Integer fieldCode = inferFieldCode(oldValue, newValue);
+        if ("MaterialItems".equalsIgnoreCase(tableName)) {
+            dateValue = null;
+            oldValue = oldValue == null ? null : "[redacted]";
+            newValue = newValue == null ? null : "[redacted]";
+        }
         String payload = "old=" + asString(oldValue) + ";new=" + asString(newValue);
         try {
             if (con == null) {

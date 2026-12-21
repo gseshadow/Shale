@@ -62,7 +62,7 @@ final class MaterialRequestUpdatesUiContractTest {
         assertTrue(css.contains("-fx-wrap-text: true"));
         assertTrue(css.contains(".request-update-note-card"));
         assertTrue(css.contains(".request-update-system-row .request-update-body"));
-        assertTrue(css.contains("rgba(52, 110, 201, 0.22)"), "Note surface must match Task History");
+        assertTrue(css.replaceAll("(?<=\\d)\\.0+(?=,)", "").contains("rgba(52, 110, 201, 0.22)"), "Note surface must match Task History");
     }
 
     private static int count(String source,String needle){int count=0,index=0;while((index=source.indexOf(needle,index))>=0){count++;index+=needle.length();}return count;}
