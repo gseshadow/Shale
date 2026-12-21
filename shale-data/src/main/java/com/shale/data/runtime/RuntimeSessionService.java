@@ -6,6 +6,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.function.Function;
 
 /**
  * Provides runtime (tenant-aware) connections with RLS session context. Call
@@ -51,6 +52,12 @@ public final class RuntimeSessionService {
 
     /** Explicit bounded setup for internal integration leases; ordinary callers retain their contract. */
     public Connection getConnection(int setupTimeoutSeconds) throws SQLException {
+        return getConnection(setupTimeoutSeconds, null);
+    }
+
+    /** Optionally translate a JDBC setup failure after the uninitialized connection is closed. */
+    public Connection getConnection(int setupTimeoutSeconds,
+            Function<SQLException, ? extends RuntimeException> setupFailure) throws SQLException {
         if (setupTimeoutSeconds < 0 || setupTimeoutSeconds > 5) throw new IllegalArgumentException("Bounded setup timeout required.");
 		if (!isInitialized()) {
 			throw new IllegalStateException("RuntimeSessionService not initialized.");
@@ -79,6 +86,7 @@ public final class RuntimeSessionService {
 			return c;
 		} catch (SQLException | RuntimeException ex) {
 			try { c.close(); } catch (SQLException closeFailure) { ex.addSuppressed(closeFailure); }
+			if (setupFailure != null && ex instanceof SQLException sql) throw setupFailure.apply(sql);
 			throw ex;
 		}
 	}

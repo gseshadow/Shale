@@ -177,8 +177,11 @@ final class CimdRuntimeConnections {
 
     DbSessionProvider neutral(String name) {
         return () -> {
+            long started = System.nanoTime();
             try { return source(name).getConnection(); }
-            catch (SQLException failure) { throw unavailable(); }
+            catch (SQLException failure) {
+                throw OAuthFailureDiagnostics.leaseFailure(OAuthFailureDiagnostics.FailureStage.CONNECTION_ACQUIRE, started, failure);
+            }
         };
     }
 
@@ -187,8 +190,13 @@ final class CimdRuntimeConnections {
         return () -> {
             var session = new RuntimeSessionService(source(name));
             session.initialize(owner.tenantId(), owner.userId());
-            try { return session.getConnection(5); }
-            catch (SQLException failure) { throw unavailable(); }
+            long started = System.nanoTime();
+            try {
+                return session.getConnection(5, failure -> OAuthFailureDiagnostics.leaseFailure(
+                        OAuthFailureDiagnostics.FailureStage.SESSION_SETUP, started, failure));
+            } catch (SQLException failure) {
+                throw OAuthFailureDiagnostics.leaseFailure(OAuthFailureDiagnostics.FailureStage.CONNECTION_ACQUIRE, started, failure);
+            }
         };
     }
 
