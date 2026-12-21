@@ -1,5 +1,6 @@
 package com.shale.ui.controller;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -9,23 +10,20 @@ import org.junit.jupiter.api.Test;
 
 final class CaseControllerMedicalRecordsSafeguardSourceTest {
     @Test
-    void caseUpdateSaveStillPersistsBeforeSafeguardPromptRuns() throws Exception {
+    void savingCaseUpdatesDoesNotInferMedicalRecordStatus() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/shale/ui/controller/CaseController.java"));
-        int save = source.indexOf("caseService.addCaseNote(new CaseServicePort.AddCaseNoteCommand(activeCaseId, activeClientId, createdByUserId, trimmedText))");
-        int prompt = source.indexOf("handleMedicalRecordsRequestedSafeguardAfterSavedUpdate(activeCaseId, activeClientId, trimmedText)");
-
-        assertTrue(save >= 0, "Case Update save should use the authoritative service mutation");
-        assertTrue(prompt > save, "Medical-record safeguard should run only after the case update save succeeds");
+        assertFalse(source.contains("MedicalRecordRequestKeywordMatcher")
+                        || source.contains("MedicalRecordsRequestedCaseUpdateSafeguard")
+                        || source.contains("This update appears to mention medical records"),
+                "Saving a case update must not scan the note or prompt for medical records");
+        assertFalse(source.contains("markMedicalRecordsRequested("),
+                "Saving a note must not independently mark records requested");
     }
 
     @Test
-    void confirmationUsesRequiredCopyAndRefreshesAfterYes() throws Exception {
+    void recordsRequestedRemainsManuallyEditable() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/shale/ui/controller/CaseController.java"));
-        assertTrue(source.contains("\"Medical Records Requested\""));
-        assertTrue(source.contains("This update appears to mention medical records. Would you like to mark Medical Records Requested as true?"));
-        assertTrue(source.contains("DialogAction.of(\"Yes\", true"));
-        assertTrue(source.contains("DialogAction.cancel(\"No\", false)"));
-        assertTrue(source.contains("if (updated)"));
-        assertTrue(source.contains("reloadCurrentCaseForViewMode();"));
+        assertTrue(source.contains("captureNullableBoolean(detMedicalRecordsRequestedEditor)"),
+                "Case Details must still capture the manual records requested selection");
     }
 }

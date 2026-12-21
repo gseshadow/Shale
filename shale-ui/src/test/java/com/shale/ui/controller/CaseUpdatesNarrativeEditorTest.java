@@ -22,7 +22,7 @@ final class CaseUpdatesNarrativeEditorTest {
 
     @Test
     void newUpdateUsesInlineEnhancedDraftAndSubmitRemainsAuthoritative() {
-        String submit = method("private void onSubmitCaseUpdateInternal()", "private void handleMedicalRecordsRequestedSafeguardAfterSavedUpdate");
+        String submit = method("private void onSubmitCaseUpdateInternal()", "private Node createCaseUpdateCard(");
 
         assertTrue(FXML.contains("<EnhancedTextArea fx:id=\"caseUpdatesComposerArea\""),
                 "Case Updates should keep an immediately editable inline EnhancedTextArea draft");
@@ -89,7 +89,7 @@ final class CaseUpdatesNarrativeEditorTest {
     void editUsesCurrentMarkdownAndCreatorRestrictedUpdatePath() {
         String permission = method("private boolean canEditCaseUpdate", "private void startEditingCaseUpdate");
         String open = method("private void startEditingCaseUpdate", "private void viewCaseUpdate");
-        String save = method("private CompletableFuture<String> persistCaseUpdate", "private void handleMedicalRecordsRequestedSafeguardAfterSavedUpdate");
+        String save = method("private CompletableFuture<String> persistCaseUpdate", "private Node createCaseUpdateCard(");
 
         assertTrue(permission.contains("actorUserId.intValue() == createdByUserId.intValue()"),
                 "Only the update creator may be offered Edit");
