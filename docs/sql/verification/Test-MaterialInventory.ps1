@@ -24,7 +24,7 @@ function Open-MaterialLocalConnection([string]$catalog){
     $c.ConnectionString="Data Source=(localdb)\$instance;Initial Catalog=$catalog;Integrated Security=True;Pooling=False;Connect Timeout=20;Application Name=ShaleMaterialTest"
     $c.Open()
     $cmd=$c.CreateCommand()
-    $cmd.CommandText="SELECT CASE WHEN SERVERPROPERTY('IsLocalDB')=1 AND DB_NAME()=N'$catalog' AND SERVERPROPERTY('ProductMajorVersion')>=16 THEN 1 ELSE 0 END"
+    $cmd.CommandText="SELECT CASE WHEN TRY_CONVERT(int,SERVERPROPERTY('IsLocalDB'))=1 AND DB_NAME()=N'$catalog' AND TRY_CONVERT(int,SERVERPROPERTY('ProductMajorVersion'))>=16 THEN 1 ELSE 0 END"
     if ($cmd.ExecuteScalar() -ne 1) { $c.Dispose();throw 'Not the expected disposable LocalDB target' }
     $cmd.CommandText='SET ANSI_NULLS ON;SET ANSI_PADDING ON;SET ANSI_WARNINGS ON;SET ARITHABORT ON;SET CONCAT_NULL_YIELDS_NULL ON;SET QUOTED_IDENTIFIER ON;SET NUMERIC_ROUNDABORT OFF;SET XACT_ABORT ON;'
     [void]$cmd.ExecuteNonQuery()
