@@ -79,7 +79,9 @@ final class MaterialItemDaoPhase3ContractTest {
         assertTrue(DAO.contains("StorageLocation=?,ExternalLinkId=?"));
         assertTrue(DAO.contains("ReturnReleaseNotes"));
         assertTrue(DAO.contains("has already been returned or released"));
-        assertFalse(DAO.contains("MaterialCustodyEvents"));
+        assertTrue(DAO.contains("MaterialCustodyEvents"));
+        assertTrue(DAO.contains("UPDLOCK,HOLDLOCK"));
+        assertTrue(DAO.contains("OUTPUT INSERTED.Id INTO"));
         assertFalse(DAO.contains("Blob"));
         assertFalse(DAO.contains("FileInputStream"));
     }

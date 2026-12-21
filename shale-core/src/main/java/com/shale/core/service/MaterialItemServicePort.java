@@ -13,13 +13,45 @@ public interface MaterialItemServicePort {
     MaterialItemDetailDto linkMaterialItemToRequest(LinkMaterialItemToRequestCommand command);
     MaterialItemDetailDto unlinkMaterialItemFromRequest(UnlinkMaterialItemFromRequestCommand command);
     MaterialItemDetailDto releaseOrReturnMaterialItem(ReleaseOrReturnMaterialItemCommand command);
+    record Location(Integer id,String name,String description,String color,String kind,int displayOrder,boolean active,byte[] rowVer) {}
+    List<Location> locations(int tenant,int actor,boolean admin,Integer id,int offset);
+    int saveLocation(int tenant,int actor,Location value);
+    record Search(String title,Integer type,String format,String status,Integer location,Long request,LocalDate start,LocalDate end,int offset) {}
+    List<MaterialItemSummaryDto> search(long caseId,int tenant,Search filter);
+    enum FulfillmentChoice { UNCHANGED, PARTIAL, FULFILLED }
+    record CustodyEvent(long eventId,String type,LocalDateTime effectiveAt,LocalDateTime recordedAt,int actor,String previousState,String newState) {}
+    record Transfer(int tenant,int actor,long caseId,long id,String status,Integer user,Integer contact,Integer organization,String holder,LocalDate expectedReturn,String correctionReason,byte[] version) {}
+    MaterialItemDetailDto transfer(Transfer command);
+    List<CustodyEvent> history(long caseId,long id,int tenant,long after);
+    Optional<MaterialItemDetailDto> identify(long caseId,int tenant,String identifier);
     void softDeleteMaterialItem(SoftDeleteMaterialItemCommand command);
 
-    record CreateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, Long materialRequestId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, int receivedByUserId, LocalDateTime receivedAt, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String storageLocation, Integer externalLinkId, String physicalCondition, String custodyStatus) {}
-    record UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer) {}
-    record ChangeMaterialItemLocationCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String storageLocation, Integer externalLinkId, byte[] expectedRowVer) {}
+    record CreateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, Long materialRequestId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, int receivedByUserId, LocalDateTime receivedAt, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String storageLocation, Integer externalLinkId, String physicalCondition, String custodyStatus) {
+        public CreateMaterialItemCommand {
+            if(receivedAt==null) receivedAt=LocalDateTime.now(java.time.ZoneOffset.UTC);
+            if(receivedByUserId==0) receivedByUserId=actorUserId;
+            if(quantityCount==null) quantityCount=1;
+            if(custodyStatus==null) custodyStatus="IN_FIRM_CUSTODY";
+            if(completeness==null) completeness="UNKNOWN";
+            if(sourceContactId==null && sourceOrganizationId==null && (sourceText==null || sourceText.isBlank())) sourceText="Unknown";
+        }
+    }
+    record UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer, String copyKind) {
+        public UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer) {
+            this(shaleClientId, actorUserId, caseId, materialItemId, materialTypeId, format, name, description, sourceContactId, sourceOrganizationId, sourceText, relevantStartDate, relevantEndDate, completeness, quantityCount, pageCount, fileCount, physicalCondition, expectedRowVer, null);
+        }
+    }
+    record ChangeMaterialItemLocationCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String storageLocation, Integer externalLinkId, byte[] expectedRowVer, Integer storageLocationId) {
+        public ChangeMaterialItemLocationCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String storageLocation, Integer externalLinkId, byte[] expectedRowVer) {
+            this(shaleClientId, actorUserId, caseId, materialItemId, storageLocation, externalLinkId, expectedRowVer, null);
+        }
+    }
     record LinkMaterialItemToRequestCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, long materialRequestId, byte[] expectedRowVer) {}
     record UnlinkMaterialItemFromRequestCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, byte[] expectedRowVer) {}
-    record ReleaseOrReturnMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String custodyStatus, LocalDateTime returnedOrReleasedAt, Integer returnedOrReleasedToContactId, Integer returnedOrReleasedToOrganizationId, String returnedOrReleasedToText, String returnReleaseMethod, String returnReleaseNotes, byte[] expectedRowVer) {}
+    record ReleaseOrReturnMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String custodyStatus, LocalDateTime returnedOrReleasedAt, Integer returnedOrReleasedToContactId, Integer returnedOrReleasedToOrganizationId, String returnedOrReleasedToText, String returnReleaseMethod, String returnReleaseNotes, byte[] expectedRowVer, String trackingNumber) {
+        public ReleaseOrReturnMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, String custodyStatus, LocalDateTime returnedOrReleasedAt, Integer returnedOrReleasedToContactId, Integer returnedOrReleasedToOrganizationId, String returnedOrReleasedToText, String returnReleaseMethod, String returnReleaseNotes, byte[] expectedRowVer) {
+            this(shaleClientId, actorUserId, caseId, materialItemId, custodyStatus, returnedOrReleasedAt, returnedOrReleasedToContactId, returnedOrReleasedToOrganizationId, returnedOrReleasedToText, returnReleaseMethod, returnReleaseNotes, expectedRowVer, null);
+        }
+    }
     record SoftDeleteMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, byte[] expectedRowVer) {}
 }

@@ -160,3 +160,20 @@ Phase 1 should implement only database foundation and audit registration work ne
 Deferred decisions: file/blob storage, external provider credentials, Material Format administration, detailed custody event schema, OCR/document indexing, web/API endpoints, live updates, timeline wording, task reminder UX, bulk import, retention/destruction legal holds, and whether some PHI fields require redacted-only audit values instead of raw old/new values.
 
 Blocking conflict before Phase 1: Case Materials cannot ship audited entity-action writes until the current entity-action audit allowlists and SQL check constraints are expanded. Sensitive electronic open/download audit also needs either a documented use of PHI read audit or a scoped entity read/open audit extension.
+
+## Inventory implementation — December 2026
+
+The Phase 0 notes above are historical. July SQL already defines MaterialItems, MaterialRequests and MaterialTypes. The DAO already supported metadata, links, final disposition and soft deletion, and the desktop contains forms. The proposal predates material audit object 11 and the MATERIAL_ITEM allowlist. No production schema state is asserted. See the [implementation tracker](case-materials-roadmap.md).
+
+MaterialInventoryController resolves actor and tenant from the session, checks authoritative case detail and delegates to MaterialItemServiceAdapter. MaterialLocationController uses active tenant administrator checks. MaterialInventoryClient uses bearer HTTP. The internal bigint supplies MAT- numbers with at least six digits. UUIDs remain case-scoped for access. Search pages contain up to 100 rows. Receipt never changes request status.
+
+Receive into firm custody or unknown. Move without changing nonfinal status. From firm custody check out to one employee or transfer to one external reviewer. Receive back before another loan. Return, release or destroy from a nonfinal state. Correct to a nonfinal state with a reason, including reversal of disposition. Soft deletion is independent. No baseline receipts are inferred. MaterialInventoryHistory captures snapshots in the item transaction. History remains available by case and internal id after deletion.
+
+### Audit compatibility
+
+The DAO holds an update lock through version check, mutation, case touch and entity audit. The trigger participates in that transaction. PHI writes redact material values. Detail, identifier, search and history API reads use AuditLog screen markers. Storage administration records entity actions without names or descriptions. Lookup selections are configuration reads and do not emit item views. Preserve the existing item case touch without synthesizing timeline events. Operational snapshots contain sensitive information and must never be logged.
+
+### Deployment review
+
+On an isolated restored database first verify the July 21 foundation and subsequent request migrations, enabled tenant policy, trusted entity allowlist and shale_runtime. Stop old writers because OUTPUT without INTO is incompatible with the trigger. Back up, run docs/sql/2026-12-21_material_inventory.sql once in SSMS, then docs/sql/verification/material_inventory.sql. Expect zero missing identifiers, enabled policies with FILTER and AFTER INSERT/UPDATE blocks on both new tables and an enabled trigger. The migration refuses a second application. Restore the coordinated backup for downgrade. Review the six added predicates against the phase1r offline dependency inventory and generate environment-specific fingerprints only after review as described in docs/sql/phase1r/README.md. Never refresh accepted hashes to suppress drift. Deploy the compatible API and desktop together after verification.
+
