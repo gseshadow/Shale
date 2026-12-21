@@ -8,6 +8,7 @@ const MCP_URL = 'https://api.myshale.com/mcp';
 export const CONNECTED_APPS_ANCHOR = 'connected-apps';
 const connectionStates = {
   CONNECTED: { label: 'Active', tone: 'success', detail: 'This connection can use its granted permissions while your Shale access allows it.' },
+  UNAVAILABLE: { label: 'Unavailable', tone: 'warning', detail: 'Shale could not confirm this saved authorization is current. You can still disconnect it here.' },
   DISCONNECTED: { label: 'Disconnected', tone: 'neutral', detail: 'This authorization has been revoked. Start a new connection from the assistant to grant access again.' },
   EXPIRED: { label: 'Expired', tone: 'warning', detail: 'This authorization has ended. Start a new connection from the assistant if you still need access.' },
 } as const;
@@ -104,7 +105,7 @@ export function RememberedConnections({ accessToken, isAdmin = false }: { access
                 <li key={permission.scope}>{permission.description} <small>({permission.scope})</small></li>)}</ul>
             </div>
           </>}
-          actions={row.state === 'CONNECTED' && <Button purpose="danger" disabled={!!busy}
+          actions={row.state !== 'DISCONNECTED' && <Button purpose="danger" disabled={!!busy}
             onClick={() => void perform(row)}>Disconnect {row.clientName}</Button>} />;
       })}
     </EntityList>}

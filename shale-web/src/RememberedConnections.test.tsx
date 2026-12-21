@@ -90,11 +90,23 @@ it('shows each connection’s authoritative consent, granted scopes, last use an
   expect(expired.getByText('(cases.overview.read)')).toBeTruthy();
   expect(expired.queryByText('(cases.search)')).toBeNull();
   expect(expired.getByText('No successful use yet')).toBeTruthy();
-  expect(expired.queryByRole('button')).toBeNull();
+  expect(expired.getByRole('button', {name:'Disconnect Expired App'})).toBeTruthy();
   expect(revoked.getByText('Disconnected', {exact:true})).toBeTruthy();
   expect(revoked.getByText('(cases.search)')).toBeTruthy();
   expect(revoked.getByText('(cases.overview.read)')).toBeTruthy();
   expect(revoked.queryByRole('button')).toBeNull();
+});
+
+it('allows the owner to disconnect a saved connection that cannot currently use its permission', async () => {
+  vi.mocked(api.listRememberedConnections).mockResolvedValueOnce([{...row,state:'UNAVAILABLE'}])
+    .mockResolvedValueOnce([{...row,state:'DISCONNECTED'}]);
+  vi.mocked(api.disconnectRememberedConnection).mockResolvedValue();
+  render(<RememberedConnections accessToken="synthetic" />);
+  fireEvent.click(screen.getByRole('button', {name:'Reload connections'}));
+  expect(await screen.findByText('Unavailable', {exact:true})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name:'Disconnect Hermes'}));
+  expect(await screen.findByText(/Hermes is disconnected/)).toBeTruthy();
+  expect(api.disconnectRememberedConnection).toHaveBeenCalledWith('synthetic',row.connectionId,expect.any(AbortSignal));
 });
 
 it('keeps confirmed revocation distinct from a network interruption during readback', async () => {

@@ -258,6 +258,8 @@ class AiCaseDataAttestationTest {
         paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-remembered-v1-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-until-revoked-v1-catalog.sql"));
         paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-until-revoked-v1-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/registry-until-revoked-disconnect-v2-catalog.sql"));
+        paths.add(java.nio.file.Path.of("src/main/resources/ai/authorization-until-revoked-disconnect-v2-catalog.sql"));
         assertTrue(paths.size()>10,"The Azure migration/verification inventory must not be empty");
         for(var path:paths) {
             String sql=java.nio.file.Files.readString(path).toLowerCase(Locale.ROOT);
@@ -289,7 +291,9 @@ class AiCaseDataAttestationTest {
                 assertTrue(remembered.find(),"Remembered boxed checks require a guarded dynamic batch");
                 assertTrue(remembered.group(1).contains("sys.server_principals"));sql=remembered.replaceFirst("");
             }
-            if(Set.of("registry-until-revoked-v1-catalog.sql","authorization-until-revoked-v1-catalog.sql","until-revoked-mcp-v1.sql","until-revoked-mcp-v1-verify.sql").contains(path.getFileName().toString())) {
+            if(Set.of("registry-until-revoked-v1-catalog.sql","authorization-until-revoked-v1-catalog.sql",
+                    "registry-until-revoked-disconnect-v2-catalog.sql","authorization-until-revoked-disconnect-v2-catalog.sql",
+                    "until-revoked-mcp-v1.sql","until-revoked-mcp-v1-verify.sql").contains(path.getFileName().toString())) {
                 assertTrue(sql.contains("if @persistentedition=5 begin"),"Persistent identities retain explicit contained/boxed platform dispatch");
                 assertTrue(sql.contains("end else begin"));
                 var persistent=java.util.regex.Pattern.compile("declare @persistentservercheck nvarchar\\(max\\)=n'((?:[^']|'')*+)';\\s*exec\\(@persistentservercheck\\);",java.util.regex.Pattern.DOTALL).matcher(sql);

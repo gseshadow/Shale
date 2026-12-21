@@ -1,7 +1,7 @@
 # Offline controller tests. Execute delegates are recording stubs; no SQL/Azure connection.
+param([string]$Packet = (Join-Path $PSScriptRoot '../../work/production-mcp-remembered-connection/approval-lifetime-correction/schema-review-20261127'))
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'UntilRevokedSchema.ps1')
-$packet=Join-Path $PSScriptRoot '../../work/production-mcp-remembered-connection/approval-lifetime-correction/schema-review-20261127'
 $hash=(Get-FileHash -LiteralPath (Join-Path $packet 'manifest.json')).Hash
 $plan=Get-UntilRevokedSchemaPlan $packet $hash
 $script:executed=[Collections.Generic.List[string]]::new();$script:events=[Collections.Generic.List[string]]::new()

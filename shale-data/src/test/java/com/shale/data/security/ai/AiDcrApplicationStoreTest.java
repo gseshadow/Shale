@@ -32,8 +32,8 @@ class AiDcrApplicationStoreTest {
         assertEquals("AiPersistentRememberedRefreshTokensV1",contract.procedure("AiCimdRefreshV1"));
         assertEquals("AiPersistentRememberedResolveRefreshV1",contract.procedure("AiCimdResolveRefreshV1"));
         assertEquals("AiPersistentRememberedDataGetCaseOverviewV1",AiCaseDataAccess.Namespace.UNTIL_REVOKED_V1.procedure("AiDataGetCaseOverviewV1"));
-        assertEquals("/ai/registry-until-revoked-v1-catalog.sql",contract.registryResource());
-        assertEquals("/ai/authorization-until-revoked-v1-catalog.sql",contract.authorizationResource());
+        assertEquals("/ai/registry-until-revoked-disconnect-v2-catalog.sql",contract.registryResource());
+        assertEquals("/ai/authorization-until-revoked-disconnect-v2-catalog.sql",contract.authorizationResource());
         assertEquals(List.of(AiExternalContract.REMEMBERED_V1.registryResource(),contract.registryResource()),contract.registryResources());
         assertEquals(List.of(AiExternalContract.REMEMBERED_V1.authorizationResource(),contract.authorizationResource()),contract.authorizationResources());
         assertEquals(List.of(AiExternalContract.REMEMBERED_V1.registryResource()),AiExternalContract.REMEMBERED_V1.registryResources());
@@ -51,6 +51,9 @@ class AiDcrApplicationStoreTest {
         var store=new AiRememberedConnectionStore(jdbc);var rows=store.list(web);
         assertEquals("{call dbo.AiRememberedListConnectionsV1(?)}",jdbc.procedure);assertEquals(web,jdbc.bindings.get(1));
         assertEquals(connection,rows.getFirst().connectionId());assertNull(rows.getFirst().lastUsedAt());
+        jdbc.values.put("ConnectionState","UNAVAILABLE");
+        assertEquals("UNAVAILABLE",new AiRememberedConnectionStore(jdbc,AiExternalContract.UNTIL_REVOKED_V1)
+                .list(web).getFirst().state());
         store.disconnect(web,connection);assertEquals("{call dbo.AiRememberedDisconnectV1(?,?,?)}",jdbc.procedure);
         assertEquals(web,jdbc.bindings.get(1));assertEquals(connection,jdbc.bindings.get(2));assertInstanceOf(UUID.class,jdbc.bindings.get(3));
     }

@@ -1,6 +1,7 @@
 package com.shale.server.oauth;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Objects;
 import java.util.function.Supplier;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
@@ -29,26 +30,40 @@ final class CimdOAuthProviders {
         @Override public boolean supports(Class<?> type){return OAuth2ClientAuthenticationToken.class.isAssignableFrom(type);}
         @Override public Authentication authenticate(Authentication input) {
             var req=request.get();if(!external(req.getParameter("client_id")))return null;
+            var flow=clientFlow(req);
             try {
                 var identifier=new OAuthApplicationIdentifier(req.getParameter("client_id"));
                 String method=method(req,(OAuth2ClientAuthenticationToken)input);
                 var registered=RegisteredClient.withId(identifier.source().name().toLowerCase(java.util.Locale.ROOT)+":"+req.getParameter("client_id")).clientId(req.getParameter("client_id"))
                         .clientAuthenticationMethod(new ClientAuthenticationMethod(method)).authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                         .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN);
-                if(OAuthRevocation.matches(req)) {
+                if(flow==OAuthFailureDiagnostics.ClientFlow.REVOCATION) {
                     var state=lifecycle.authenticateRevocation(req.getParameter("client_id"),method,req.getParameter("client_assertion"));
                     state.snapshot().redirects().forEach(registered::redirectUri);
                     req.setAttribute(REVOKE,state);
                 } else {
-                    boolean refresh="refresh_token".equals(req.getParameter("grant_type"));
+                    boolean refresh=flow==OAuthFailureDiagnostics.ClientFlow.REFRESH_TOKEN;
                     var state=lifecycle.authenticateExchange(req.getParameter("client_id"),req.getParameter(refresh?"refresh_token":"code"),refresh?"REFRESH":"CODE",method,req.getParameter("client_assertion"));
                     state.snapshot().redirects().forEach(registered::redirectUri);req.setAttribute(EXCHANGE,state);
                 }
                 return new OAuth2ClientAuthenticationToken(registered.build(),new ClientAuthenticationMethod(method),null);
-            } catch(SecurityException|IllegalArgumentException denied){throw OAuthCodeExchange.error("invalid_client");}
-            catch(IllegalStateException unavailable){OAuthFailureDiagnostics.rejected(OAuthFailureDiagnostics.Stage.CLIENT_AUTH,unavailable);throw OAuthCodeExchange.error("server_error");}
+            } catch(SecurityException|IllegalArgumentException denied){
+                OAuthFailureDiagnostics.clientRejected(flow,denied);
+                throw OAuthCodeExchange.error("invalid_client");
+            } catch(IllegalStateException unavailable){
+                OAuthFailureDiagnostics.clientRejected(flow,unavailable);
+                throw OAuthCodeExchange.error("server_error");
+            }
         }
     }; }
+    private static OAuthFailureDiagnostics.ClientFlow clientFlow(HttpServletRequest request) {
+        if (OAuthRevocation.matches(request)) return OAuthFailureDiagnostics.ClientFlow.REVOCATION;
+        return switch (Objects.toString(request.getParameter("grant_type"), "")) {
+            case "authorization_code" -> OAuthFailureDiagnostics.ClientFlow.AUTHORIZATION_CODE;
+            case "refresh_token" -> OAuthFailureDiagnostics.ClientFlow.REFRESH_TOKEN;
+            default -> OAuthFailureDiagnostics.ClientFlow.OTHER;
+        };
+    }
     AuthenticationProvider grants() { return new AuthenticationProvider() {
         @Override public boolean supports(Class<?> type){return OAuth2AuthorizationCodeAuthenticationToken.class.isAssignableFrom(type)||OAuth2RefreshTokenAuthenticationToken.class.isAssignableFrom(type);}
         @Override public Authentication authenticate(Authentication input) {

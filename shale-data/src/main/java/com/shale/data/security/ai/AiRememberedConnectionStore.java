@@ -17,7 +17,7 @@ public final class AiRememberedConnectionStore {
         Objects.requireNonNull(webSession);
         var rows=AiSql.call(db,contract.untilRevokedApproval()?"AiPersistentRememberedListConnectionsV1":"AiRememberedListConnectionsV1",r->{
             String state=r.getString("ConnectionState");int mask=r.getInt("ScopeMask");
-            if(!Set.of("CONNECTED","DISCONNECTED","EXPIRED").contains(state) || mask<1 || mask>3)
+            if(!Set.of("CONNECTED","DISCONNECTED","EXPIRED","UNAVAILABLE").contains(state) || mask<1 || mask>3)
                 throw new java.sql.SQLException("Invalid connection state.");
             Timestamp last=r.getTimestamp("LastUsedAt",java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")));
             return new ConnectionInfo(AiSql.uuid(r,"ConnectionId"),r.getString("ClientName"),mask,

@@ -1104,7 +1104,7 @@ export async function listPracticeAreaSettings(accessToken: string): Promise<Pra
 }
 export interface RememberedConnection {
   connectionId: string; clientName: string; scopeMask: number; consentedAt: string;
-  lastUsedAt: string | null; idleExpiresAt: string; state: 'CONNECTED' | 'DISCONNECTED' | 'EXPIRED';
+  lastUsedAt: string | null; idleExpiresAt: string; state: 'CONNECTED' | 'DISCONNECTED' | 'EXPIRED' | 'UNAVAILABLE';
 }
 export async function listRememberedConnections(token: string, signal: AbortSignal): Promise<RememberedConnection[]> {
   const response = await sessionFetch(token, `${apiBaseUrl()}/api/mcp/connections`, {
@@ -1116,7 +1116,7 @@ export async function listRememberedConnections(token: string, signal: AbortSign
     if (!Array.isArray(body) || body.length > 100 || body.some(row => !row || typeof row !== 'object'
       || typeof row.connectionId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(row.connectionId)
       || typeof row.clientName !== 'string' || ![1,2,3].includes(row.scopeMask)
-      || !['CONNECTED','DISCONNECTED','EXPIRED'].includes(row.state)
+      || !['CONNECTED','DISCONNECTED','EXPIRED','UNAVAILABLE'].includes(row.state)
       || ![row.consentedAt,row.idleExpiresAt].every(v => typeof v === 'string' && Number.isFinite(Date.parse(v)))
       || (row.lastUsedAt !== null && (typeof row.lastUsedAt !== 'string' || !Number.isFinite(Date.parse(row.lastUsedAt))))))
       throw new ApiError('Shale returned unusable connection information.', response.status);
