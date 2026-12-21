@@ -28,7 +28,7 @@ import javafx.scene.layout.VBox;
 
 final class DefinitionManagementVisibilityTest {
     private static final String[] ROWS = {"caseDatesRow", "contactClassificationsRow", "organizationTypesRow",
-            "linkTypesRow", "requestFieldsRow", "caseTeamRolesRow", "practiceAreasRow", "firmWideRolesRow"};
+            "linkTypesRow", "storageLocationsRow", "requestFieldsRow", "caseTeamRolesRow", "practiceAreasRow", "firmWideRolesRow"};
 
     @BeforeAll static void toolkit() { assumeTrue(hasDisplay()); JavaFxTestSupport.ensureToolkitStarted(); }
 
@@ -75,7 +75,11 @@ final class DefinitionManagementVisibilityTest {
         }
     }
     private static void assertHidden(FXMLLoader l,String id){SettingsManagementRow row=(SettingsManagementRow)l.getNamespace().get(id);assertFalse(row.getActionButton().isVisible());assertFalse(row.getActionButton().isManaged());assertFalse(row.isManaged());}
-    private static void installServices(SettingsController c)throws Exception {set(c,"caseService",proxy(CaseServicePort.class));set(c,"materialRequestService",proxy(MaterialRequestServicePort.class));set(c,"contactService",proxy(ContactServicePort.class));set(c,"organizationService",proxy(OrganizationServicePort.class));}
+    private static void installServices(SettingsController c)throws Exception {set(c,"userDao",new com.shale.data.dao.UserDao((com.shale.core.runtime.DbSessionProvider)()->{throw new AssertionError();}));
+        set(c,"runtimeBridge",Proxy.newProxyInstance(c.getClass().getClassLoader(),new Class<?>[]{com.shale.ui.services.UiRuntimeBridge.class},
+            (p,m,a)->m.getName().equals("materials")?java.util.Optional.of(proxy(com.shale.core.service.MaterialItemServicePort.class)):
+            m.getReturnType()==java.util.Optional.class?java.util.Optional.empty():defaultValue(m.getReturnType())));
+        set(c,"caseService",proxy(CaseServicePort.class));set(c,"materialRequestService",proxy(MaterialRequestServicePort.class));set(c,"contactService",proxy(ContactServicePort.class));set(c,"organizationService",proxy(OrganizationServicePort.class));}
     private static <T>T proxy(Class<T> type){return type.cast(Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(p,m,a)->List.class.isAssignableFrom(m.getReturnType())?List.of():defaultValue(m.getReturnType())));}
     private static Object defaultValue(Class<?> t){if(t==boolean.class)return false;if(t==int.class)return 0;if(t==long.class)return 0L;return null;}
     private static void refresh(SettingsController c)throws Exception{Method m=SettingsController.class.getDeclaredMethod("updateAdminControlsVisibility");m.setAccessible(true);m.invoke(c);}

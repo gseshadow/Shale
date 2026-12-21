@@ -72,6 +72,7 @@
 
       <VBox fx:id="requestConfigurationGroup" styleClass="settings-directory-group, shale-section-card">
         <Label text="Request Configuration" styleClass="shale-subsection-title, settings-group-title"/>
+        <SettingsManagementRow fx:id="storageLocationsRow" title="Storage Locations" description="Manage physical and digital material locations, colors and ordering."/>
         <SettingsManagementRow fx:id="requestFieldsRow" title="Request Fields" description="Manage material types, request methods, and request statuses."/>
       </VBox>
 

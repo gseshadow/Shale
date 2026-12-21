@@ -55,6 +55,9 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
         var result=List.of(call("admin/material-locations?offset="+offset+(id==null?"":"&id="+id),null,Location[].class));
         return admin?result:result.stream().filter(Location::active).toList();
     }
+    public List<Location> selections(long caseId,int tenant,int actor,int offset){
+        return selections(caseId,offset);
+    }
     public List<Location> selections(long caseId,int offset){
         return List.of(call(path(caseId)+"locations?offset="+offset,null,Location[].class));
     }

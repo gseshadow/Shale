@@ -48,6 +48,7 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 	private final ApplicationInstanceHeartbeatLifecycle heartbeat;
 	private final DesktopSessionEnrollmentLifecycle serverSessions;
 	private final UiRuntimeBridge.UserSessionManagement sessionManagement;
+	private final com.shale.core.service.MaterialItemServicePort materials;
 	private final UiRuntimeBridge.AdminSessionManagement adminSessionManagement;
 	private final UiRuntimeBridge.WorkstationAutomaticUpdates workstationAutomaticUpdates;
 
@@ -98,7 +99,9 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 				@Override public void revokeCurrent(){long generation=sessionGeneration.get();client.revokeCurrent();invalidateConfirmedSession(generation);}
 			};
 		}
-		this.adminSessionManagement=serverSessions==null||serverApiOrigin.isEmpty()?null:new AdminSessionManagementClient(serverApiOrigin.get().toString(),serverSessions.session());
+		this.materials=serverSessions==null||serverApiOrigin.isEmpty()?null:
+            new com.shale.desktop.session.MaterialInventoryClient(serverApiOrigin.get().toString(),serverSessions.session());
+        this.adminSessionManagement=serverSessions==null||serverApiOrigin.isEmpty()?null:new AdminSessionManagementClient(serverApiOrigin.get().toString(),serverSessions.session());
 		AutomaticUpdatePreferenceService preferences = AutomaticUpdatePreferenceService.resolvePlatformDefault();
 		this.workstationAutomaticUpdates = new UiRuntimeBridge.WorkstationAutomaticUpdates() {
 			@Override public com.shale.core.update.WorkstationUpdatePreference read() { return preferences.current(); }
@@ -110,7 +113,10 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 	@Override public Optional<UiRuntimeBridge.WorkstationAutomaticUpdates> workstationAutomaticUpdates() {
 		return Optional.of(workstationAutomaticUpdates);
 	}
-	@Override public Optional<UiRuntimeBridge.AdminSessionManagement> adminSessionManagement(){
+	@Override public Optional<com.shale.core.service.MaterialItemServicePort> materials(){
+        return serverSessions!=null&&serverSessions.state()==DesktopSessionEnrollmentLifecycle.State.ENROLLED?Optional.ofNullable(materials):Optional.empty();
+    }
+    @Override public Optional<UiRuntimeBridge.AdminSessionManagement> adminSessionManagement(){
 		return serverSessions!=null&&serverSessions.state()==DesktopSessionEnrollmentLifecycle.State.ENROLLED?Optional.ofNullable(adminSessionManagement):Optional.empty();
 	}
 

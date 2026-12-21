@@ -36,7 +36,7 @@ final class RequestDefinitionManagementContractTest {
         assertTrue(MATERIALS.contains("static VBox section(Label t,Button b,Label s,VBox list)"));
         assertTrue(MATERIALS.contains("VBox requestSection=section(title,newRequestButton,status,list)"));
         assertTrue(MATERIALS.contains("HBox headerContainer=(HBox)requestSection.getChildren().get(0)"));
-        assertTrue(MATERIALS.contains("if(state!=null&&state.isAdmin())"));
+        assertTrue(MATERIALS.contains("boolean available=state!=null&&state.isAdmin()&&svc!=null"));
         assertTrue(MATERIALS.contains("headerContainer.getChildren().add(manageRequestFieldsButton)"));
         assertFalse(MATERIALS.contains("section(title,headerActions,status,list)"));
     }

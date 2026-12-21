@@ -10,16 +10,16 @@ final class CaseMaterialsPhase4UiContractTest {
   private static final String FXML = read("src/main/resources/fxml/case.fxml");
   private static final String MAT = read("src/main/java/com/shale/ui/controller/CaseMaterialsTabController.java");
 
-  @Test void requestsRemainInTabOrderWhileCaseMaterialsUiIsAbsent() {
-    assertEquals(java.util.List.of("Overview", "Details", "Case Updates", "Parties", "Tasks", "Calendar", "Dates", "Requests", "Links", "Timeline"),
+  @Test void requestsRemainInTabOrderWithMaterialsAdjacent() {
+    assertEquals(java.util.List.of("Overview", "Details", "Case Updates", "Parties", "Tasks", "Calendar", "Dates", "Requests", "Materials", "Links", "Timeline"),
         CaseController.sectionOrderForTesting());
     assertTrue(CTRL.contains("case \"Requests\" -> showRequestsTab();"));
     assertFalse(CTRL.contains("case \"Case Materials\""));
-    assertFalse(CTRL.contains("showMaterialsTab"));
+    assertTrue(CTRL.contains("showMaterialsTab"));
     assertTrue(FXML.contains("fx:id=\"caseCalendarTabPane\""));
     assertTrue(FXML.contains("fx:id=\"caseRequestsTabPane\""));
-    assertFalse(FXML.contains("fx:id=\"caseMaterialsTabPane\""));
-    assertFalse(FXML.contains("fx:id=\"caseMaterialsContentHost\""));
+    assertTrue(FXML.contains("fx:id=\"caseMaterialsTabPane\""));
+    assertTrue(FXML.contains("fx:id=\"caseMaterialsContentHost\""));
     assertTrue(FXML.contains("fx:id=\"caseLinksTabPane\""));
   }
 
@@ -27,24 +27,21 @@ final class CaseMaterialsPhase4UiContractTest {
     assertTrue(MAT.contains("final class CaseMaterialRequestsTabController"));
     assertTrue(MAT.contains("final class CaseMaterialItemsTabController"));
     assertTrue(MAT.contains("case-material-requests-worker"));
-    assertTrue(MAT.contains("case-material-items-worker"));
+    assertTrue(read("src/main/java/com/shale/ui/controller/MaterialWindows.java").contains("case-material-items-worker"));
     assertTrue(MAT.contains("Material requests could not be loaded."));
     assertTrue(MAT.contains("Case materials could not be loaded."));
     assertTrue(MAT.contains("LOG.warn"));
     assertTrue(MAT.contains("listMaterialRequests(cid,tid,include)"));
-    assertTrue(MAT.contains("listMaterialItems(c,t)"));
+    assertTrue(MAT.contains("listMaterialItems(cid,tenant)"));
     assertFalse(MAT.contains("The materials change could not be completed"));
   }
 
   @Test void caseMaterialsPrimaryLoadIsDecoupledFromRequestChoices() {
-    String refresh = MAT.substring(MAT.indexOf("void refresh(){long c=cid();int t=tenant();int g=gen.incrementAndGet();", MAT.indexOf("final class CaseMaterialItemsTabController")), MAT.indexOf("private void render(List<MaterialItemSummaryDto>", MAT.indexOf("final class CaseMaterialItemsTabController")));
-    assertTrue(refresh.contains("runRead(\"list-material-items\",()->svc.listMaterialItems(c,t)"));
-    assertFalse(refresh.contains("req.listMaterialRequests"));
-    assertTrue(MAT.contains("requestChoiceGen"));
-    assertTrue(MAT.contains("requestChoicesOrShowError"));
+    String refresh = MAT.substring(MAT.indexOf("void refreshItems()"), MAT.indexOf("void renderItems()"));
+    assertTrue(refresh.contains("listMaterialItems(cid,tenant)"));
+    assertFalse(refresh.contains("listMaterialRequests"));
+    assertTrue(MAT.contains("requests.listMaterialRequests(cid,tenant)"));
     assertTrue(MAT.contains("Material request choices could not be loaded"));
-    assertTrue(MAT.contains("Case Materials auxiliary lookup failed"));
-    assertFalse(MAT.contains("list-material-items\",()->{activeRequests=req.listMaterialRequests"));
   }
 
   @Test void requestTabSupportsEditableRequestsWhileCaseMaterialsStillUseItemForms() {
@@ -58,12 +55,12 @@ final class CaseMaterialsPhase4UiContractTest {
     assertTrue(requestController.contains("listMaterialRequests(cid,tid,include)"));
     assertTrue(requestController.contains("svc.getMaterialRequest(capturedCase,requestId,capturedTenant,capturedActor)"));
     assertFalse(requestController.contains("ButtonType.CLOSE"));
-    assertTrue(MAT.contains("final class MaterialItemForm extends Dialog"));
+    assertTrue(MAT.contains("void receipt("));
     assertTrue(MAT.contains("CreateMaterialItemCommand"));
-    assertTrue(MAT.contains("Identity: Material Type *"));
-    assertTrue(MAT.contains("Optional associated Material Request"));
-    assertTrue(MAT.contains("ExternalLink reference selector"));
-    assertTrue(MAT.contains("Storage location (not a file upload)"));
+    assertTrue(MAT.contains("Material Type *"));
+    assertTrue(MAT.contains("Associated Request"));
+    assertTrue(MAT.contains("External link"));
+    assertTrue(MAT.contains("Storage location"));
     assertFalse(MAT.contains("setTitle(\"Confirmation\")"));
   }
 
@@ -138,12 +135,12 @@ final class CaseMaterialsPhase4UiContractTest {
 
   @Test void itemDetailsAndExplicitItemOperationsRemainSeparated() {
     for (String command : new String[]{"UpdateMaterialItemCommand","ChangeMaterialItemLocationCommand","LinkMaterialItemToRequestCommand","UnlinkMaterialItemFromRequestCommand","ReleaseOrReturnMaterialItemCommand","SoftDeleteMaterialItemCommand"}) assertTrue(MAT.contains(command), command);
-    assertTrue(MAT.contains("Edit Metadata"));
-    assertTrue(MAT.contains("Link/Unlink Request"));
-    assertTrue(MAT.contains("Location/Reference"));
-    assertTrue(MAT.contains("Record Return/Release"));
+    assertTrue(MAT.contains("Edit Material"));
+    assertTrue(MAT.contains("Change request"));
+    assertTrue(MAT.contains("Move Material"));
+    assertTrue(MAT.contains("Record destruction"));
     assertTrue(MAT.contains("d.rowVer()"));
-    assertTrue(MAT.contains("e.rowVer()"));
+    assertTrue(MAT.contains("item.rowVer()"));
   }
 
   @Test void scopeGuardsNoForbiddenWork() {

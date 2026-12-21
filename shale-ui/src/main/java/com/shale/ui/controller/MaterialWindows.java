@@ -1,0 +1,168 @@
+package com.shale.ui.controller;
+
+import com.shale.core.service.MaterialItemServicePort;
+import com.shale.core.service.MaterialItemServicePort.*;
+import com.shale.ui.component.dialog.AppDialogs;
+import com.shale.ui.util.ControlStyles;
+import com.shale.ui.util.ActionButtonFactory;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+import static com.shale.ui.controller.MaterialsUi.*;
+
+class MaterialWindows {
+    final MaterialItemServicePort api;
+    final int tenant,actor;
+    final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"case-material-items-worker");t.setDaemon(true);return t;
+    });
+    final VBox root=new VBox(10);
+    final Label message=muted("");
+    private final Set<Stage> windows=new HashSet<>();
+    private boolean disposed;
+    private int generation;
+    private Future<?> read;
+
+    MaterialWindows(MaterialItemServicePort api,int tenant,int actor){
+        this.api=api;this.tenant=tenant;this.actor=actor;
+        root.setStyle("-fx-background-color: -shale-color-section-surface;");
+        message.managedProperty().bind(message.textProperty().isNotEmpty());
+        root.setPadding(new javafx.geometry.Insets(10));
+        root.setMinSize(0,0);
+    }
+    void dispose(){
+        disposed=true;
+        generation++;
+        for(Stage stage:List.copyOf(windows)) stage.hide();
+        worker.shutdownNow();
+        root.getChildren().clear();
+    }
+    static boolean current(boolean disposed,int generation,int ticket){return !disposed && generation==ticket;}
+    <T> void load(Supplier<T> work,Consumer<T> success,String error){
+        if(read!=null) read.cancel(true);
+        int ticket=++generation;
+        message.setText("Loading…");
+        read=worker.submit(()->{
+            try{
+                T result=work.get();
+                Platform.runLater(()->{if(current(disposed,generation,ticket)){message.setText("");success.accept(result);}});
+            }catch(RuntimeException ex){
+                Platform.runLater(()->{if(current(disposed,generation,ticket)) message.setText(error);});
+            }
+        });
+    }
+    static VBox surface(){
+        var box=card();
+        box.getStyleClass().add("shale-entity-card");
+        box.setPadding(new javafx.geometry.Insets(14));
+        return box;
+    }
+    static Button btn(String text,Runnable action){
+        return ActionButtonFactory.semantic(text,e->action.run(),ControlStyles.Purpose.SECONDARY,ControlStyles.Size.SMALL);
+    }
+    static Button main(String text,Runnable action){
+        return ActionButtonFactory.semantic(text,e->action.run(),ControlStyles.Purpose.PRIMARY,ControlStyles.Size.STANDARD);
+    }
+    static Button danger(String text,Runnable action){
+        return ActionButtonFactory.semantic(text,e->action.run(),ControlStyles.Purpose.DANGER,ControlStyles.Size.SMALL);
+    }
+    static FlowPane row(Node... nodes){return new FlowPane(8,6,nodes);}
+    static ScrollPane scroll(Node node){
+        var pane=new ScrollPane(node);pane.setFitToWidth(true);pane.setMinSize(0,0);
+        pane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);VBox.setVgrow(pane,Priority.ALWAYS);return pane;
+    }
+    static String pretty(String value){
+        if(value==null||value.isBlank())return "";
+        if(value.equals("CD_DVD"))return "CD / DVD";
+        String lower=value.replace('_',' ').toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(lower.charAt(0))+lower.substring(1);
+    }
+    static <T> ComboBox<T> choices(Collection<T> values,Function<T,String> label){
+        ComboBox<T> box=ControlStyles.formControl(new ComboBox<>());
+        box.setConverter(new javafx.util.StringConverter<>(){
+            public String toString(T v){return v==null?"":label.apply(v);}
+            public T fromString(String v){return null;}
+        });
+        box.getItems().setAll(values);box.setMaxWidth(Double.MAX_VALUE);return box;
+    }
+    static ComboBox<String> options(String value,String... keys){
+        var box=choices(Arrays.asList(keys),MaterialWindows::pretty);box.setValue(value);return box;
+    }
+    static VBox field(String name,Node node){
+        Label label=strong(name);label.setLabelFor(node);
+        if(node instanceof Control c) c.setMaxWidth(Double.MAX_VALUE);
+        return new VBox(4,label,node);
+    }
+    static void visible(Node n,boolean show){n.setVisible(show);n.setManaged(show);}
+    static void info(VBox box,String name,Object value){
+        if(value!=null&&!value.toString().isBlank())box.getChildren().add(line(name,value.toString()));
+    }
+    static Label tag(String text,String color){
+        var label=strong(text);
+        if(color!=null&&color.matches("#[a-fA-F0-9]{6}")) label.setGraphic(new javafx.scene.shape.Circle(5,javafx.scene.paint.Color.web(color)));
+        return label;
+    }
+    static boolean confirm(Window owner,String action,String explanation){
+        return AppDialogs.showConfirmation(owner,action,action+"?",explanation,action,AppDialogs.DialogActionKind.DANGER);
+    }
+    class Sheet {
+        final Stage stage;
+        final VBox body=new VBox(10);
+        final FlowPane footer=row();
+        final Label feedback=muted("");
+        boolean busy;
+        Sheet(String heading){
+            stage=AppDialogs.createModalStage(root.getScene().getWindow(),heading);
+            windows.add(stage);
+            stage.setOnHidden(e->windows.remove(stage));
+            stage.setOnCloseRequest(e->{if(busy)e.consume();});
+            body.setPadding(new javafx.geometry.Insets(12));body.setMinWidth(0);
+            VBox layout=new VBox(8,scroll(body),feedback,footer);
+            footer.setPadding(new javafx.geometry.Insets(8));
+            VBox.setVgrow(layout,Priority.ALWAYS);
+            VBox shell=AppDialogs.createSecondaryWindowShell(stage,heading,()->{if(!busy)stage.close();},layout);
+            shell.getStyleClass().add("request-window-shell");
+            stage.setResizable(true);
+            AppDialogs.installSecondaryWindowResizeHandlers(stage,shell);
+            var bounds=javafx.stage.Screen.getPrimary().getVisualBounds();
+            Scene scene=new Scene(shell,Math.min(600,bounds.getWidth()*.9),Math.min(720,bounds.getHeight()*.88));
+            com.shale.ui.theme.ThemeManager.application().register(scene);
+            stage.setScene(scene);
+            scene.setOnKeyPressed(e->{if(!busy&&e.getCode()==javafx.scene.input.KeyCode.ESCAPE)stage.close();});
+        }
+        void show(Node... buttons){
+            footer.getChildren().setAll(buttons);
+            footer.getChildren().add(btn(buttons.length==0?"Close":"Cancel",stage::close));
+            stage.show();
+        }
+        void busy(boolean value){busy=value;footer.setDisable(value);body.setDisable(value);}
+        <T> void run(Supplier<T> operation,Consumer<T> success,Runnable reload){
+            if(busy||disposed)return;
+            busy(true);feedback.setText("Working…");
+            worker.submit(()->{
+                try{
+                    T result=operation.get();
+                    Platform.runLater(()->{
+                        if(disposed||!stage.isShowing())return;
+                        busy(false);feedback.setText("");success.accept(result);
+                    });
+                }catch(RuntimeException ex){
+                    boolean conflict=String.valueOf(ex.getMessage()).contains("(409)");
+                    Platform.runLater(()->{
+                        if(disposed||!stage.isShowing())return;
+                        busy(false);
+                        feedback.setText(conflict?"Another user changed this record. Reload before continuing.":"Could not complete this action. Check the fields and your access, then try again.");
+                        if(conflict)footer.getChildren().setAll(main("Reload",()->{stage.close();reload.run();}),btn("Cancel",stage::close));
+                    });
+                }
+            });
+        }
+    }
+}

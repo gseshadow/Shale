@@ -691,6 +691,7 @@ public class CaseController {
 			"Calendar",
 			"Dates",
 			"Requests",
+            "Materials",
 			"Links",
 			"Timeline"
 	);
@@ -1704,7 +1705,8 @@ public class CaseController {
             setPaneVisible(caseUpdatesTabPane, false);
             if (updatesWorkspace != null) updatesWorkspace.deactivate();
         }
-		activeSectionName = selectedSection;
+		if (!"Materials".equals(selectedSection)) clearInventory();
+        activeSectionName = selectedSection;
 		setActiveSectionButton(selectedSection);
 		switch (selectedSection) {
 		case "Overview" -> showOverview();
@@ -1713,6 +1715,7 @@ public class CaseController {
 		case "Calendar" -> showCalendarTab();
 		case "Dates" -> showCaseDatesTab();
 		case "Requests" -> showRequestsTab();
+        case "Materials" -> showMaterialsTab();
 		case "Links" -> showLinksTab();
 		case "Timeline" -> showTimeline();
 		case "Details" -> showDetails();
@@ -1762,7 +1765,8 @@ public class CaseController {
 		case "DETAILS" -> "Details";
         case "CASE_UPDATES" -> "Case Updates";
 		case "PARTIES" -> "Parties";
-		case "REQUESTS" -> "Requests";
+		case "MATERIALS" -> "Materials";
+        case "REQUESTS" -> "Requests";
 		default -> null;
 		};
 	}
@@ -2477,7 +2481,37 @@ public class CaseController {
 		onSectionSelected("Links", true);
 	}
 
-	private void resetMaterialRequestsState() {
+	@FXML private VBox caseMaterialsTabPane;
+    @FXML private StackPane caseMaterialsContentHost;
+    private CaseMaterialItemsTabController inventory;
+
+    private void clearInventory() {
+        if (inventory != null) inventory.dispose();
+        inventory = null;
+        if (caseMaterialsContentHost != null) caseMaterialsContentHost.getChildren().clear();
+    }
+
+    private void showMaterialsTab() {
+        clearInventory();
+        attachCaseUpdatesPane(CaseUpdatesPlacement.RIGHT);
+        activateCaseSectionRoot(caseMaterialsTabPane);
+        setPaneVisible(tasksPanel,false);
+        var api = runtimeBridge == null ? null : runtimeBridge.materials().orElse(null);
+        if (api == null || appState == null || caseId == null || materialRequestService == null) {
+            caseMaterialsContentHost.getChildren().setAll(new Label("Connect to the Shale server to use Materials."));
+            return;
+        }
+        inventory = new CaseMaterialItemsTabController(api, materialRequestService, caseMaterialRequestsTabController,
+                caseTaskService, caseService, caseId.longValue(), appState.getShaleClientId(), appState.getUserId(), appState.isAdmin());
+        inventory.openUser=onOpenUser;
+        inventory.openContact=onOpenContact;
+        inventory.openOrganization=onOpenOrganization;
+        caseMaterialsContentHost.getChildren().setAll(inventory.view());
+        loadCaseUpdatesAsync();
+    }
+
+    private void resetMaterialRequestsState() {
+        clearInventory();
 		if (caseRequestsContentHost != null) {
 			caseRequestsContentHost.getChildren().clear();
 		}
@@ -2560,6 +2594,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, true);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
@@ -3272,6 +3307,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, true);
@@ -3291,6 +3327,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
@@ -3313,6 +3350,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
@@ -3331,6 +3369,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, true);
 		setPaneVisible(tasksPanel, false);
@@ -3360,6 +3399,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, true);
 		setPaneVisible(tasksPanel, false);
@@ -3388,6 +3428,7 @@ public class CaseController {
 		setPaneVisible(caseCalendarTabPane, false);
 		setPaneVisible(caseDatesTabPane, false);
 		setPaneVisible(caseRequestsTabPane, false);
+        setPaneVisible(caseMaterialsTabPane, false);
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, true);
 		setPaneVisible(tasksPanel, false);
@@ -7660,7 +7701,7 @@ public class CaseController {
 		if (!Platform.isFxApplicationThread())
 			throw new IllegalStateException("Case sections must be activated on the JavaFX application thread.");
 		for (Node root : new Node[] {overviewScrollPane, detailsSectionPane, tasksTabPane, caseCalendarTabPane,
-				caseDatesTabPane, caseRequestsTabPane, caseLinksTabPane, genericPane, caseUpdatesTabPane}) {
+				caseDatesTabPane, caseMaterialsTabPane, caseRequestsTabPane, caseLinksTabPane, genericPane, caseUpdatesTabPane}) {
 			if (root != null) setPaneVisible(root, root == activeRoot);
 		}
 		if (activeRoot != caseRequestsTabPane) caseMaterialRequestsTabController.deactivate();

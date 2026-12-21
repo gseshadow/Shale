@@ -1021,7 +1021,10 @@
 					</VBox>
 				</VBox>
 
-				<!-- REQUESTS TAB PANE (center) -->
+				<VBox fx:id="caseMaterialsTabPane" visible="false" managed="false" minWidth="0" minHeight="0">
+                    <StackPane fx:id="caseMaterialsContentHost" VBox.vgrow="ALWAYS" minHeight="0" minWidth="0"/>
+                </VBox>
+                <!-- REQUESTS TAB PANE (center) -->
 				<VBox fx:id="caseRequestsTabPane" spacing="8"
 					maxWidth="1.7976931348623157E308"
 					maxHeight="1.7976931348623157E308" visible="false" managed="false">

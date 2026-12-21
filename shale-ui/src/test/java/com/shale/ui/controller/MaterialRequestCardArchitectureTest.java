@@ -23,7 +23,7 @@ class MaterialRequestCardArchitectureTest {
         assertTrue(controller.contains("show(status,\"Loading material requests…\")"));
         assertTrue(controller.contains("No material requests yet."));
         assertTrue(controller.contains("showInlineError"));
-        assertTrue(controller.contains("Button r=new Button(\"Retry\")"));
+        assertTrue(controller.contains("Button r=semanticButton(ControlStyles.Purpose.SECONDARY,ControlStyles.Size.STANDARD,\"Retry\",e->refresh())"));
         assertTrue(controller.contains("svc.createMaterialRequest(cmd)"), "New Request save uses MaterialRequestServicePort create.");
     }
 
