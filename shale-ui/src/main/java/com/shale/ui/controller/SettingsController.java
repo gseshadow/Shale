@@ -119,6 +119,8 @@ public final class SettingsController {
 	private Label caseDateMappingStatusLabel;
 	@FXML
 	private SettingsManagementRow requestFieldsRow;
+    @FXML private SettingsManagementRow storageLocationsRow;
+    private Button storageLocationsButton;
 	private Button manageRequestFieldsButton;
 	@FXML
 	private SettingsManagementRow contactClassificationsRow;
@@ -215,7 +217,8 @@ public final class SettingsController {
 		manageLinkTypesButton = bind(linkTypesRow, this::onManageLinkTypes);
 		manageCaseTeamRolesButton = bind(caseTeamRolesRow, this::onManageCaseTeamRoles);
 		manageCaseDateTypesButton = bind(caseDatesRow, this::onManageCaseDateTypes);
-		manageRequestFieldsButton = bind(requestFieldsRow, this::onManageRequestFields);
+		storageLocationsButton = bind(storageLocationsRow, this::onStorageLocations);
+        manageRequestFieldsButton = bind(requestFieldsRow, this::onManageRequestFields);
 		manageContactClassificationsButton = bind(contactClassificationsRow, this::onManageContactClassifications);
 		manageOrganizationTypesButton = bind(organizationTypesRow, this::onManageOrganizationTypes);
 		viewAuditLogButton = bind(auditLogRow, this::onViewAuditLog);
@@ -711,7 +714,13 @@ public final class SettingsController {
 	}
 
 	@FXML
-	private void onManageRequestFields(ActionEvent event) {
+	private void onStorageLocations(ActionEvent event) {
+        if (!requireAdminLookupManagement("Storage Locations") || runtimeBridge==null) return;
+        runtimeBridge.materials().ifPresent(api->new MaterialLocationSettings(api,requireTenantId(),requireActorUserId()).open(settingsWindow(event)));
+    }
+
+    @FXML
+    private void onManageRequestFields(ActionEvent event) {
 		if (!requireAdminLookupManagement("Request Fields") || materialRequestService == null) return;
 		new RequestDefinitionManagementLauncher(materialRequestService, settingsLoadExecutor)
 				.open(settingsWindow(event), requireTenantId(), requireActorUserId(), result -> { });
@@ -1019,7 +1028,9 @@ public final class SettingsController {
 				context && caseService != null, this::onManageCaseTeamRoles);
 		ControlAvailability.apply(manageCaseDateTypesButton, caseDatesRow,
 				context && caseService != null, this::onManageCaseDateTypes);
-		ControlAvailability.apply(manageRequestFieldsButton, requestFieldsRow,
+		ControlAvailability.apply(storageLocationsButton,storageLocationsRow,
+            context && runtimeBridge != null && runtimeBridge.materials().isPresent(),this::onStorageLocations);
+        ControlAvailability.apply(manageRequestFieldsButton, requestFieldsRow,
 				context && materialRequestService != null, this::onManageRequestFields);
 		ControlAvailability.apply(manageContactClassificationsButton, contactClassificationsRow,
 				context && contactService != null, this::onManageContactClassifications);

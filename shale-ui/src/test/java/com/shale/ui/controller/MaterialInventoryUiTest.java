@@ -1,0 +1,87 @@
+package com.shale.ui.controller;
+
+import com.shale.core.dto.MaterialItemSummaryDto;
+import com.shale.core.service.MaterialItemServicePort.Location;
+import com.shale.ui.testutil.JavaFxTestSupport;
+import com.shale.ui.theme.Theme;
+import com.shale.ui.theme.ThemeManager;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.image.WritableImage;
+import javafx.scene.layout.VBox;
+import org.junit.jupiter.api.Test;
+import java.time.*;
+import java.util.*;
+import java.nio.file.*;
+import static com.shale.ui.controller.CaseMaterialItemsTabController.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MaterialInventoryUiTest {
+    static MaterialItemSummaryDto example(int index){
+        String[] names={"Medical records • April visit.pdf","Diagnostic imaging CD","Original records — archive box",
+            "Expert review packet","Signed records","Returned imaging films","Long specimen description ".repeat(16)};
+        String[] states={"IN_FIRM_CUSTODY","IN_FIRM_CUSTODY","IN_FIRM_CUSTODY","WITH_REVIEWER","CHECKED_OUT","RETURNED","UNKNOWN"};
+        String[] formats={"ELECTRONIC_FILE","CD_DVD","PAPER","PAPER","PAPER","CD_DVD","OTHER"};
+        int n=index%7;
+        var card=new MaterialItemSummaryDto.Card("#4575B9","Example Clinic",n==0?"Digital archive":"Records room",
+            n==0?"Case folder":n==6?"Long shelf name ".repeat(12):"Shelf B",n==3?"Dr. Sample":n==4?"Jordan Lee":null,
+            n==4?LocalDate.of(2020,1,1):null,n==0?"April records":null,n==6?"A long description ".repeat(10):"Intake copy","#24886B",5,null,8);
+        return new MaterialItemSummaryDto(1842+index,new UUID(0,index),1,3,null,4,"Medical records",null,
+            formats[n],names[n],2,"Alex Morgan",LocalDateTime.of(2026,4,23,10,0),"COMPLETE",1,null,null,states[n],null,new byte[8],card);
+    }
+
+    @Test void filtersCombineAndInactiveLocationsAreExcluded(){
+        assertTrue(matches(example(0),"mat-001842","IN_FIRM_CUSTODY",4,"DIGITAL",5));
+        assertFalse(matches(example(0),"clinic",null,null,"PHYSICAL",null));
+        assertTrue(matches(example(1),"imaging",null,null,"PHYSICAL",null));
+        assertFalse(available(new Location(1,"Old",null,null,"BOTH",0,false,null),"PAPER"));
+        assertFalse(available(new Location(1,"Shelf",null,null,"PHYSICAL",0,true,null),"ELECTRONIC_FILE"));
+    }
+    @Test void staleCallbacksAndInvalidCustodyActionsAreExcluded(){
+        assertFalse(MaterialWindows.current(true,1,1));
+        assertFalse(MaterialWindows.current(false,2,1));
+        assertTrue(actions("WITH_REVIEWER").contains("Receive back"));
+        assertEquals(List.of("Correct custody"),actions("DESTROYED"));
+        assertTrue(actions("IN_FIRM_CUSTODY").contains("Check out"));
+    }
+    @Test void addAnotherClearsItemDetailsAndRestoresQuantity(){
+        JavaFxTestSupport.runAndWait(()->{
+            var title=value("Example");var quantity=value(3);var pages=value(40);var files=value(2);
+            var description=notes("Example");var request=new ComboBox<String>();request.setValue("Old request");
+            var copy=new ComboBox<String>();copy.setValue("ORIGINAL");
+            clearItemFields(title,description,value("Box"),value("Good"),pages,files,quantity,request,new ComboBox<>(),
+                new DatePicker(),new DatePicker(),new ComboBox<>(),copy);
+            assertEquals("",title.getText());assertEquals("",description.getText());assertEquals("1",quantity.getText());
+            assertEquals("",pages.getText());assertEquals("",files.getText());assertNull(request.getValue());
+            assertEquals("UNKNOWN",copy.getValue());
+        });
+    }
+    @Test void renderSyntheticCasesInBothThemes(){
+        JavaFxTestSupport.runAndWait(()->{
+            var ui=new CaseMaterialItemsTabController(null,null,null,null,null,3,1,2,false);
+            try{
+                ui.buildView();ui.renderItems();
+                assertEquals("0 materials",ui.count.getText());
+                ui.rows=java.util.stream.IntStream.range(0,36).mapToObj(MaterialInventoryUiTest::example).toList();
+                ui.renderItems();
+                assertEquals(12,ui.list.getChildren().size());
+                ui.page(1);assertEquals("13–24 of 36",ui.count.getText());
+                ui.page(-1);
+                var scene=new Scene(ui.root,820,970);
+                var themes=new ThemeManager();themes.register(scene);
+                for(var theme:Theme.values()){
+                    themes.setActiveTheme(theme);ui.root.applyCss();ui.root.layout();
+                    assertTrue(ui.root.lookupAll(".button").stream().noneMatch(n->n instanceof Button b&&"Delete".equals(b.getText())));
+                    if(Boolean.getBoolean("materials.previews"))write(scene.snapshot(null),theme.name());
+                }
+                assertEquals("Checked out · Alex",ui.snapshot("{\"CustodyStatus\":\"CHECKED_OUT\",\"HolderText\":\"Alex\"}"));
+            }finally{ui.dispose();}
+        });
+    }
+    private static void write(WritableImage image,String theme)throws Exception{
+        int w=(int)image.getWidth(),h=(int)image.getHeight();
+        var output=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)output.setRGB(x,y,image.getPixelReader().getArgb(x,y));
+        javax.imageio.ImageIO.write(output,"png",Path.of("target","materials-"+theme+".png").toFile());
+    }
+}

@@ -15,6 +15,7 @@ public interface MaterialItemServicePort {
     MaterialItemDetailDto releaseOrReturnMaterialItem(ReleaseOrReturnMaterialItemCommand command);
     record Location(Integer id,String name,String description,String color,String kind,int displayOrder,boolean active,byte[] rowVer) {}
     List<Location> locations(int tenant,int actor,boolean admin,Integer id,int offset);
+    List<Location> selections(long caseId,int tenant,int actor,int offset);
     int saveLocation(int tenant,int actor,Location value);
     record Search(String title,Integer type,String format,String status,Integer location,Long request,LocalDate start,LocalDate end,int offset) {}
     List<MaterialItemSummaryDto> search(long caseId,int tenant,Search filter);

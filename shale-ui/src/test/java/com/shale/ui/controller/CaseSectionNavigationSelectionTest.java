@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CaseSectionNavigationSelectionTest {
     private static final List<String> ORDER = List.of(
-            "Overview", "Details", "Case Updates", "Parties", "Tasks", "Calendar", "Dates", "Requests", "Links", "Timeline");
+            "Overview", "Details", "Case Updates", "Parties", "Tasks", "Calendar", "Dates", "Requests", "Materials", "Links", "Timeline");
 
     @Test
     void initialOverviewAndEveryNavigationSelectionStaySynchronized() {
@@ -140,6 +140,7 @@ final class CaseSectionNavigationSelectionTest {
             case "Tasks" -> "tasksTabPane";
             case "Calendar" -> "caseCalendarTabPane";
             case "Dates" -> "caseDatesTabPane";
+            case "Materials" -> "caseMaterialsTabPane";
             case "Requests" -> "caseRequestsTabPane";
             case "Links" -> "caseLinksTabPane";
             default -> "genericPane";

@@ -2,6 +2,7 @@ package com.shale.ui.controller;
 
 import com.shale.core.dto.*;
 import com.shale.core.service.MaterialItemServicePort;
+import com.shale.core.service.MaterialItemServicePort.*;
 import com.shale.core.service.MaterialRequestServicePort;
 import com.shale.core.service.CaseServicePort;
 import com.shale.data.dao.CaseDao;
@@ -14,6 +15,8 @@ import com.shale.ui.component.dialog.AssignedUserPickerDialog;
 import com.shale.ui.component.factory.ContactCardFactory;
 import com.shale.ui.component.factory.OrganizationCardFactory;
 import com.shale.ui.component.factory.MaterialRequestCardFactory;
+import com.shale.ui.component.factory.UserCardFactory;
+import com.shale.ui.component.factory.StatusIndicatorFactory;
 import com.shale.ui.controller.support.RequestedFromWorkflowDialog;
 import com.shale.ui.state.AppState;
 import javafx.application.Platform;
@@ -135,6 +138,9 @@ final class CaseMaterialRequestsTabController {
     private RequestedFromSelection newRequestedFromSelection(RequestedFromWorkflowDialog.Selection r,Long id,String label){ if("contact".equalsIgnoreCase(r.entityType())){ ContactCardFactory.ContactCardModel m=r.contactModel()!=null?r.contactModel():new ContactCardFactory.ContactCardModel(id.intValue(),label,null,null,null,java.util.List.of()); return new RequestedFromSelection(r.entityType(),id,label,m,null);} OrganizationCardFactory.OrganizationCardModel m=r.organizationModel()!=null?r.organizationModel():new OrganizationCardFactory.OrganizationCardModel(id.intValue(),label,r.organizationTypeId(),null,null,null,null,null,null,null,null,null,null,null,null); return new RequestedFromSelection(r.entityType(),id,label,null,m); }
     private Long createRequestedFromEntity(RequestedFromWorkflowDialog.Selection r){int tenant=tenant(); if("contact".equalsIgnoreCase(r.entityType())){if(contactDao==null)throw new IllegalStateException("Contact creation is unavailable."); return Long.valueOf(contactDao.createContact(new ContactDao.CreateContactRequest(tenant,null,null,trim(r.contactFirstName()),trim(r.contactLastName()),null,null,null,null,null,false,false)));} if(organizationDao==null)throw new IllegalStateException("Organization creation is unavailable."); return Long.valueOf(organizationDao.create(new OrganizationDao.OrganizationCreateRequest(tenant,r.organizationTypeId(),trim(r.organizationName()),null,null,null,null,null,null,null,null,null,null,null)));}
     private static String createdRequestedFromLabel(RequestedFromWorkflowDialog.Selection r,Long id){ if("contact".equalsIgnoreCase(r.entityType())){String n=nvl((trim(r.contactFirstName())+" "+trim(r.contactLastName())).trim(),null); return n==null?"Contact #"+id:n;} return nvl(trim(r.organizationName()),"Organization #"+id); }
+    static UserSelectionField<CaseTaskService.AssignableUserOption> materialUser(Window owner){
+        return newUserSelectionField(owner,false);
+    }
     private static UserSelectionField<CaseTaskService.AssignableUserOption> newUserSelectionField(Window pickerOwner,boolean clearable){ UserSelectionField<CaseTaskService.AssignableUserOption> field=new UserSelectionField<>(CaseTaskService.AssignableUserOption::id,CaseTaskService.AssignableUserOption::displayName,CaseTaskService.AssignableUserOption::color,(ownerField,candidates)->AssignedUserPickerDialog.show(pickerOwner,candidates,CaseMaterialRequestsTabController.class),clearable).useUnifiedControlStyles(); field.setMaxWidth(Double.MAX_VALUE); return field; }
     private void loadNewRequestUsers(UserSelectionField<CaseTaskService.AssignableUserOption> requestedBy,UserSelectionField<CaseTaskService.AssignableUserOption> assignedTo,Window dialogOwner,AtomicInteger loading,Runnable after){ setUserSelectorsLoading(requestedBy,assignedTo,true); int tid=tenant(); Integer currentUserId=state==null?null:state.getUserId(); ex.submit(()->{try{ if(Platform.isFxApplicationThread()) throw new IllegalStateException("User candidates must load off the JavaFX application thread."); List<CaseTaskService.AssignableUserOption> users=caseTaskService==null?List.of():caseTaskService.loadAssignableUsers(tid); Platform.runLater(()->{List<CaseTaskService.AssignableUserOption> safe=users==null?List.of():users; requestedBy.setCandidates(safe); assignedTo.setCandidates(safe); if(currentUserId!=null&&currentUserId>0) safe.stream().filter(u->u!=null&&u.id()==currentUserId).findFirst().ifPresent(requestedBy::setSelectedUser); assignedTo.clearSelection(); setUserSelectorsLoading(requestedBy,assignedTo,false);loading.addAndGet(-2);after.run();});}catch(Exception x){LOG.warn("New Material Request user lookup failed tenantId={}",tid,x);Platform.runLater(()->{requestedBy.clearSelection();assignedTo.clearSelection();requestedBy.setLoading(false);assignedTo.setLoading(false);requestedBy.setDisable(true);assignedTo.setDisable(true);loading.addAndGet(-2);after.run();AppDialogs.showError(dialogOwner,"Requests","User choices could not be loaded. Please try again.");});}}); }
     private static void setUserSelectorsLoading(UserSelectionField<?> requestedBy,UserSelectionField<?> assignedTo,boolean loading){ requestedBy.setDisable(loading); assignedTo.setDisable(loading); requestedBy.setLoading(loading); assignedTo.setLoading(loading); }
@@ -212,21 +218,458 @@ final class CaseMaterialRequestsTabController {
     private static boolean terminal(String s){return Set.of("CLOSED","CANCELLED","FULLY_RECEIVED").contains(nvl(s,"").toUpperCase(Locale.ROOT));}
 }
 
-final class CaseMaterialItemsTabController {
-    private static final Logger LOG=LoggerFactory.getLogger(CaseMaterialItemsTabController.class); private final ExecutorService ex=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"case-material-items-worker");t.setDaemon(true);return t;}); private final AtomicInteger gen=new AtomicInteger(); private final AtomicInteger requestChoiceGen=new AtomicInteger(); private final AtomicBoolean saving=new AtomicBoolean(); private MaterialRequestServicePort req; private MaterialItemServicePort svc; private AppState state; private Supplier<Long> caseId; private Supplier<Window> owner; private VBox root,list; private Label title,status; private volatile List<MaterialRequestSummaryDto> activeRequests=List.of(); private boolean loaded;
-    void init(MaterialRequestServicePort r,MaterialItemServicePort s,AppState a,Supplier<Long> c,Supplier<Window> o){req=r;svc=s;state=a;caseId=c;owner=o;} Node view(){if(root!=null)return root; list=new VBox(10); title=title("Case Materials"); status=muted("Loading case materials…"); Button add=primary("New Material"); add.setOnAction(e->openEditor(null)); root=new VBox(10,section(title,add,status,list)); root.setPadding(new Insets(8)); root.getStyleClass().add("case-main-surface"); return root;} void load(){if(!loaded)refresh();} void refresh(){long c=cid();int t=tenant();int g=gen.incrementAndGet();show(status,"Loading case materials…");list.getChildren().clear();runRead("list-material-items",()->svc.listMaterialItems(c,t), rows->{if(stale(g,c))return;loaded=true;render(rows==null?List.of():rows);},"Case materials could not be loaded.");}
-    private void render(List<MaterialItemSummaryDto> rows){var sorted=rows.stream().sorted(Comparator.comparing((MaterialItemSummaryDto i)->Optional.ofNullable(i.receivedAt()).orElse(LocalDateTime.MIN),Comparator.reverseOrder()).thenComparing(i->nvl(i.name(),""),String.CASE_INSENSITIVE_ORDER)).toList(); title.setText("Case Materials ("+sorted.size()+")"); list.getChildren().clear(); if(sorted.isEmpty())show(status,"No case materials yet."); else{hide(status);sorted.forEach(i->list.getChildren().add(card(i)));}}
-    private Node card(MaterialItemSummaryDto i){VBox b=MaterialsUi.card();b.getChildren().addAll(strong(nvl(i.name(),i.materialTypeName())),pill("Custody: "+nvl(i.custodyStatus(),"Unknown")),line("Format",nvl(i.format(),"Unknown")+" • "+nvl(i.completeness(),"Completeness unknown")),line("Received",fmt(i.receivedAt())+" by "+nvl(i.receivedByDisplayName(),"Unknown")),line("Counts","Qty "+val(i.quantityCount())+" • Pages "+val(i.pageCount())+" • Files "+val(i.fileCount())+(i.materialRequestId()!=null?" • Linked to request":" • No request link"))); b.setOnMouseClicked(e->openDetail(i.id()));return b;}
-    private void openDetail(long id){runRead("get-material-item",()->svc.getMaterialItem(cid(),id,tenant(),actor()).orElseThrow(),this::detail,"Case material could not be loaded.");} private void detail(MaterialItemDetailDto d){Dialog<Void> dlg=dialog("Case Material"); VBox c=new VBox(10,strong(nvl(d.name(),d.materialTypeName())),line("Type / format",d.materialTypeName()+" • "+nvl(d.format(),"Unknown")),line("Source",source(d.sourceContactDisplayName(),d.sourceOrganizationName(),d.sourceText())),line("Coverage",fmt(d.relevantStartDate())+" to "+fmt(d.relevantEndDate())),line("Location/reference",nvl(d.storageLocation(),"Not provided")+(d.externalLinkId()!=null?" • ExternalLink reference":"")),line("Custody",nvl(d.custodyStatus(),"Unknown")),text("Description",d.description()),text("Physical condition",d.physicalCondition()),text("Return/release notes",d.returnReleaseNotes())); ButtonType edit=new ButtonType("Edit Metadata"),link=new ButtonType("Link/Unlink Request"),loc=new ButtonType("Location/Reference"),rel=new ButtonType("Record Return/Release"),del=new ButtonType("Delete",ButtonBar.ButtonData.LEFT); dlg.getDialogPane().getButtonTypes().addAll(edit,link,loc,rel,del,ButtonType.CLOSE); dlg.getDialogPane().setContent(new ScrollPane(c)); button(dlg,edit,()->openEditor(d)); button(dlg,link,()->link(d)); button(dlg,loc,()->loc(d)); button(dlg,rel,()->release(d)); button(dlg,del,()->del(d)); dlg.showAndWait();}
-    private void openEditor(MaterialItemDetailDto e){List<MaterialRequestSummaryDto> choices=requestChoicesOrShowError(); if(choices==null)return; MaterialItemForm f=new MaterialItemForm(e,req.listEffectiveMaterialTypes(tenant()),choices,actor());f.showAndWait().ifPresent(v->mutate(()->e==null?svc.createMaterialItem(v.create(tenant(),actor(),cid())):svc.updateMaterialItem(v.update(tenant(),actor(),cid(),e.id(),e.rowVer())),this::refresh,"Material item saved."));}
-    private void link(MaterialItemDetailDto d){ if(d.materialRequestId()!=null)mutate(()->svc.unlinkMaterialItemFromRequest(new MaterialItemServicePort.UnlinkMaterialItemFromRequestCommand(tenant(),actor(),cid(),d.id(),d.rowVer())),this::refresh,"Request link removed."); else {List<MaterialRequestSummaryDto> choices=requestChoicesOrShowError(); if(choices!=null&&!choices.isEmpty())mutate(()->svc.linkMaterialItemToRequest(new MaterialItemServicePort.LinkMaterialItemToRequestCommand(tenant(),actor(),cid(),d.id(),choices.get(0).id(),d.rowVer())),this::refresh,"Request linked.");}}
-    private void loc(MaterialItemDetailDto d){TextInputDialog t=new TextInputDialog(nvl(d.storageLocation(),""));t.setTitle("Location/reference metadata");t.setHeaderText("Metadata only. No upload, download, file chooser, attachment, image text extraction, blob-storage, or file storage occurs.");t.showAndWait().ifPresent(s->mutate(()->svc.changeMaterialItemLocation(new MaterialItemServicePort.ChangeMaterialItemLocationCommand(tenant(),actor(),cid(),d.id(),trim(s),d.externalLinkId(),d.rowVer())),this::refresh,"Location metadata updated."));} private void release(MaterialItemDetailDto d){ChoiceDialog<String> c=new ChoiceDialog<>("RETURNED",List.of("RETURNED","RELEASED","DESTROYED"));c.setTitle("Record Return/Release");c.showAndWait().ifPresent(s->mutate(()->svc.releaseOrReturnMaterialItem(new MaterialItemServicePort.ReleaseOrReturnMaterialItemCommand(tenant(),actor(),cid(),d.id(),s,LocalDateTime.now(),null,null,"recipient","HAND_DELIVERY",null,d.rowVer())),this::refresh,"Return/release recorded."));} private void del(MaterialItemDetailDto d){mutate(()->{svc.softDeleteMaterialItem(new MaterialItemServicePort.SoftDeleteMaterialItemCommand(tenant(),actor(),cid(),d.id(),d.rowVer()));return null;},this::refresh,"Material item deleted.");}
-
-    private List<MaterialRequestSummaryDto> requestChoicesOrShowError(){long c=cid();int t=tenant();int g=requestChoiceGen.incrementAndGet();try{List<MaterialRequestSummaryDto> choices=req.listMaterialRequests(c,t).stream().filter(r->!Set.of("CLOSED","CANCELLED").contains(nvl(r.status(),"").toUpperCase(Locale.ROOT))).toList();if(g==requestChoiceGen.get()&&cid()==c)activeRequests=choices;return choices;}catch(Exception x){LOG.warn("Case Materials auxiliary lookup failed op=list-material-request-choices caseId={} generation={}",c,g,x);AppDialogs.showError(owner.get(),"Case Materials","Material request choices could not be loaded. Please retry before linking a request.");return null;}}
-    private <T>void runRead(String op,Supplier<T>w,java.util.function.Consumer<T>ok,String msg){ex.submit(()->{try{T t=w.get();Platform.runLater(()->ok.accept(t));}catch(Exception x){LOG.warn("Case Materials read failed op={} caseId={} generation={}",op,cid(),gen.get(),x);Platform.runLater(()->{list.getChildren().clear();Button r=new Button("Retry");r.setOnAction(e->refresh());show(status,msg);list.getChildren().add(r);AppDialogs.showError(owner.get(),"Case Materials",msg);});}});} private <T>void mutate(Supplier<T>w,Runnable after,String msg){if(!saving.compareAndSet(false,true))return;ex.submit(()->{try{w.get();Platform.runLater(()->{saving.set(false);after.run();AppDialogs.showInfo(owner.get(),"Case Materials",msg);});}catch(Exception x){LOG.warn("Case material item mutation failed caseId={}",cid(),x);Platform.runLater(()->{saving.set(false);AppDialogs.showError(owner.get(),"Case Materials","The case material could not be saved. Please review the fields and try again.");});}});} private boolean stale(int g,long c){return g!=gen.get()||cid()!=c;} private long cid(){return caseId.get();} private int tenant(){return state.getShaleClientId();} private int actor(){Integer i=state.getUserId();return i==null?0:i;}
+final class CaseMaterialItemsTabController extends MaterialWindows {
+    Consumer<Integer> openUser,openContact,openOrganization;
+    final long cid;
+    final MaterialRequestServicePort requests;
+    final CaseMaterialRequestsTabController chooser;
+    final CaseTaskService tasks;
+    final CaseServicePort cases;
+    final boolean admin;
+    final VBox list=new VBox(10);
+    final TextField query=new TextField();
+    final ComboBox<String> status=options(null,"IN_FIRM_CUSTODY","WITH_REVIEWER","CHECKED_OUT","RETURNED","RELEASED","DESTROYED","UNKNOWN");
+    final ComboBox<String> medium=options(null,"PHYSICAL","DIGITAL");
+    final ColorCodedComboBox<MaterialTypeDto> type=new ColorCodedComboBox<>(MaterialTypeDto::name,MaterialTypeDto::color);
+    final ColorCodedComboBox<Location> location=new ColorCodedComboBox<>(Location::name,Location::color);
+    final Label count=muted("");
+    final Button previous=btn("Previous",()->page(-1)),next=btn("Next",()->page(1));
+    List<MaterialItemSummaryDto> rows=List.of();
+    List<Location> locations=List.of();
+    List<CaseTaskService.AssignableUserOption> users=List.of();
+    List<MaterialRequestSummaryDto> requestRows=List.of();
+    List<CaseLinkDto> links=List.of();
+    int page;
+    static final int SIZE=12;
+    static final List<String> STATES=List.of("IN_FIRM_CUSTODY","WITH_REVIEWER","CHECKED_OUT","UNKNOWN");
+    CaseMaterialItemsTabController(MaterialItemServicePort api,MaterialRequestServicePort requests,
+            CaseMaterialRequestsTabController chooser,CaseTaskService tasks,CaseServicePort cases,
+            long cid,int tenant,int actor,boolean admin){
+        super(api,tenant,actor);this.cid=cid;this.requests=requests;this.chooser=chooser;
+        this.tasks=tasks;this.cases=cases;this.admin=admin;
+    }
+    Node view(){Node node=buildView();refreshItems();return node;}
+    Node buildView(){
+        list.setPadding(new Insets(10));
+        query.setPromptText("Search title, number or source");query.setPrefColumnCount(22);
+        status.setPromptText("Custody");medium.setPromptText("Physical / digital");
+        type.setPromptText("Material type");location.setPromptText("Storage location");
+        var filters=row(status,type,medium,location,btn("Clear filters",()->{
+            query.clear();for(var b:List.of(status,type,medium,location))b.setValue(null);page=0;renderItems();
+        }));
+        for(var b:List.of(status,type,medium,location)){
+            b.setPrefWidth(165);
+            b.valueProperty().addListener((o,a,v)->{page=0;renderItems();});
+        }
+        visible(filters,false);
+        query.textProperty().addListener((o,a,v)->{page=0;renderItems();});
+        root.getChildren().setAll(row(main("Add Material",()->prepare(null)),query,btn("Filters",()->visible(filters,!filters.isVisible())),
+            btn("Refresh",this::refreshItems)),filters,message,scroll(list),row(count,previous,next));
+        return root;
+    }
+    void page(int delta){page+=delta;renderItems();}
+    static boolean digital(String format){return Set.of("EMAIL","ELECTRONIC_FILE","PORTAL_ACCESS").contains(format);}
+    static boolean matches(MaterialItemSummaryDto i,String text,String state,Integer type,String medium,Integer location){
+        var card=i.card();
+        String haystack=String.join(" ",i.name(),i.materialNumber(),i.publicId().toString(),i.materialTypeName(),
+            card==null?"":card.source(),card==null?"":card.location(),card==null?"":card.preview());
+        return haystack.toLowerCase(Locale.ROOT).contains(text.strip().toLowerCase(Locale.ROOT))
+            &&(state==null||state.equals(i.custodyStatus()))&&(type==null||type==i.materialTypeId())
+            &&(medium==null||digital(i.format())==medium.equals("DIGITAL"))
+            &&(location==null||card!=null&&location.equals(card.locationId()));
+    }
+    List<Location> activeLocations(){
+        List<Location> all=new ArrayList<>();
+        while(true){
+            var batch=api.selections(cid,tenant,actor,all.size());all.addAll(batch);
+            if(batch.size()<100)return all.stream().filter(Location::active).toList();
+        }
+    }
+    void refreshItems(){
+        load(()->api.listMaterialItems(cid,tenant),items->{
+            rows=items;renderItems();
+            load(()->new Lookups(requests.listEffectiveMaterialTypes(tenant),activeLocations()),data->{
+                locations=data.locations();type.getItems().setAll(data.types());location.getItems().setAll(locations);
+                renderItems();
+            },"Material filters unavailable. Refresh to retry.");
+        },"Case materials could not be loaded.");
+    }
+    record Lookups(List<MaterialTypeDto> types,List<Location> locations){}
+    void renderItems(){
+        var result=rows.stream().filter(i->matches(i,query.getText(),status.getValue(),
+            type.getValue()==null?null:type.getValue().id(),medium.getValue(),location.getValue()==null?null:location.getValue().id())).toList();
+        page=Math.max(0,Math.min(page,(result.size()-1)/SIZE));
+        list.getChildren().clear();
+        if(result.isEmpty())list.getChildren().add(muted(rows.isEmpty()?"No materials received yet.":"No matching materials."));
+        int end=Math.min(result.size(),(page+1)*SIZE);
+        for(var i:result.subList(page*SIZE,end))list.getChildren().add(itemCard(i));
+        count.setText(result.isEmpty()?"0 materials":(page*SIZE+1)+"–"+end+" of "+result.size());
+        previous.setDisable(page==0);next.setDisable(end>=result.size());
+        if(list.getParent()!=null)for(Node n:root.getChildren())if(n instanceof ScrollPane p)p.setVvalue(0);
+    }
+    static String stateColor(String state){
+        return switch(state){case "IN_FIRM_CUSTODY"->"#238764";case "CHECKED_OUT","WITH_REVIEWER"->"#C27B19";
+            case "DESTROYED"->"#C53D45";default->"#64748B";};
+    }
+    static List<String> actions(String state){
+        List<String> result=new ArrayList<>();
+        if(STATES.contains(state)){
+            if(state.equals("IN_FIRM_CUSTODY"))result.addAll(List.of("Check out","Send to reviewer"));
+            else result.add("Receive back");
+            result.addAll(List.of("Return","Release","Record destruction"));
+        }
+        result.add("Correct custody");return result;
+    }
+    Node itemCard(MaterialItemSummaryDto i){
+        var c=i.card();VBox box=surface();box.setMinWidth(0);
+        var heading=strong(i.name());heading.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        var labels=row(muted(i.materialNumber()),StatusIndicatorFactory.createStatusPill(i.materialTypeName(),
+            c==null?null:c.typeColor(),StatusIndicatorFactory.PillSize.COMPACT),muted(pretty(i.format())),
+            StatusIndicatorFactory.createStatusPill(pretty(i.custodyStatus()),stateColor(i.custodyStatus()),StatusIndicatorFactory.PillSize.COMPACT));
+        var receipt=row(muted("Received "+i.receivedAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy"))));
+        if(i.receivedByDisplayName()!=null&&!i.receivedByDisplayName().isBlank())
+            receipt.getChildren().add(new UserCardFactory(openUser).create(new UserCardFactory.UserCardModel(
+                i.receivedByUserId(),i.receivedByDisplayName(),c==null?null:c.receiverColor(),null),UserCardFactory.Variant.MINI));
+        if(c!=null && c.source()!=null && !c.source().isBlank()){
+            receipt.getChildren().add(muted("from"));
+            if(c.contactId()!=null)receipt.getChildren().add(new ContactCardFactory(openContact).create(
+                new ContactCardFactory.ContactCardModel(c.contactId(),c.source(),null,null,null,List.of()),ContactCardFactory.Variant.MINI));
+            else if(c.organizationId()!=null)receipt.getChildren().add(new OrganizationCardFactory(openOrganization).create(
+                new OrganizationCardFactory.OrganizationCardModel(c.organizationId(),c.source(),null,null,null,null,null,null,null,null,null,null,null,null,null),OrganizationCardFactory.Variant.MINI));
+            else receipt.getChildren().add(muted(c.source()));
+        }
+        box.getChildren().addAll(heading,labels,receipt);
+        if(c!=null){
+            info(box,"Storage",join(c.location(),c.details()));info(box,"Held by",c.holder());
+            if(c.expected()!=null)box.getChildren().add(c.expected().isBefore(LocalDate.now())?
+                tag("Overdue • "+c.expected(),"#D04444"):muted("Due "+c.expected()));
+            info(box,"Request",c.request());if(c.preview()!=null&&!c.preview().isBlank())box.getChildren().add(muted(c.preview()));
+        }
+        var footer=row(btn("View Details",()->fetch(i.id(),this::detail)),btn("Edit",()->fetch(i.id(),this::prepare)));
+        if(STATES.contains(i.custodyStatus()))footer.getChildren().add(btn("Move",()->fetch(i.id(),d->action(d,"Move"))));
+        MenuButton menu=new MenuButton("Custody");
+        ControlStyles.apply(menu,ControlStyles.Purpose.SECONDARY,ControlStyles.Size.SMALL);
+        for(String name:actions(i.custodyStatus())){
+            MenuItem entry=new MenuItem(name);entry.setOnAction(e->fetch(i.id(),d->action(d,name)));menu.getItems().add(entry);
+        }
+        footer.getChildren().add(menu);
+        if(admin)footer.getChildren().add(danger("Delete",()->fetch(i.id(),this::remove)));
+        footer.setPadding(new Insets(5,0,0,0));box.getChildren().add(footer);return box;
+    }
+    static String join(String... values){return Stream.of(values).filter(v->v!=null&&!v.isBlank()).collect(java.util.stream.Collectors.joining(" · "));}
+    void fetch(long id,Consumer<MaterialItemDetailDto> done){
+        load(()->api.getMaterialItem(cid,id,tenant,actor).orElseThrow(),done,"Material unavailable. Refresh the list.");
+    }
+    record Inputs(List<MaterialTypeDto> types,List<Location> locations,List<CaseTaskService.AssignableUserOption> users,
+                  List<MaterialRequestSummaryDto> requests,List<CaseLinkDto> links){}
+    void prepare(MaterialItemDetailDto item){
+        load(()->new Inputs(requests.listEffectiveMaterialTypes(tenant),activeLocations(),tasks.loadAssignableUsers(tenant),
+            item==null?requests.listMaterialRequests(cid,tenant):List.of(),item==null?cases.listCaseLinks(cid,tenant):List.of()),v->{
+                locations=v.locations();users=v.users();requestRows=v.requests();links=v.links();receipt(item,v.types());
+            },"Material request choices could not be loaded. Check access and retry.");
+    }
+    class Party {
+        final TextField manual=new TextField();
+        final VBox view=new VBox(5);
+        Integer contact,organization;
+        Party(Stage stage,Integer contactId,Integer orgId,String label,String text){
+            contact=contactId;organization=orgId;
+            manual.setPromptText("Name or other source");manual.setText(text);
+            var selected=new VBox(4);
+            if(label!=null)selected.getChildren().add(strong(label));
+            visible(manual,contact==null&&organization==null);
+            view.getChildren().addAll(selected,manual,row(btn("Contact or organization",()->{
+                var pick=chooser.showRequestedFromChooser(stage);if(pick==null)return;
+                contact=pick.contact()?pick.entityId().intValue():null;
+                organization=pick.organization()?pick.entityId().intValue():null;
+                manual.clear();visible(manual,false);
+                selected.getChildren().setAll(pick.contact()?new ContactCardFactory(id->{}).create(pick.contactModel(),ContactCardFactory.Variant.MINI):
+                    new OrganizationCardFactory(id->{}).create(pick.organizationModel(),OrganizationCardFactory.Variant.MINI));
+            }),btn("Clear",()->{contact=null;organization=null;selected.getChildren().clear();manual.clear();visible(manual,true);})));
+        }
+        String text(){return manual.isVisible()?manual.getText():null;}
+        boolean empty(){return contact==null&&organization==null&&(text()==null||text().isBlank());}
+    }
+    static Integer number(TextField field){
+        if(field.getText()==null||field.getText().isBlank())return null;
+        int n=Integer.parseInt(field.getText().trim());if(n<0)throw new NumberFormatException();return n;
+    }
+    static TextField value(Object o){return new TextField(o==null?"":o.toString());}
+    static TextArea notes(String text){var area=new TextArea(text==null?"":text);area.setPrefRowCount(3);area.setWrapText(true);return area;}
+    static <T> void select(ComboBox<T> box,java.util.function.Predicate<T> predicate){
+        box.setValue(box.getItems().stream().filter(predicate).findFirst().orElse(null));
+    }
+    static boolean available(Location l,String format){
+        return l.active()&&(l.kind().equals("BOTH")||format==null||l.kind().equals(digital(format)?"DIGITAL":"PHYSICAL"));
+    }
+    ColorCodedComboBox<Location> stores(String format){
+        var box=new ColorCodedComboBox<Location>(Location::name,Location::color);
+        box.getItems().setAll(locations.stream().filter(l->available(l,format)).toList());return box;
+    }
+    static void clearItemFields(TextField title,TextArea description,TextField detail,TextField condition,
+            TextField pages,TextField files,TextField qty,ComboBox<?> request,ComboBox<?> link,DatePicker start,
+            DatePicker end,ComboBox<String> completeness,ComboBox<String> copy){
+        title.clear();description.clear();detail.clear();condition.clear();pages.clear();files.clear();qty.setText("1");
+        request.setValue(null);link.setValue(null);start.setValue(null);end.setValue(null);
+        completeness.setValue("UNKNOWN");copy.setValue("UNKNOWN");
+    }
+    void receipt(MaterialItemDetailDto item,List<MaterialTypeDto> types){
+        boolean add=item==null;Sheet s=new Sheet(add?"Add Material":"Edit Material");
+        var title=value(add?null:item.name());title.setPromptText("e.g. Hospital records");
+        var kind=new ColorCodedComboBox<MaterialTypeDto>(MaterialTypeDto::name,MaterialTypeDto::color);
+        kind.getItems().setAll(types);
+        if(!add)select(kind,t->t.id()==item.materialTypeId());
+        var format=options(add?"PAPER":item.format(),"PAPER","ELECTRONIC_FILE","CD_DVD","EMAIL","PORTAL_ACCESS","PHYSICAL_OBJECT","OTHER");
+        var date=new DatePicker(LocalDate.now());
+        var receiver=CaseMaterialRequestsTabController.materialUser(s.stage);
+        receiver.setCandidates(users);receiver.setSelectedUser(users.stream().filter(u->u.id()==actor).findFirst().orElse(null));
+        var source=new Party(s.stage,add?null:item.sourceContactId(),add?null:item.sourceOrganizationId(),
+            add?null:join(item.sourceContactDisplayName(),item.sourceOrganizationName()),add?null:item.sourceText());
+        var store=stores(format.getValue());var detail=value(null);var description=notes(add?null:item.description());
+        var request=choices(requestRows,r->r.title()==null?"Request "+r.id():r.title());
+        var start=new DatePicker(add?null:item.relevantStartDate());var end=new DatePicker(add?null:item.relevantEndDate());
+        var completeness=options(add?"UNKNOWN":item.completeness(),"UNKNOWN","COMPLETE","PARTIAL","DUPLICATE","UNUSABLE","SUPERSEDED");
+        var qty=value(add?Integer.valueOf(1):item.quantityCount());var pages=value(add?null:item.pageCount());
+        var files=value(add?null:item.fileCount());var condition=value(add?null:item.physicalCondition());
+        var copy=options(add||item.copyKind()==null?"UNKNOWN":item.copyKind(),"UNKNOWN","ORIGINAL","COPY");
+        var link=choices(links,CaseLinkDto::displayName);
+        var physical=field("Physical condition",condition);var digitalFiles=field("File count",files);
+        Runnable adapt=()->{
+            boolean electronic=digital(format.getValue());
+            visible(physical,!electronic);visible(digitalFiles,electronic||"CD_DVD".equals(format.getValue()));
+            store.getItems().setAll(locations.stream().filter(l->available(l,format.getValue())).toList());
+            store.setValue(null);
+        };
+        format.valueProperty().addListener((o,a,b)->adapt.run());adapt.run();
+        s.body.getChildren().addAll(field("Title *",title),field("Material Type *",kind),field("Format",format));
+        if(add)s.body.getChildren().addAll(field("Date received",date),field("Received by",receiver));
+        s.body.getChildren().add(field("Received from",source.view));
+        if(add)s.body.getChildren().addAll(field("Storage location",store),field("Location details",detail));
+        s.body.getChildren().add(field("Description",description));
+        VBox extra=new VBox(8);
+        if(add)extra.getChildren().addAll(field("Associated Request",request),field("External link",link),
+            btn("Clear request and link",()->{request.setValue(null);link.setValue(null);}));
+        extra.getChildren().addAll(row(field("Relevant start",start),field("Relevant end",end)),
+            field("Completeness",completeness),field("Quantity",qty),field("Original or copy",copy),
+            field("Page count",pages),digitalFiles,physical);
+        var more=new TitledPane("Additional Details",extra);more.setExpanded(false);s.body.getChildren().add(more);
+        Consumer<Boolean> save=another->{
+            if(s.busy)return;
+            if(title.getText().isBlank()||kind.getValue()==null||date.getValue()==null||date.getValue().isAfter(LocalDate.now())){
+                s.feedback.setText("Enter a title, material type and valid receipt date.");return;
+            }
+            if(start.getValue()!=null&&end.getValue()!=null&&start.getValue().isAfter(end.getValue())){
+                s.feedback.setText("The end date must follow the start date.");return;
+            }
+            try{
+                int typeId=kind.getValue().id();String fmt=format.getValue();String name=title.getText().strip();
+                var n=number(qty);if(n!=null&&n==0)throw new NumberFormatException();
+                String from=source.empty()?"Unknown":source.text();
+                Integer fileCount=digitalFiles.isVisible()?number(files):null;
+                String state=physical.isVisible()?condition.getText():null;
+                if(add){
+                    if(request.getValue()!=null&&request.getValue().materialTypeId()!=typeId){
+                        s.feedback.setText("Choose a request with the same material type.");return;
+                    }
+                    var c=new CreateMaterialItemCommand(tenant,actor,cid,request.getValue()==null?null:request.getValue().id(),typeId,
+                        fmt,name,description.getText(),source.contact,source.organization,from,
+                        receiver.getSelectedUser()==null?actor:receiver.getSelectedUser().id(),date.getValue().atStartOfDay(),
+                        start.getValue(),end.getValue(),completeness.getValue(),n,number(pages),fileCount,detail.getText(),
+                        link.getValue()==null?null:Math.toIntExact(link.getValue().externalLinkId()),state,"IN_FIRM_CUSTODY",
+                        store.getValue()==null?null:store.getValue().id(),copy.getValue());
+                    s.run(()->api.createMaterialItem(c),saved->{
+                        if(!another)s.stage.close();
+                        else{
+                            clearItemFields(title,description,detail,condition,pages,files,qty,request,link,start,end,completeness,copy);
+                            more.setExpanded(false);
+                            s.feedback.setText(saved.materialNumber()+" saved");title.requestFocus();
+                        }
+                        refreshItems();
+                    },this::refreshItems);
+                }else{
+                    var c=new UpdateMaterialItemCommand(tenant,actor,cid,item.id(),typeId,fmt,name,description.getText(),
+                        source.contact,source.organization,from,start.getValue(),end.getValue(),completeness.getValue(),
+                        n,number(pages),fileCount,state,item.rowVer(),copy.getValue());
+                    s.run(()->api.updateMaterialItem(c),saved->{s.stage.close();refreshItems();},()->fetch(item.id(),this::prepare));
+                }
+            }catch(NumberFormatException error){s.feedback.setText("Use whole numbers and a quantity of at least one.");}
+        };
+        Button submit=main("Save",()->save.accept(false));submit.setDefaultButton(true);
+        if(add)s.show(submit,btn("Save & Add Another",()->save.accept(true)));else s.show(submit);
+        title.requestFocus();
+    }
+    void remove(MaterialItemDetailDto d){
+        if(!admin||!confirm(root.getScene().getWindow(),"Delete inventory record","This removes an incorrect entry. It does not record destruction."))return;
+        var c=new SoftDeleteMaterialItemCommand(tenant,actor,cid,d.id(),d.rowVer());
+        root.setDisable(true);
+        worker.submit(()->{
+            try{api.softDeleteMaterialItem(c);Platform.runLater(()->{if(root.getScene()!=null){root.setDisable(false);refreshItems();}});}
+            catch(RuntimeException ex){Platform.runLater(()->{root.setDisable(false);message.setText("Deletion failed or the record changed. Refresh before trying again.");});}
+        });
+    }
+    void action(MaterialItemDetailDto d,String name){
+        if(!actions(d.custodyStatus()).contains(name)&&!(name.equals("Move")&&STATES.contains(d.custodyStatus()))){
+            message.setText("Custody changed. Refresh and choose another action.");return;
+        }
+        if(name.equals("Move"))load(()->Map.entry(activeLocations(),cases.listCaseLinks(cid,tenant)),pair->{
+            locations=pair.getKey();links=pair.getValue();custody(d,name);
+        },"Locations unavailable. Retry Move.");
+        else if(name.equals("Check out")||name.equals("Correct custody"))
+            load(()->tasks.loadAssignableUsers(tenant),v->{users=v;custody(d,name);},"Employees unavailable.");
+        else custody(d,name);
+    }
+    void custody(MaterialItemDetailDto d,String name){
+        boolean move=name.equals("Move"),correct=name.equals("Correct custody"),destroy=name.equals("Record destruction");
+        boolean disposition=destroy||name.equals("Return")||name.equals("Release");
+        String target=switch(name){
+            case "Return"->"RETURNED";case "Release"->"RELEASED";case "Record destruction"->"DESTROYED";
+            case "Check out"->"CHECKED_OUT";case "Send to reviewer"->"WITH_REVIEWER";default->"IN_FIRM_CUSTODY";
+        };
+        Sheet s=new Sheet(move?"Move Material":name);
+        s.body.getChildren().add(strong(d.name()));
+        var store=stores(d.format());select(store,l->l.id().equals(d.storageLocationId()));
+        var details=value(d.storageLocation());var link=choices(links,CaseLinkDto::displayName);
+        select(link,l->Objects.equals(d.externalLinkId(),Math.toIntExact(l.externalLinkId())));
+        var preserve=new CheckBox("Keep current location");preserve.setSelected(true);
+        store.valueProperty().addListener((o,a,b)->preserve.setSelected(false));
+        if(move)s.body.getChildren().addAll(preserve,field("Storage location",store),field("Location details",details),field("External link",link),
+            btn("Clear location and link",()->{preserve.setSelected(false);store.setValue(null);link.setValue(null);details.clear();}));
+        var to=choices(STATES,MaterialWindows::pretty);to.setValue(target);
+        var employee=CaseMaterialRequestsTabController.materialUser(s.stage);employee.setCandidates(users);
+        Party party=new Party(s.stage,null,null,null,null);var due=new DatePicker();var reason=notes(null);
+        var date=new DatePicker(LocalDate.now());var method=options("IN_PERSON","IN_PERSON","MAIL","EMAIL","PHONE","FAX","PORTAL","OTHER");
+        var tracking=value(null);var notes=notes(null);
+        if(correct)s.body.getChildren().addAll(field("Corrected state",to),field("Reason *",reason));
+        if(disposition){
+            if(!destroy)s.body.getChildren().add(field("Recipient *",party.view));
+            else method.setValue("OTHER");
+            s.body.getChildren().addAll(field("Disposition date",date),field("Method",method));
+            if(!destroy)s.body.getChildren().add(field("Tracking number",tracking));
+            s.body.getChildren().add(field("Notes",notes));
+        }else if(!move){
+            var user=field("Employee *",employee);var reviewer=field("Reviewer *",party.view);var expected=field("Expected return",due);
+            s.body.getChildren().addAll(user,reviewer,expected);
+            Runnable adapt=()->{visible(user,to.getValue().equals("CHECKED_OUT"));visible(reviewer,to.getValue().equals("WITH_REVIEWER"));
+                visible(expected,user.isVisible()||reviewer.isVisible());};
+            to.valueProperty().addListener((o,a,b)->adapt.run());adapt.run();
+        }
+        Runnable save=()->{
+            Supplier<MaterialItemDetailDto> operation;
+            if(move){
+                var c=new ChangeMaterialItemLocationCommand(tenant,actor,cid,d.id(),details.getText(),
+                    link.getValue()==null?null:Math.toIntExact(link.getValue().externalLinkId()),d.rowVer(),
+                    preserve.isSelected()?d.storageLocationId():store.getValue()==null?null:store.getValue().id());
+                operation=()->api.changeMaterialItemLocation(c);
+            }else if(disposition){
+                if((!destroy&&party.empty())||date.getValue()==null||date.getValue().isBefore(d.receivedAt().toLocalDate())||date.getValue().isAfter(LocalDate.now())){
+                    s.feedback.setText("Check the recipient and disposition date.");return;
+                }
+                if(!confirm(s.stage,name,destroy?"Record physical destruction. The inventory record and history will remain.":"Record final disposition of this material."))return;
+                var when=date.getValue().atStartOfDay();if(when.isBefore(d.receivedAt()))when=d.receivedAt();
+                var c=new ReleaseOrReturnMaterialItemCommand(tenant,actor,cid,d.id(),target,when,party.contact,party.organization,
+                    party.text(),method.getValue(),notes.getText(),d.rowVer(),tracking.getText());
+                operation=()->api.releaseOrReturnMaterialItem(c);
+            }else{
+                boolean check=to.getValue().equals("CHECKED_OUT"),review=to.getValue().equals("WITH_REVIEWER");
+                if(check&&employee.getSelectedUser()==null||review&&party.empty()||correct&&reason.getText().isBlank()
+                    ||(check||review)&&due.getValue()!=null&&due.getValue().isBefore(LocalDate.now())){
+                    s.feedback.setText("Check the holder, return date and required fields.");return;
+                }
+                var c=new Transfer(tenant,actor,cid,d.id(),to.getValue(),check?employee.getSelectedUser().id():null,
+                    review?party.contact:null,review?party.organization:null,review?party.text():null,
+                    check||review?due.getValue():null,correct?reason.getText():null,d.rowVer());
+                operation=()->api.transfer(c);
+            }
+            s.run(operation,saved->{s.stage.close();refreshItems();},()->fetch(d.id(),this::detail));
+        };
+        s.show(destroy?danger(name,save):main(name,save));
+    }
+    String userName(Integer id){
+        if(id==null)return null;
+        return users.stream().filter(u->u.id()==id).map(CaseTaskService.AssignableUserOption::displayName).findFirst().orElse("User "+id);
+    }
+    void detail(MaterialItemDetailDto d){
+        load(()->tasks.loadAssignableUsers(tenant),people->{users=people;showRecord(d);},"Could not load the history directory.");
+    }
+    void showRecord(MaterialItemDetailDto d){
+        var s=new Sheet("Material details");var body=s.body;
+        var summary=rows.stream().filter(i->i.id()==d.id()).map(MaterialItemSummaryDto::card).filter(Objects::nonNull).findFirst().orElse(null);
+        body.getChildren().addAll(strong(d.name()),row(title(d.materialNumber()),btn("Copy number",()->{
+            var content=new javafx.scene.input.ClipboardContent();content.putString(d.materialNumber());
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        })),strong("General"));
+        info(body,"Type",d.materialTypeName());info(body,"Format",pretty(d.format()));info(body,"Description",d.description());
+        info(body,"Quantity",d.quantityCount());info(body,"Copy",pretty(d.copyKind()));info(body,"Condition",d.physicalCondition());
+        info(body,"Pages",d.pageCount());info(body,"Files",d.fileCount());info(body,"Completeness",pretty(d.completeness()));
+        body.getChildren().add(strong("Receipt"));
+        info(body,"Received",d.receivedAt());info(body,"By",d.receivedByDisplayName());
+        info(body,"From",join(d.sourceContactDisplayName(),d.sourceOrganizationName(),d.sourceText()));
+        info(body,"Relevant start",d.relevantStartDate());info(body,"Relevant end",d.relevantEndDate());
+        info(body,"Request",d.materialRequestTitle());body.getChildren().add(btn("Change request",()->changeRequest(s,d)));
+        body.getChildren().add(strong("Location and custody"));info(body,"Status",pretty(d.custodyStatus()));
+        info(body,"Location",join(summary==null?null:summary.location(),d.storageLocation()));
+        info(body,"Link",d.externalLinkDisplayName());info(body,"Holder",summary==null?d.holderText():summary.holder());
+        info(body,"Expected back",d.expectedReturnDate());
+        if(d.returnedOrReleasedAt()!=null){
+            body.getChildren().add(strong("Disposition"));info(body,"Date",d.returnedOrReleasedAt());
+            info(body,"Recipient",join(d.returnedOrReleasedToContactDisplayName(),d.returnedOrReleasedToOrganizationName(),d.returnedOrReleasedToText()));
+            info(body,"Recorded by",userName(d.dispositionByUserId()));info(body,"Method",pretty(d.returnReleaseMethod()));
+            info(body,"Tracking",d.trackingNumber());info(body,"Notes",d.returnReleaseNotes());
+        }
+        var events=new VBox(8);Button more=btn("Load history",()->{});
+        body.getChildren().addAll(strong("Custody history"),events,more);
+        more.setOnAction(e->history(s,d,events,more,0));s.show();more.fire();
+    }
+    void changeRequest(Sheet s,MaterialItemDetailDto d){
+        s.run(()->requests.listMaterialRequests(cid,tenant),all->{
+            var box=choices(all.stream().filter(r->r.materialTypeId()==d.materialTypeId()).toList(),
+                r->r.title()==null?"Request "+r.id():r.title());
+            s.body.getChildren().setAll(field("Associated Request",box));
+            s.footer.getChildren().setAll(main("Link request",()->{
+                if(box.getValue()==null)return;
+                var c=new LinkMaterialItemToRequestCommand(tenant,actor,cid,d.id(),box.getValue().id(),d.rowVer());
+                s.run(()->api.linkMaterialItemToRequest(c),r->{s.stage.close();refreshItems();},()->fetch(d.id(),this::detail));
+            }),btn("Cancel",s.stage::close));
+            if(d.materialRequestId()!=null)s.footer.getChildren().add(btn("Unlink request",()->{
+                var c=new UnlinkMaterialItemFromRequestCommand(tenant,actor,cid,d.id(),d.rowVer());
+                s.run(()->api.unlinkMaterialItemFromRequest(c),r->{s.stage.close();refreshItems();},()->fetch(d.id(),this::detail));
+            }));
+        },this::refreshItems);
+    }
+    static String prop(com.google.gson.JsonObject obj,String key){
+        return obj.has(key)&&!obj.get(key).isJsonNull()?obj.get(key).getAsString():null;
+    }
+    static String ref(com.google.gson.JsonObject o,String key,String label){
+        String value=prop(o,key);return value==null?null:label+" "+value;
+    }
+    String snapshot(String json){
+        if(json==null||json.isBlank())return "";
+        var o=com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        String user=prop(o,"HolderUserId");
+        return join(pretty(prop(o,"CustodyStatus")),prop(o,"LocationName"),prop(o,"StorageLocation"),
+            user==null?null:userName(Integer.valueOf(user)),prop(o,"HolderText"),ref(o,"HolderContactId","Contact"),
+            ref(o,"HolderOrganizationId","Organization"),ref(o,"ExternalLinkId","Link"));
+    }
+    void history(Sheet s,MaterialItemDetailDto d,VBox events,Button more,long after){
+        s.run(()->api.history(cid,d.id(),tenant,after),batch->{
+            if(batch.isEmpty()&&after==0)events.getChildren().add(muted("No recorded custody events."));
+            for(var event:batch){
+                var cell=surface();cell.getChildren().addAll(strong(pretty(event.type())),muted(event.effectiveAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"))+" · "+userName(event.actor())));
+                try{
+                    info(cell,"Before",snapshot(event.previousState()));info(cell,"After",snapshot(event.newState()));
+                    var o=com.google.gson.JsonParser.parseString(event.newState()).getAsJsonObject();
+                    info(cell,"Expected back",prop(o,"ExpectedReturnDate"));info(cell,"Method",pretty(prop(o,"ReturnReleaseMethod")));
+                    info(cell,"Recipient",join(prop(o,"ReturnedOrReleasedToText"),ref(o,"ReturnedOrReleasedToContactId","Contact"),ref(o,"ReturnedOrReleasedToOrganizationId","Organization")));
+                    info(cell,"Tracking",prop(o,"TrackingNumber"));info(cell,"Notes",prop(o,"ReturnReleaseNotes"));
+                    if("CORRECTION".equals(event.type())){info(cell,"Reason",prop(o,"CorrectionReason"));info(cell,"Corrects event",event.correctsEventId());}
+                }catch(RuntimeException malformed){cell.getChildren().add(muted("Event details unavailable."));}
+                events.getChildren().add(cell);
+            }
+            visible(more,batch.size()==100);
+            if(batch.size()==100){more.setText("More history");more.setOnAction(e->history(s,d,events,more,batch.get(99).eventId()));}
+        },this::refreshItems);
+    }
 }
-
-final class MaterialItemForm extends Dialog<MaterialItemForm.Values>{record Values(Long requestId,int type,String format,String name,String description,Integer contact,Integer org,String sourceText,int receivedBy,LocalDateTime receivedAt,LocalDate start,LocalDate end,String completeness,Integer qty,Integer pages,Integer files,String storage,Integer externalLink,String condition,String custody){MaterialItemServicePort.CreateMaterialItemCommand create(int t,int a,long c){return new MaterialItemServicePort.CreateMaterialItemCommand(t,a,c,requestId,type,format,name,description,contact,org,sourceText,receivedBy,receivedAt,start,end,completeness,qty,pages,files,storage,externalLink,condition,custody);} MaterialItemServicePort.UpdateMaterialItemCommand update(int t,int a,long c,long id,byte[] rv){return new MaterialItemServicePort.UpdateMaterialItemCommand(t,a,c,id,type,format,name,description,contact,org,sourceText,start,end,completeness,qty,pages,files,condition,rv);}} MaterialItemForm(MaterialItemDetailDto e,List<MaterialTypeDto> types,List<MaterialRequestSummaryDto> reqs,int actor){setTitle(e==null?"New Material":"Edit Material Metadata"); ComboBox<MaterialTypeDto> type=new ComboBox<>();type.getItems().setAll(types);type.setConverter(new javafx.util.StringConverter<>(){public String toString(MaterialTypeDto x){return x==null?"":x.name();}public MaterialTypeDto fromString(String s){return null;}}); if(e!=null)type.getSelectionModel().select(types.stream().filter(x->x.id()==e.materialTypeId()).findFirst().orElse(null));else type.getSelectionModel().selectFirst(); ComboBox<MaterialRequestSummaryDto> rq=new ComboBox<>();rq.getItems().setAll(reqs);rq.setConverter(new javafx.util.StringConverter<>(){public String toString(MaterialRequestSummaryDto x){return x==null?"No linked request":nvl(x.title(),"Request #"+x.id());}public MaterialRequestSummaryDto fromString(String s){return null;}}); if(e!=null)rq.getSelectionModel().select(reqs.stream().filter(x->Objects.equals(x.id(),e.materialRequestId())).findFirst().orElse(null)); TextField name=new TextField(e==null?"":nvl(e.name(),"")),format=new TextField(e==null?"PAPER":nvl(e.format(),"")),contact=new TextField(e==null?"":val(e.sourceContactId())),org=new TextField(e==null?"":val(e.sourceOrganizationId())),qty=new TextField(e==null?"":val(e.quantityCount())),pages=new TextField(e==null?"":val(e.pageCount())),files=new TextField(e==null?"":val(e.fileCount())),storage=new TextField(e==null?"":nvl(e.storageLocation(),"")),external=new TextField(e==null?"":val(e.externalLinkId())),condition=new TextField(e==null?"":nvl(e.physicalCondition(),"")); TextArea desc=new TextArea(e==null?"":nvl(e.description(),"")),source=new TextArea(e==null?"":nvl(e.sourceText(),"")); DatePicker rec=new DatePicker(e==null?LocalDate.now():toDate(e.receivedAt())),start=new DatePicker(e==null?null:e.relevantStartDate()),end=new DatePicker(e==null?null:e.relevantEndDate()); ChoiceBox<String> comp=new ChoiceBox<>();comp.getItems().setAll("UNKNOWN","COMPLETE","PARTIAL");comp.setValue(nvl(e==null?null:e.completeness(),"UNKNOWN")); ChoiceBox<String> custody=new ChoiceBox<>();custody.getItems().setAll("IN_FIRM_CUSTODY","RETURNED","RELEASED");custody.setValue(nvl(e==null?null:e.custodyStatus(),"IN_FIRM_CUSTODY")); GridPane g=grid();int r=0;add(g,r++,"Identity: Material Type *",type);add(g,r++,"Identity: Name *",name);add(g,r++,"Identity: Format *",format);add(g,r++,"Optional associated Material Request",rq);add(g,r++,"Source Contact selector",contact);add(g,r++,"Source Organization selector",org);add(g,r++,"Controlled free-text source",source);add(g,r++,"Received-by user *",new Label("Current user #"+actor));add(g,r++,"Received date/time *",rec);add(g,r++,"Relevant start",start);add(g,r++,"Relevant end",end);add(g,r++,"Completeness",comp);add(g,r++,"Quantity count",qty);add(g,r++,"Page count",pages);add(g,r++,"File count",files);add(g,r++,"Storage location (not a file upload)",storage);add(g,r++,"ExternalLink reference selector",external);add(g,r++,"Physical condition",condition);add(g,r++,"Initial custody status",custody);add(g,r++,"Description",desc);getDialogPane().setContent(new ScrollPane(g));getDialogPane().getButtonTypes().addAll(ButtonType.OK,ButtonType.CANCEL);setResultConverter(bt->bt==ButtonType.OK?new Values(rq.getValue()==null?null:rq.getValue().id(),type.getValue().id(),trim(format.getText()),trim(name.getText()),trim(desc.getText()),num(contact),num(org),trim(source.getText()),actor,at(rec.getValue()),start.getValue(),end.getValue(),comp.getValue(),nonneg(qty),nonneg(pages),nonneg(files),trim(storage.getText()),num(external),trim(condition.getText()),custody.getValue()):null);} }
 
 final class MaterialsUi { private MaterialsUi(){}
     static Label title(String s){Label l=new Label(s);l.setStyle("-fx-font-size:16px;-fx-font-weight:bold;");return l;} static Label strong(String s){Label l=new Label(s);l.setStyle("-fx-font-weight:bold;");l.setWrapText(true);return l;} static Label muted(String s){Label l=new Label(s);l.setStyle("-fx-opacity:.75;");l.setWrapText(true);return l;} static Label pill(String s){Label l=new Label(s);l.getStyleClass().add("shale-status-pill");return l;} static Label line(String k,String v){Label l=new Label(k+": "+v);l.setWrapText(true);return l;} static Label text(String k,String v){return line(k,nvl(v,"Not provided"));} static Button primary(String s){return ActionButtonFactory.primary(s,null);} static VBox card(){VBox v=new VBox(6);v.setPadding(new Insets(10));v.getStyleClass().addAll("shale-card","entity-card");return v;} static VBox section(Label t,Button b,Label s,VBox list){HBox h=new HBox(8,t,new Region(),b);HBox.setHgrow(h.getChildren().get(1),Priority.ALWAYS);h.setAlignment(Pos.CENTER_LEFT);ScrollPane sp=new ScrollPane(list);sp.setFitToWidth(true);VBox v=new VBox(10,h,s,sp);VBox.setVgrow(sp,Priority.ALWAYS);v.setPadding(new Insets(10));v.getStyleClass().add("shale-surface-section");return v;} static VBox section(Label t,Label s,VBox list){ScrollPane sp=new ScrollPane(list);sp.setFitToWidth(true);VBox v=new VBox(10,t,s,sp);VBox.setVgrow(sp,Priority.ALWAYS);v.setPadding(new Insets(10));v.getStyleClass().add("shale-surface-section");return v;} static void show(Label l,String s){l.setText(s);l.setVisible(true);l.setManaged(true);} static void hide(Label l){l.setVisible(false);l.setManaged(false);} static Dialog<Void> dialog(String t){Dialog<Void>d=new Dialog<>();d.setTitle(t);d.getDialogPane().setPrefSize(720,620);return d;} static void button(Dialog<?>d,ButtonType t,Runnable r){Node n=d.getDialogPane().lookupButton(t);n.addEventFilter(javafx.event.ActionEvent.ACTION,e->{e.consume();r.run();});} static String trim(String s){return s==null?null:s.trim();} static String nvl(String s,String v){return s==null||s.isBlank()?v:s;} static String fmt(LocalDateTime t){return t==null?"Not set":t.format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"));} static String fmt(LocalDate d){return d==null?"Not set":d.toString();} static String source(String c,String o,String t){return nvl(c,nvl(o,nvl(t,"Not provided")));} static String val(Object o){return o==null?"—":o.toString();} static Integer num(TextField f){try{String s=f.getText();return s==null||s.isBlank()?null:Integer.valueOf(s.trim());}catch(Exception e){return null;}} static Integer nonneg(TextField f){Integer n=num(f);return n==null?null:Math.max(0,n);} static LocalDateTime at(LocalDate d){return d==null?null:d.atStartOfDay();} static LocalDate toDate(LocalDateTime d){return d==null?null:d.toLocalDate();} static GridPane grid(){GridPane g=new GridPane();g.setHgap(10);g.setVgap(8);g.setPadding(new Insets(12));ColumnConstraints labels=new ColumnConstraints(132,132,132);labels.setHgrow(Priority.NEVER);ColumnConstraints controls=new ColumnConstraints();controls.setHgrow(Priority.ALWAYS);controls.setFillWidth(true);g.getColumnConstraints().setAll(labels,controls);return g;} static void add(GridPane g,int r,String label,Node n){Label l=new Label(label);l.setWrapText(false);l.setMinWidth(Region.USE_PREF_SIZE);g.add(l,0,r);g.add(n,1,r);}

@@ -35,6 +35,7 @@ public interface UiRuntimeBridge {
 		void revoke(UUID sessionId);
 	}
 	/** Empty unless the authenticated desktop has an enrolled server session. Server authorization remains authoritative. */
+	default Optional<com.shale.core.service.MaterialItemServicePort> materials() { return Optional.empty(); }
 	default Optional<AdminSessionManagement> adminSessionManagement() { return Optional.empty(); }
 
 	interface WorkstationAutomaticUpdates {

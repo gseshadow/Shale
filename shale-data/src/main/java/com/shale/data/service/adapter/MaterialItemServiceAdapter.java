@@ -22,6 +22,9 @@ public final class MaterialItemServiceAdapter implements MaterialItemServicePort
     public List<Location> locations(int tenant,int actor,boolean admin,Integer id,int offset){
         return dao.locations(tenant,actor,admin,id,offset);
     }
+    public List<Location> selections(long caseId,int tenant,int actor,int offset){
+        return dao.locations(tenant,actor,false,null,offset);
+    }
     public int saveLocation(int tenant,int actor,Location value){return dao.saveLocation(tenant,actor,value);}
     public List<MaterialItemSummaryDto> search(long caseId,int tenant,Search filter){
         if(readAuditSink==null) throw new IllegalStateException("Read auditing required");
