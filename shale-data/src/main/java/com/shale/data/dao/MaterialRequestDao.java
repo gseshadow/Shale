@@ -301,6 +301,68 @@ public final class MaterialRequestDao {
     static void validateInterval(Integer days){if(days!=null&&(days<1||days>365))throw new IllegalArgumentException("Follow-up interval must be between 1 and 365 days.");}
 
     private void validateUpdateRefs(Connection con,UpdateMaterialRequestCommand c)throws SQLException{requireExists(con,"dbo.Cases","Id=? AND ShaleClientId=? AND ISNULL(IsDeleted,0)=0",c.caseId(),c.shaleClientId());validateMaterialType(con,c.shaleClientId(),c.materialTypeId());if(c.requestedByUserId()!=null)validateUser(con,c.shaleClientId(),c.requestedByUserId());if(c.assignedToUserId()!=null)validateUser(con,c.shaleClientId(),c.assignedToUserId());if(c.requestedFromContactId()!=null)requireExists(con,"dbo.Contacts","Id=? AND ShaleClientId=? AND ISNULL(IsDeleted,0)=0",c.requestedFromContactId(),c.shaleClientId());if(c.requestedFromOrganizationId()!=null)requireExists(con,"dbo.Organizations","Id=? AND ShaleClientId=? AND ISNULL(IsDeleted,0)=0",c.requestedFromOrganizationId(),c.shaleClientId());}
+    // Caller owns the receipt transaction. Only canonical keys may select a fulfillment target.
+    byte[] applyReceipt(Connection con,com.shale.core.service.MaterialItemServicePort.Receive receipt) throws SQLException {
+        var c=receipt.item();
+        int tenant=c.shaleClientId(),actor=c.actorUserId();
+        long id=c.materialRequestId(),caseId=c.caseId();
+        String old;
+        try(var ps=con.prepareStatement("""
+                SELECT Status,RowVer,MaterialTypeId FROM dbo.MaterialRequests WITH(UPDLOCK,HOLDLOCK)
+                WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0
+                """)){
+            ps.setInt(1,tenant);ps.setLong(2,caseId);ps.setLong(3,id);
+            try(var rs=ps.executeQuery()){
+                if(!rs.next() || rs.getInt(3)!=c.materialTypeId()) throw new IllegalArgumentException("Invalid request");
+                old=norm(rs.getString(1));
+                if(!Arrays.equals(receipt.requestVersion(),rs.getBytes(2)) || isTerminal(old) || "FULLY_RECEIVED".equals(old))
+                    throw new IllegalStateException("Request changed");
+            }
+        }
+        String target=receipt.choice().requestStatus().orElse(null);
+        if(target==null) return receipt.requestVersion();
+        String key=target.toLowerCase(Locale.ROOT),display;
+        try(var ps=con.prepareStatement("""
+                SELECT TOP(1) Name,IsActive,IsDeleted FROM dbo.RequestStatuses WITH(HOLDLOCK)
+                WHERE SystemKey=? AND (ShaleClientId=? OR ShaleClientId IS NULL)
+                ORDER BY CASE WHEN ShaleClientId=? THEN 0 ELSE 1 END,Id
+                """)){
+            ps.setString(1,key);ps.setInt(2,tenant);ps.setInt(3,tenant);
+            try(var rs=ps.executeQuery()){
+                if(!rs.next()||!rs.getBoolean(2)||rs.getBoolean(3))throw new IllegalArgumentException("Fulfillment unavailable");
+                display=rs.getString(1);
+            }
+        }
+        var now=databaseNow(con);
+        try(var ps=con.prepareStatement("""
+                UPDATE dbo.MaterialRequests SET Status=?,FirstReceivedAt=COALESCE(FirstReceivedAt,?),
+                FullyReceivedAt=CASE WHEN ?='FULLY_RECEIVED' THEN ? ELSE NULL END,
+                NextFollowUpAt=CASE WHEN ?='FULLY_RECEIVED' THEN NULL ELSE NextFollowUpAt END,
+                UpdatedAt=?,UpdatedByUserId=?
+                WHERE ShaleClientId=? AND CaseId=? AND Id=? AND RowVer=? AND IsDeleted=0
+                """)){
+            ps.setString(1,target);ps.setTimestamp(2,Timestamp.valueOf(c.receivedAt()));ps.setString(3,target);
+            ps.setTimestamp(4,Timestamp.valueOf(c.receivedAt()));ps.setString(5,target);
+            ps.setTimestamp(6,Timestamp.valueOf(now));ps.setInt(7,actor);ps.setInt(8,tenant);ps.setLong(9,caseId);
+            ps.setLong(10,id);ps.setBytes(11,receipt.requestVersion());
+            if(ps.executeUpdate()!=1) throw new IllegalStateException("Request changed");
+        }
+        if(!target.equals(old)){
+            appendStatusUpdate(con,tenant,caseId,id,"SYSTEM_CHANGE","STATUS","Status changed to "+display+".",
+                    new StatusSemantic(key,target),display,actor,now);
+            CaseTimelineWriter.append(con,caseId,tenant,actor,CaseTimelineWriter.MATERIAL_REQUEST_STATUS_CHANGED,
+                    "changed Material Request status","to "+display);
+        }
+        audit(con,tenant,actor,EntityActionAuditEvent.Action.UPDATED,id,caseId,null);
+        try(var ps=con.prepareStatement("SELECT RowVer FROM dbo.MaterialRequests WHERE ShaleClientId=? AND CaseId=? AND Id=?")){
+            ps.setInt(1,tenant);ps.setLong(2,caseId);ps.setLong(3,id);
+            try(var rs=ps.executeQuery()){
+                if(!rs.next()) throw new IllegalStateException("Request changed");
+                return rs.getBytes(1);
+            }
+        }
+    }
+
     record StatusSemantic(String systemKey,String persistedStatus) {}
     record ClosureValues(LocalDateTime closedAt,Integer closedByUserId,String closureReason) {}
     private StatusSemantic resolveStatusSemantic(Connection con,int tenant,String suppliedStatus)throws SQLException{

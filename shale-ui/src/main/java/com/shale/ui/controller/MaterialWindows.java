@@ -18,6 +18,7 @@ import java.util.function.*;
 import static com.shale.ui.controller.MaterialsUi.*;
 
 class MaterialWindows {
+    Supplier<Window> ownerOverride;
     final MaterialItemServicePort api;
     final int tenant,actor;
     final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
@@ -54,7 +55,10 @@ class MaterialWindows {
                 T result=work.get();
                 Platform.runLater(()->{if(current(disposed,generation,ticket)){message.setText("");success.accept(result);}});
             }catch(RuntimeException ex){
-                Platform.runLater(()->{if(current(disposed,generation,ticket)) message.setText(error);});
+                Platform.runLater(()->{if(current(disposed,generation,ticket)){
+                    if(ownerOverride!=null)AppDialogs.showError(ownerOverride.get(),"Receive Materials",error);
+                    else message.setText(error);
+                }});
             }
         });
     }
@@ -116,15 +120,18 @@ class MaterialWindows {
         final Stage stage;
         final VBox body=new VBox(10);
         final FlowPane footer=row();
+        final VBox pinned=new VBox(4);
         final Label feedback=muted("");
         boolean busy;
         Sheet(String heading){
-            stage=AppDialogs.createModalStage(root.getScene().getWindow(),heading);
+            stage=AppDialogs.createModalStage(ownerOverride==null?root.getScene().getWindow():ownerOverride.get(),heading);
             windows.add(stage);
             stage.setOnHidden(e->windows.remove(stage));
             stage.setOnCloseRequest(e->{if(busy)e.consume();});
             body.setPadding(new javafx.geometry.Insets(12));body.setMinWidth(0);
-            VBox layout=new VBox(8,scroll(body),feedback,footer);
+            feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
+            pinned.managedProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(pinned.getChildren()));
+            VBox layout=new VBox(6,scroll(body),feedback,pinned,footer);
             footer.setPadding(new javafx.geometry.Insets(8));
             VBox.setVgrow(layout,Priority.ALWAYS);
             VBox shell=AppDialogs.createSecondaryWindowShell(stage,heading,()->{if(!busy)stage.close();},layout);
@@ -137,12 +144,12 @@ class MaterialWindows {
             stage.setScene(scene);
             scene.setOnKeyPressed(e->{if(!busy&&e.getCode()==javafx.scene.input.KeyCode.ESCAPE)stage.close();});
         }
-        void show(Node... buttons){
+        void show(Node... buttons){configure(buttons);stage.show();}
+        void configure(Node... buttons){
             footer.getChildren().setAll(buttons);
             footer.getChildren().add(btn(buttons.length==0?"Close":"Cancel",stage::close));
-            stage.show();
         }
-        void busy(boolean value){busy=value;footer.setDisable(value);body.setDisable(value);}
+        void busy(boolean value){busy=value;footer.setDisable(value);body.setDisable(value);pinned.setDisable(value);}
         <T> void run(Supplier<T> operation,Consumer<T> success,Runnable reload){
             if(busy||disposed)return;
             busy(true);feedback.setText("Working…");

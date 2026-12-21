@@ -29,6 +29,22 @@ public interface MaterialItemServicePort {
             };
         }
     }
+    record Receive(CreateMaterialItemCommand item,UUID token,byte[] requestVersion,FulfillmentChoice choice) {
+        public Receive {
+            if(item==null || token==null) throw new IllegalArgumentException("Missing receipt");
+            if(choice==null) choice=FulfillmentChoice.UNCHANGED;
+            if(item.materialRequestId()==null && choice!=FulfillmentChoice.UNCHANGED)
+                throw new IllegalArgumentException("A request is required for fulfillment");
+            if(item.materialRequestId()!=null && (requestVersion==null || requestVersion.length!=8))
+                throw new IllegalArgumentException("Reload the request");
+        }
+    }
+    record Receipt(long id,byte[] requestVersion,boolean replayed) {
+        public String materialNumber(){return String.format(Locale.ROOT,"MAT-%06d",id);}
+    }
+    record RequestCount(long requestId,int count){}
+    Receipt receive(Receive command);
+    List<RequestCount> requestCounts(long caseId,int tenant);
     record CustodyEvent(long eventId,String type,LocalDateTime effectiveAt,LocalDateTime recordedAt,int actor,Long correctsEventId,String previousState,String newState) {}
     record Transfer(int tenant,int actor,long caseId,long id,String status,Integer user,Integer contact,Integer organization,String holder,LocalDate expectedReturn,String correctionReason,byte[] version) {}
     MaterialItemDetailDto transfer(Transfer command);

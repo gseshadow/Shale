@@ -102,6 +102,12 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
     public MaterialItemDetailDto releaseOrReturnMaterialItem(ReleaseOrReturnMaterialItemCommand c){
         return call(path(c.caseId())+"releaseOrReturnMaterialItem",c,MaterialItemDetailDto.class);
     }
+    public Receipt receive(Receive command){
+        return call(path(command.item().caseId())+"receive",command,Receipt.class);
+    }
+    public List<RequestCount> requestCounts(long caseId,int tenant){
+        return List.of(call(path(caseId)+"request-counts",null,RequestCount[].class));
+    }
     public MaterialItemDetailDto transfer(Transfer c){
         return call(path(c.caseId())+"transfer",c,MaterialItemDetailDto.class);
     }
