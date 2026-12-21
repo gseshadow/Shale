@@ -67,7 +67,12 @@ OFF and fresh worker proof. The OFF-gated, transactional DDL binds six exact
 procedure states, including the production reserve CRLF representation.
 Attestation requires the success line for 19 configured SQL inputs.
 SqlOn binds the attestation to the current OFF control revision. Verify
-confirms the active artifact and fresh nonce-bound worker. Complete the
+confirms the active artifact and fresh nonce-bound worker. After an app
+settings or startup-pointer change, the runner reads the management and
+SQL state, waits for the expected startup within the existing bound, and
+requires a fresh worker proof and final route and SQL readbacks before
+recording completion. An unresolved startup remains an incomplete intent.
+Complete the
 scheduled verification and synthetic functional acceptance from the main
 runbook before recording acceptance.
 

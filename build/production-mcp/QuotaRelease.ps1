@@ -124,9 +124,13 @@ function Read-QuotaWorker([string]$Name,[string]$Expected) {
     @{Instance=$instance;Process=$m.Groups[3].Value;SHA256=$Expected}
 }
 
-function Test-QuotaGate($Rule) {
+function Test-QuotaGate($Rule,[switch]$DeferServingReadback) {
     $api=Get-ReleaseApi
-    Assert-ReleaseApi $Rule[0] $Rule[1]
+    if ($DeferServingReadback) {
+        if ($api.App -cne $Rule[0] -or ($Rule[1] -and $api.Artifact -cne $Rule[1])) { throw 'APP_STATE_DRIFT' }
+    } else {
+        Assert-ReleaseApi $Rule[0] $Rule[1]
+    }
     $null=Get-QuotaInstance
     $sql=Read-QuotaCatalog
     Assert-QuotaCatalog $sql $Rule[2]
@@ -154,7 +158,9 @@ function Get-QuotaPostcondition([string]$Action,$Intent) {
         {$_ -cin @('SqlOn','RestoreSqlOn')} { $rule[3]=$true }
         {$_ -cin @('AppOn','RestoreAppOn')} { $rule[0]='ON' }
     }
-    $live=Test-QuotaGate $rule
+    # The settings and pointer can converge before the serving JVM exits.
+    $waitForWorker=$Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff')
+    $live=Test-QuotaGate $rule -DeferServingReadback:$waitForWorker
     if ($Action -cin @('SqlOff','RecoverSqlOff','SqlOn','RestoreSqlOn')) {
         if ($live.Control.ProductVersion -ceq $Intent.Control.ProductVersion) { throw 'QUOTA_CONTROL_REVISION_NOT_ADVANCED' }
     } elseif ($live.Control.ProductVersion -cne $Intent.Control.ProductVersion) { throw 'QUOTA_CONTROL_REVISION_DRIFT' }
@@ -162,15 +168,22 @@ function Get-QuotaPostcondition([string]$Action,$Intent) {
         (Get-ReleaseJarHash $plan.CandidateName -AllowMissing) -cne 'ABSENT')) { throw 'QUOTA_UPLOAD_READBACK_REFUSED' }
     if ($Action -ceq 'Promote' -and ((Get-ReleaseJarHash $transfer -AllowMissing) -cne 'ABSENT' -or
         (Get-ReleaseJarHash $plan.CandidateName) -cne $plan.CandidateSHA256)) { throw 'QUOTA_PROMOTION_READBACK_REFUSED' }
-    if ($Action -cin @('Switch','RestoreApi','AppOn','RestoreAppOn','AppOff','RecoverAppOff')) {
+    if ($waitForWorker) {
         $script:offOffsets=$Intent.Offsets | ConvertFrom-Json -AsHashtable
         $script:activationOffsets=$script:offOffsets
         Wait-PilotBoot ($rule[0] -ceq 'ON') -FailOnFatal -AllowWarmup
-        $live.Worker=Read-QuotaWorker $live.Api.Jar $live.Api.SHA256
-        if ($live.Worker.Instance -ceq $Intent.Worker.Instance -and $live.Worker.Process -ceq $Intent.Worker.Process) {
+        $worker=Read-QuotaWorker $live.Api.Jar $live.Api.SHA256
+        if ($worker.Instance -ceq $Intent.Worker.Instance -and $worker.Process -ceq $Intent.Worker.Process) {
             throw 'QUOTA_PRIOR_WORKER_STILL_SERVING'
         }
-        Assert-ReleaseApi $rule[0] $rule[1]
+        $confirmed=Test-QuotaGate $rule
+        if ($confirmed.Api.Jar -cne $live.Api.Jar -or $confirmed.Api.SHA256 -cne $worker.SHA256) { throw 'STARTUP_POINTER_DRIFT' }
+        if ($confirmed.Control.ProductVersion -cne $Intent.Control.ProductVersion) { throw 'QUOTA_CONTROL_REVISION_DRIFT' }
+        if ((Get-QuotaFingerprint $confirmed.Sql.Fingerprints) -cne (Get-QuotaFingerprint $live.Sql.Fingerprints)) {
+            throw 'QUOTA_CATALOG_DRIFT_OR_MIXED'
+        }
+        $confirmed.Worker=$worker
+        return $confirmed
     }
     return $live
 }

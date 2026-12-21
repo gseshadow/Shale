@@ -25,7 +25,8 @@ function Check-Denial([scriptblock]$Command,[string]$Code) {
 function Reset-Probe {
     $receipt.Clear()
     $script:probe=@{App='ON';Artifact='Original';Variant='BASELINE';Enabled=$true;Version=('0'*16);Transfer='ABSENT';Final='ABSENT'
-        Writes=0;Mode='Normal';Response='';WrongLineEndings=$false;CatalogMixed=$false;PointerDrift=$false}
+        Writes=0;Mode='Normal';Response='';WrongLineEndings=$false;CatalogMixed=$false;PointerDrift=$false
+        BootTest=$false;Booted=$false;BootFailure=$false;StaleWorker=$false;DriftAfterWait=$false;RouteMismatch=$false;WorkerProofs=0;HttpChecks=0}
     $plan.BaselineFingerprint=Get-QuotaFingerprint (Read-QuotaCatalog).Fingerprints
     $plan.OriginalVersion=$probe.Version
 }
@@ -46,6 +47,11 @@ function Get-ReleaseApi {
     @{App=$probe.App;Artifact=$probe.Artifact;Jar='shale-probe.jar';SHA256=$pins.Candidate}
 }
 function Assert-ReleaseApi($App,$Artifact) {
+    if ($probe.BootTest) {
+        if (-not $probe.Booted) { throw 'PREMATURE_HTTP_CHECK' }
+        $probe.HttpChecks++
+        if ($probe.RouteMismatch) { throw 'SYNTHETIC_POST_BOOT_ROUTE_MISMATCH' }
+    }
     $api=Get-ReleaseApi
     if($api.App -cne $App -or ($Artifact -and $api.Artifact -cne $Artifact)){throw 'APP_STATE_DRIFT'}
 }
@@ -57,7 +63,20 @@ function Read-Controls {
 function Read-Catalog { 'V2' }
 function Open-ReleaseSql {}
 function Read-Host($Prompt) { $probe.Response }
-function Read-QuotaWorker($Jar,$Expected) { @{Instance='synthetic-instance';Process='11:11';SHA256=$Expected} }
+function Wait-PilotBoot([bool]$Enabled,[switch]$FailOnFatal,[switch]$AllowWarmup) {
+    if ($Enabled -ne ($probe.App -ceq 'ON') -or -not $FailOnFatal -or -not $AllowWarmup -or
+        $script:activationOffsets['test-offset'] -ne 1 -or $script:offOffsets['test-offset'] -ne 1) {
+        throw 'WRONG_BOOT_MODE'
+    }
+    if ($probe.BootFailure) { throw 'RESIDENT_STARTUP_OR_OFF_TIMEOUT' }
+    $probe.Booted=$true
+    if ($probe.DriftAfterWait) { $probe.Version='1'*16 }
+}
+function Read-QuotaWorker($Jar,$Expected) {
+    if ($probe.BootTest -and -not $probe.Booted) { throw 'PREMATURE_WORKER_PROOF' }
+    $probe.WorkerProofs++
+    @{Instance='synthetic-instance';Process=$(if($probe.StaleWorker){'10:10'}else{'11:11'});SHA256=$Expected}
+}
 function Send-ReleaseJarTransfer($Name) {
     $probe.Writes++;$probe.Transfer=$pins.Candidate
     if($probe.Mode -ceq 'Lost'){throw 'SYNTHETIC_ACK_LOST'}
@@ -140,6 +159,41 @@ foreach($action in 'Upload','Promote','MigrateSql','RestoreSql') {
     if ((Invoke-QuotaReconcile $action).Result -cne 'VERIFIED' -or $probe.Writes -ne 1) { throw 'RECONCILIATION_MUTATED' }
     Check-Denial { Invoke-QuotaOperation $action } 'QUOTA_PREVIOUS_ATTEMPT_RECONCILE'
 }
+
+# Exercise both directions and the pointer stages while endpoint responses still reflect the old worker.
+foreach ($action in 'AppOff','RecoverAppOff','AppOn','RestoreAppOn','Switch','RestoreApi') {
+    Reset-Probe
+    $probe.App=if($action -cin @('AppOn','RestoreAppOn')){'ON'}else{'OFF'}
+    $probe.Artifact=if($action -cin @('AppOn','Switch')){'Candidate'}else{'Original'}
+    $probe.Variant=if($action -ceq 'AppOn'){'UPDATED'}else{'BASELINE'}
+    $probe.Enabled=$action -cnotin @('Switch','RestoreApi')
+    $probe.BootTest=$true
+    $intent=@{Offsets='{"test-offset":1}';Worker=@{Instance='synthetic-instance';Process='10:10'};Control=(Read-Controls)}
+
+    $probe.BootFailure=$true
+    Check-Denial { Get-QuotaPostcondition $action $intent } 'RESIDENT_STARTUP_OR_OFF_TIMEOUT'
+    if ($probe.WorkerProofs -or $probe.HttpChecks) { throw "BOOT_FAILURE_CHECKED_SERVING $action" }
+
+    $probe.BootFailure=$false;$probe.StaleWorker=$true
+    Check-Denial { Get-QuotaPostcondition $action $intent } 'QUOTA_PRIOR_WORKER_STILL_SERVING'
+    if ($probe.HttpChecks) { throw "STALE_WORKER_CHECKED_SERVING $action" }
+    $probe.StaleWorker=$false
+
+    $probe.DriftAfterWait=$true
+    Check-Denial { Get-QuotaPostcondition $action $intent } 'QUOTA_CONTROL_REVISION_DRIFT'
+    $probe.DriftAfterWait=$false;$probe.Version=$intent.Control.ProductVersion
+
+    $probe.RouteMismatch=$true
+    Check-Denial { Get-QuotaPostcondition $action $intent } 'SYNTHETIC_POST_BOOT_ROUTE_MISMATCH'
+    $probe.RouteMismatch=$false
+
+    $probe.Booted=$false;$probe.HttpChecks=0
+    $result=Get-QuotaPostcondition $action $intent
+    if ($result.Worker.Process -cne '11:11' -or $probe.HttpChecks -ne 1 -or $probe.Writes) {
+        throw "POST_BOOT_WORKER_AND_ROUTE_PROOF_REQUIRED $action"
+    }
+}
+
 # Mock only the verified file boundary and Java launch for the attestation scenarios.
 function Assert-DisconnectReleaseHash($Path,$Hash) {
     if ($probe.BadJar -or [IO.Path]::GetFileName($Path) -cne $probe.ExpectedFile -or
