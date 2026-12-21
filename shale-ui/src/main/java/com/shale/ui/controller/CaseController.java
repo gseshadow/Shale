@@ -61,7 +61,6 @@ import com.shale.core.service.CaseServicePort.UpdateCaseDateCommand;
 import com.shale.core.service.MaterialRequestServicePort;
 import com.shale.core.dto.CaseTimelineEventDto;
 import com.shale.core.dto.CaseUpdateDto;
-import com.shale.core.caseupdates.MedicalRecordRequestKeywordMatcher;
 import com.shale.core.dto.CaseStatusHistoryDto;
 import com.shale.core.dto.CaseTaskListItemDto;
 import com.shale.core.dto.TaskDetailDto;
@@ -138,7 +137,6 @@ import com.shale.ui.services.PhiReadAuditService;
 import com.shale.ui.services.UiRuntimeBridge;
 import com.shale.ui.state.AppState;
 import com.shale.ui.controller.support.PartyAddWorkflowDialog;
-import com.shale.ui.controller.support.MedicalRecordsRequestedCaseUpdateSafeguard;
 import com.shale.ui.util.ActionButtonFactory;
 import com.shale.ui.util.AppSectionTabs;
 import com.shale.ui.util.ColorUtil;
@@ -775,7 +773,6 @@ public class CaseController {
 	private UiRuntimeBridge runtimeBridge;
 	private CaseDocumentService caseDocumentService;
 	private CaseDocumentExportService caseDocumentExportService;
-	private final MedicalRecordRequestKeywordMatcher medicalRecordRequestKeywordMatcher = new MedicalRecordRequestKeywordMatcher();
 
 	// ----------------------------
 	// Controller state
@@ -7101,44 +7098,12 @@ public class CaseController {
                     publishCaseUpdateAdded(activeCaseId);
                     onCaseUpdatesChanged();
                     refreshLastUpdatedLabelAsync();
-                    if (dto == null) handleMedicalRecordsRequestedSafeguardAfterSavedUpdate(activeCaseId, activeClientId, trimmedText);
                 } else if (dto != null) onCaseUpdatesChanged();
                 completion.complete(message);
             });
         });
         return completion;
     }
-
-	private void handleMedicalRecordsRequestedSafeguardAfterSavedUpdate(long activeCaseId, int activeClientId, String savedNoteText) {
-		if (caseDao == null || caseId == null || caseId.longValue() != activeCaseId) {
-			return;
-		}
-		boolean alreadyRequested = current != null && Boolean.TRUE.equals(current.getMedicalRecordsRequested());
-		MedicalRecordsRequestedCaseUpdateSafeguard safeguard = new MedicalRecordsRequestedCaseUpdateSafeguard(
-				medicalRecordRequestKeywordMatcher,
-				this::confirmMarkMedicalRecordsRequested,
-				(caseIdToUpdate, clientId) -> caseDao.markMedicalRecordsRequested(caseIdToUpdate, clientId));
-		try {
-			boolean updated = safeguard.handleSavedCaseUpdate(activeCaseId, activeClientId, savedNoteText, alreadyRequested);
-			if (updated) {
-				reloadCurrentCaseForViewMode();
-			}
-		} catch (Exception ex) {
-			showError("Failed to mark medical records requested. " + ex.getMessage());
-		}
-	}
-
-	private boolean confirmMarkMedicalRecordsRequested() {
-		return AppDialogs.showChoice(
-				caseRootPane == null || caseRootPane.getScene() == null ? null : caseRootPane.getScene().getWindow(),
-				"Medical Records Requested",
-				"Medical Records Requested",
-				"This update appears to mention medical records. Would you like to mark Medical Records Requested as true?",
-				List.of(
-						DialogAction.of("Yes", true, DialogActionKind.PRIMARY, true, false),
-						DialogAction.cancel("No", false)))
-				.orElse(false);
-	}
 
 	private Node createCaseUpdateCard(CaseUpdateDto dto) {
 		return updatesPanelController.createCaseUpdateCard(dto);

@@ -263,7 +263,6 @@
         "com.shale.ui.controller.SettingsCaseDateSemanticRoleAdministrationTest",
         "com.shale.ui.controller.SettingsCaseDateTypeAdministrationTest",
         "com.shale.ui.controller.UserDetailAssignedCasesCutoverTest",
-        "com.shale.ui.controller.support.MedicalRecordsRequestedCaseUpdateSafeguardTest",
         "com.shale.ui.controller.support.NewIntakeDatesConfigurationTest",
         "com.shale.ui.document.CaseDocumentAuthoritativeDatesContractTest",
         "com.shale.ui.document.CaseDocumentGenerationRequestTest",
