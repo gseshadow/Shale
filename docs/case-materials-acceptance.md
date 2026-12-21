@@ -1,0 +1,32 @@
+# Case Materials manual acceptance
+
+All boxes are pending. Use only an isolated full-stack environment with synthetic data. Record the commit, database version, anonymous fixture labels, tester, date and evidence for each section. Do not attach credentials or sensitive payloads.
+
+## Setup and access
+
+- [ ] Complete the [LocalDB rehearsal and deployment preflight](case-materials-deployment.md). Verify actual application grants, original predicate inventory and accepted deployment checks separately.
+- [ ] Prepare two tenants, two cases in one tenant, an unauthorized actor, an administrator, a standard user and two simultaneous enrolled desktops. Check disabled or expired sessions fail closed.
+- [ ] Test guessed UUID, material number, request ID, history and receipt routes across cases and tenants. Confirm no disclosure, mutation or tenant crossover after pooled connection reuse. Verify server-side Settings and inventory removal restrictions.
+
+## Receipt, fulfillment and recovery
+
+- [ ] Open Materials after Requests, create an independent digital PDF, an imaging CD and a box of originals. Check defaults, conditional controls, manual source, contact, organization, optional link, ranges and validation.
+- [ ] Open Receive Materials from both a request card and request detail. Check case, source, title, material type, date range, authenticated user and unchanged default. Edit the suggested title.
+- [ ] Save & Add Another several times. Check request, source, receiver and shared dates persist, item-specific fields reset, and fulfillment returns to unchanged. A final choice must disable Add Another.
+- [ ] Select partial then fulfilled. Check the effective system keys under renamed tenant labels, first and full receipt stamps, schedule, history, timeline and audit. Try an inactive override, wrong type, wrong case, deleted, cancelled, closed and already fulfilled request.
+- [ ] Double-click, interrupt a response after commit and retry the same token. Confirm one material and one receipt event. Check a stale version returns a conflict and reload does not overwrite edits.
+- [ ] Inject item, history, request change, timeline, PHI and entity audit failures on disposable fixtures. Verify the entire transaction rolls back. Check two clients racing to fulfill, edit and move.
+
+## Navigation, storage and custody
+
+- [ ] Verify counts exclude deleted items and support several materials per request. Navigate both ways, clear the request filter and link/unlink. Confirm other case data never appears after rapid navigation or cancelling slow loads.
+- [ ] Check search by title, source, UUID and material number. Combine status, type, medium and location filters. Verify empty, retry, recent-first, large result pagination and long descriptions.
+- [ ] Create, edit, reorder and deactivate locations. Check duplicate active names, colors, classification, cross-tenant denial and historical display. Preserve unchanged inactive assignments without offering them as new choices.
+- [ ] Move, check out, send to reviewer, receive back, return, release, destroy and correct with reason. Check overdue indicator, immutable identifiers, recipient, tracking, notes, before/after snapshots and correction references across more than 100 events.
+- [ ] Verify removal is distinct from destruction. Confirm history survives removal. Confirm authorized read and mutation audits contain no raw sensitive values in unrestricted metadata or diagnostics.
+
+## Usability and sign-off
+
+- [ ] Exercise small windows, high DPI, keyboard focus, scrolling, long names, busy and disabled actions and footer buttons in both themes. Check no lost unsaved request edits on navigation.
+- [ ] Verify unchanged Requests creation, editing, notes, follow-up, closure and status history. Check pre-existing inventory and old desktop compatibility restrictions.
+- [ ] Record isolated SQL acceptance, full-stack manual acceptance, deployment authorization and postdeployment smoke results independently. Leave deferred features out of scope.

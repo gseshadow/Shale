@@ -12,8 +12,82 @@ public final class MaterialItemDao {
     public MaterialItemDao(DbSessionProvider db){this.db=Objects.requireNonNull(db);this.phi=new PhiAuditService(new AuditLogDao(db));}
     public List<MaterialItemSummaryDto> listMaterialItems(long caseId,int tenant){String sql=baseSelect(false)+" WHERE mi.ShaleClientId=? AND mi.CaseId=? AND mi.IsDeleted=0 AND ISNULL(c.IsDeleted,0)=0 ORDER BY mi.ReceivedAt DESC, mi.Id DESC";try(Connection con=db.requireConnection();PreparedStatement ps=con.prepareStatement(sql)){verifyTenant(con,tenant);ps.setInt(1,tenant);ps.setLong(2,caseId);try(ResultSet rs=ps.executeQuery()){List<MaterialItemSummaryDto> out=new ArrayList<>();while(rs.next())out.add(mapSummary(rs));return out;}}catch(SQLException e){throw sqlFailure(e);}}
     public MaterialItemDetailDto findMaterialItem(long caseId,long id,int tenant){String sql=baseSelect(true)+" WHERE mi.ShaleClientId=? AND mi.CaseId=? AND mi.Id=? AND mi.IsDeleted=0 AND ISNULL(c.IsDeleted,0)=0";try(Connection con=db.requireConnection();PreparedStatement ps=con.prepareStatement(sql)){verifyTenant(con,tenant);ps.setInt(1,tenant);ps.setLong(2,caseId);ps.setLong(3,id);try(ResultSet rs=ps.executeQuery()){return rs.next()?mapDetail(rs):null;}}catch(SQLException e){throw sqlFailure(e);}}
-    public MaterialItemDetailDto create(CreateMaterialItemCommand c){validateCreate(c);try(Connection con=db.requireConnection()){verifyTenant(con,c.shaleClientId());con.setAutoCommit(false);try{validateRefs(con,c.shaleClientId(),c.caseId(),c.materialTypeId(),c.receivedByUserId(),c.sourceContactId(),c.sourceOrganizationId(),c.externalLinkId()); if(c.materialRequestId()!=null)validateRequest(con,c.shaleClientId(),c.caseId(),c.materialRequestId(),c.materialTypeId()); if(c.storageLocationId()!=null) requireExists(con,"dbo.MaterialStorageLocations WITH (HOLDLOCK)","Id=? AND ShaleClientId=? AND IsActive=1",c.storageLocationId(),c.shaleClientId());
-        long id=insert(con,c);touchCase(con,c.caseId(),c.shaleClientId());auditPhiCreate(con,c.actorUserId(),id,c);audit(con,c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.Action.CREATED,id,c.caseId(),meta(c.materialTypeId(),c.materialRequestId(),c.format(),c.completeness(),c.custodyStatus(),c.quantityCount(),c.pageCount(),c.fileCount(),c.externalLinkId()!=null));con.commit();return findMaterialItem(c.caseId(),id,c.shaleClientId());}catch(Exception ex){rollback(con);throw ex;}}catch(SQLException e){throw sqlFailure(e);}}
+    public List<RequestCount> requestCounts(long caseId,int tenant){
+        try(Connection con=db.requireConnection();var ps=con.prepareStatement("""
+            SELECT mi.MaterialRequestId,COUNT(*) FROM dbo.MaterialItems mi
+            JOIN dbo.MaterialRequests mr ON mr.Id=mi.MaterialRequestId AND mr.CaseId=mi.CaseId AND mr.ShaleClientId=mi.ShaleClientId
+            JOIN dbo.Cases c ON c.Id=mi.CaseId AND c.ShaleClientId=mi.ShaleClientId
+            WHERE mi.ShaleClientId=? AND mi.CaseId=? AND mi.IsDeleted=0 AND ISNULL(c.IsDeleted,0)=0
+            GROUP BY mi.MaterialRequestId
+            """)){
+            verifyTenant(con,tenant);
+            ps.setInt(1,tenant);ps.setLong(2,caseId);
+            var out=new ArrayList<RequestCount>();
+            try(var rs=ps.executeQuery()){while(rs.next())out.add(new RequestCount(rs.getLong(1),rs.getInt(2)));}
+            return out;
+        }catch(SQLException e){throw sqlFailure(e);}
+    }
+
+    public MaterialItemDetailDto create(CreateMaterialItemCommand c){
+        var result=saveReceipt(c,null);
+        return findMaterialItem(c.caseId(),result.id(),c.shaleClientId());
+    }
+
+    public Receipt receive(Receive command){return saveReceipt(command.item(),command);}
+
+    private Receipt saveReceipt(CreateMaterialItemCommand c,Receive command){
+        validateCreate(c);
+        try(Connection con=db.requireConnection()){
+            verifyTenant(con,c.shaleClientId());
+            con.setAutoCommit(false);
+            try{
+                if(command==null)validateUser(con,c.shaleClientId(),c.actorUserId());
+                else verifyActorAccess(con,c.shaleClientId(),c.actorUserId(),false);
+                if(command!=null){
+                    Long previous=priorReceipt(con,command);
+                    if(previous!=null){
+                        con.commit();
+                        return new Receipt(previous,null,true);
+                    }
+                }
+                validateRefs(con,c.shaleClientId(),c.caseId(),c.materialTypeId(),c.receivedByUserId(),
+                        c.sourceContactId(),c.sourceOrganizationId(),c.externalLinkId());
+                byte[] version=null;
+                if(c.materialRequestId()!=null){
+                    if(command==null)validateRequest(con,c.shaleClientId(),c.caseId(),c.materialRequestId(),c.materialTypeId());
+                    else version=new MaterialRequestDao(db).applyReceipt(con,command);
+                }
+                if(c.storageLocationId()!=null) requireExists(con,"dbo.MaterialStorageLocations WITH (HOLDLOCK)",
+                        "Id=? AND ShaleClientId=? AND IsActive=1",c.storageLocationId(),c.shaleClientId());
+                long id=insert(con,c,command==null?null:command.token());
+                touchCase(con,c.caseId(),c.shaleClientId());
+                auditPhiCreate(con,c.actorUserId(),id,c);
+                audit(con,c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.Action.CREATED,id,c.caseId(),
+                        meta(c.materialTypeId(),c.materialRequestId(),c.format(),c.completeness(),c.custodyStatus(),
+                            c.quantityCount(),c.pageCount(),c.fileCount(),c.externalLinkId()!=null));
+                con.commit();
+                return new Receipt(id,version,false);
+            }catch(SQLException|RuntimeException ex){rollback(con);throw ex;}
+        }catch(SQLException e){throw sqlFailure(e);}
+    }
+
+    private Long priorReceipt(Connection con,Receive command)throws SQLException{
+        var c=command.item();
+        try(var ps=con.prepareStatement("""
+            SELECT Id,CaseId,MaterialRequestId,IsDeleted FROM dbo.MaterialItems WITH (UPDLOCK,HOLDLOCK)
+            WHERE ShaleClientId=? AND CreatedByUserId=? AND ReceiptToken=CONVERT(uniqueidentifier,?)
+              AND ReceiptToken IS NOT NULL
+            """)){
+            ps.setInt(1,c.shaleClientId());ps.setInt(2,c.actorUserId());ps.setString(3,command.token().toString());
+            try(var rs=ps.executeQuery()){
+                if(!rs.next())return null;
+                if(rs.getLong(2)!=c.caseId()||!Objects.equals(rs.getObject(3),c.materialRequestId())||rs.getBoolean(4))
+                    throw new IllegalStateException("Request changed");
+                return rs.getLong(1);
+            }
+        }
+    }
+
     public MaterialItemDetailDto update(UpdateMaterialItemCommand c){requireRowVer(c.expectedRowVer());validateUpdate(c);return mutate(c.shaleClientId(),c.actorUserId(),c.caseId(),c.materialItemId(),c.expectedRowVer(),EntityActionAuditEvent.Action.UPDATED, old->{validateRefs(old.con,c.shaleClientId(),c.caseId(),c.materialTypeId(),old.dto.receivedByUserId(),c.sourceContactId(),c.sourceOrganizationId(),null); if(old.dto.materialRequestId()!=null)validateRequest(old.con,c.shaleClientId(),c.caseId(),old.dto.materialRequestId(),c.materialTypeId()); try(PreparedStatement ps=old.con.prepareStatement("UPDATE dbo.MaterialItems SET MaterialTypeId=?,Format=?,Name=?,Description=?,SourceContactId=?,SourceOrganizationId=?,SourceText=?,RelevantStartDate=?,RelevantEndDate=?,Completeness=?,QuantityCount=?,PageCount=?,FileCount=?,PhysicalCondition=?,CopyKind=COALESCE(?,CopyKind),UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0")){int i=1;ps.setInt(i++,c.materialTypeId());ps.setString(i++,norm(c.format()));ps.setString(i++,blank(c.name()));ps.setString(i++,blank(c.description()));setInt(ps,i++,c.sourceContactId());setInt(ps,i++,c.sourceOrganizationId());ps.setString(i++,blank(c.sourceText()));setDate(ps,i++,c.relevantStartDate());setDate(ps,i++,c.relevantEndDate());ps.setString(i++,norm(c.completeness()));setInt(ps,i++,c.quantityCount());setInt(ps,i++,c.pageCount());setInt(ps,i++,c.fileCount());ps.setString(i++,blank(c.physicalCondition()));ps.setString(i++,norm(c.copyKind()));ps.setInt(i++,c.actorUserId());ps.setInt(i++,c.shaleClientId());ps.setLong(i++,c.caseId());ps.setLong(i++,c.materialItemId());ps.executeUpdate();} auditPhiUpdate(old.con,c.actorUserId(),old.dto,c);return meta(c.materialTypeId(),old.dto.materialRequestId(),c.format(),c.completeness(),old.dto.custodyStatus(),c.quantityCount(),c.pageCount(),c.fileCount(),old.dto.externalLinkId()!=null);});}
     public MaterialItemDetailDto changeLocation(ChangeMaterialItemLocationCommand c){requireRowVer(c.expectedRowVer());return mutate(c.shaleClientId(),c.actorUserId(),c.caseId(),c.materialItemId(),c.expectedRowVer(),EntityActionAuditEvent.Action.LOCATION_UPDATED, old->{if(Set.of("RETURNED","RELEASED","DESTROYED").contains(old.dto.custodyStatus()))throw new IllegalArgumentException("Disposition already recorded.");if(c.externalLinkId()!=null)validateExternalLink(old.con,c.shaleClientId(),c.caseId(),c.externalLinkId());try(PreparedStatement ps=old.con.prepareStatement("UPDATE dbo.MaterialItems SET StorageLocation=?,ExternalLinkId=?,StorageLocationId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0")){ps.setString(1,blank(c.storageLocation()));setInt(ps,2,c.externalLinkId());
             if(c.storageLocationId()!=null && !c.storageLocationId().equals(old.dto.storageLocationId()))
@@ -24,8 +98,8 @@ public final class MaterialItemDao {
     public MaterialItemDetailDto releaseOrReturn(ReleaseOrReturnMaterialItemCommand c){requireRowVer(c.expectedRowVer());String st=norm(c.custodyStatus());if(st==null || !Set.of("RETURNED","RELEASED","DESTROYED").contains(st))throw new IllegalArgumentException("Invalid release custody status.");if(c.returnedOrReleasedAt()==null)throw new IllegalArgumentException("ReturnedOrReleasedAt is required.");if(st.equals("DESTROYED")&&(c.returnedOrReleasedToContactId()!=null||c.returnedOrReleasedToOrganizationId()!=null||blank(c.returnedOrReleasedToText())!=null))throw new IllegalArgumentException("Destruction has no recipient.");if(!st.equals("DESTROYED"))validateSource(c.returnedOrReleasedToContactId(),c.returnedOrReleasedToOrganizationId(),c.returnedOrReleasedToText());validateMethod(c.returnReleaseMethod());return mutate(c.shaleClientId(),c.actorUserId(),c.caseId(),c.materialItemId(),c.expectedRowVer(),EntityActionAuditEvent.Action.RELEASED, old->{if(c.returnedOrReleasedAt().isBefore(old.dto.receivedAt())||c.returnedOrReleasedAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))throw new IllegalArgumentException("Invalid disposition date.");if(Set.of("RETURNED","RELEASED","DESTROYED").contains(old.dto.custodyStatus()))throw new IllegalArgumentException("Material item has already been returned or released.");validateRecipient(old.con,c.shaleClientId(),c.returnedOrReleasedToContactId(),c.returnedOrReleasedToOrganizationId());try(PreparedStatement ps=old.con.prepareStatement("UPDATE dbo.MaterialItems SET CustodyStatus=?,ReturnedOrReleasedAt=?,ReturnedOrReleasedToContactId=?,ReturnedOrReleasedToOrganizationId=?,ReturnedOrReleasedToText=?,ReturnReleaseMethod=?,ReturnReleaseNotes=?,TrackingNumber=?,HolderUserId=NULL,HolderContactId=NULL,HolderOrganizationId=NULL,HolderText=NULL,ExpectedReturnDate=NULL,DispositionByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0")){int i=1;ps.setString(i++,st);setTs(ps,i++,c.returnedOrReleasedAt());setInt(ps,i++,c.returnedOrReleasedToContactId());setInt(ps,i++,c.returnedOrReleasedToOrganizationId());ps.setString(i++,blank(c.returnedOrReleasedToText()));ps.setString(i++,norm(c.returnReleaseMethod()));ps.setString(i++,blank(c.returnReleaseNotes()));ps.setString(i++,blank(c.trackingNumber()));ps.setInt(i++,c.actorUserId());ps.setInt(i++,c.actorUserId());ps.setInt(i++,c.shaleClientId());ps.setLong(i++,c.caseId());ps.setLong(i++,c.materialItemId());ps.executeUpdate();}phi.auditUpdate(old.con,c.actorUserId(),"MaterialItems","TrackingNumber",c.materialItemId(),old.dto.trackingNumber(),c.trackingNumber());
         phi.auditUpdate(old.con,c.actorUserId(),"MaterialItems","ReturnedOrReleasedToText",c.materialItemId(),old.dto.returnedOrReleasedToText(),c.returnedOrReleasedToText());
         phi.auditUpdate(old.con,c.actorUserId(),"MaterialItems","ReturnReleaseNotes",c.materialItemId(),old.dto.returnReleaseNotes(),c.returnReleaseNotes());return Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,c.caseId(),EntityActionAuditEvent.MetadataKey.CUSTODY_STATUS,st);});}
-    public void softDelete(SoftDeleteMaterialItemCommand c){requireRowVer(c.expectedRowVer());try(Connection con=db.requireConnection()){verifyTenant(con,c.shaleClientId());con.setAutoCommit(false);try{MaterialItemDetailDto old=findForUpdate(con,c.shaleClientId(),c.caseId(),c.materialItemId());if(old==null)throw new IllegalArgumentException("Material item not found.");assertRowVer(old.rowVer(),c.expectedRowVer());try(PreparedStatement ps=con.prepareStatement("UPDATE dbo.MaterialItems SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0")){ps.setInt(1,c.actorUserId());ps.setInt(2,c.actorUserId());ps.setInt(3,c.shaleClientId());ps.setLong(4,c.caseId());ps.setLong(5,c.materialItemId());ps.executeUpdate();}touchCase(con,c.caseId(),c.shaleClientId());audit(con,c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.Action.DELETED,c.materialItemId(),c.caseId(),Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,c.caseId()));con.commit();}catch(Exception ex){rollback(con);throw ex;}}catch(SQLException e){throw sqlFailure(e);}}
-    private static void verifyLocationAccess(Connection con,int tenant,int actor,boolean admin)throws SQLException {
+    public void softDelete(SoftDeleteMaterialItemCommand c){requireRowVer(c.expectedRowVer());try(Connection con=db.requireConnection()){verifyTenant(con,c.shaleClientId());con.setAutoCommit(false);try{verifyActorAccess(con,c.shaleClientId(),c.actorUserId(),true);MaterialItemDetailDto old=findForUpdate(con,c.shaleClientId(),c.caseId(),c.materialItemId());if(old==null)throw new IllegalArgumentException("Material item not found.");assertRowVer(old.rowVer(),c.expectedRowVer());try(PreparedStatement ps=con.prepareStatement("UPDATE dbo.MaterialItems SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0")){ps.setInt(1,c.actorUserId());ps.setInt(2,c.actorUserId());ps.setInt(3,c.shaleClientId());ps.setLong(4,c.caseId());ps.setLong(5,c.materialItemId());ps.executeUpdate();}touchCase(con,c.caseId(),c.shaleClientId());audit(con,c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.Action.DELETED,c.materialItemId(),c.caseId(),Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,c.caseId()));con.commit();}catch(Exception ex){rollback(con);throw ex;}}catch(SQLException e){throw sqlFailure(e);}}
+    private static void verifyActorAccess(Connection con,int tenant,int actor,boolean admin)throws SQLException {
         verifyTenant(con,tenant);
         try(PreparedStatement ps=con.prepareStatement("""
             SELECT 1 FROM dbo.Users WHERE Id=? AND ShaleClientId=? AND COALESCE(is_deleted,0)=0
@@ -33,7 +107,7 @@ public final class MaterialItemDao {
             AND Id=CAST(SESSION_CONTEXT(N'PrincipalUserId') AS int)
             """)){
             ps.setInt(1,actor);ps.setInt(2,tenant);ps.setInt(3,admin?1:0);
-            try(ResultSet rs=ps.executeQuery()){if(!rs.next()) throw new SecurityException("Location access denied");}
+            try(ResultSet rs=ps.executeQuery()){if(!rs.next()) throw new SecurityException("Material access denied");}
         }
     }
 
@@ -44,7 +118,7 @@ public final class MaterialItemDao {
             WHERE ShaleClientId=? AND (IsActive=1 OR ?=1) AND (? IS NULL OR Id=?)
             ORDER BY DisplayOrder,Name,Id OFFSET ? ROWS FETCH NEXT 100 ROWS ONLY
             """)){
-            verifyLocationAccess(con,tenant,actor,admin);
+            verifyActorAccess(con,tenant,actor,admin);
             ps.setInt(1,tenant);ps.setInt(2,admin?1:0);setInt(ps,3,id);setInt(ps,4,id);ps.setInt(5,offset);
             List<Location> out=new ArrayList<>();
             try(ResultSet rs=ps.executeQuery()){
@@ -72,7 +146,7 @@ public final class MaterialItemDao {
         try(Connection con=db.requireConnection()){
             con.setAutoCommit(false);
             try(PreparedStatement ps=con.prepareStatement(sql)){
-                verifyLocationAccess(con,tenant,actor,true);
+                verifyActorAccess(con,tenant,actor,true);
                 ps.setString(1,v.name().trim());ps.setString(2,blank(v.description()));ps.setString(3,v.color());
                 ps.setString(4,v.kind());ps.setInt(5,v.displayOrder());ps.setBoolean(6,v.active());
                 ps.setInt(7,actor);ps.setInt(8,tenant);
@@ -219,9 +293,10 @@ FROM dbo.MaterialItems mi JOIN dbo.Cases c ON c.Id=mi.CaseId AND c.ShaleClientId
         (Integer)rs.getObject("HolderContactId"),(Integer)rs.getObject("HolderOrganizationId"),rs.getString("HolderText"),
         ld(rs,"ExpectedReturnDate"),(Integer)rs.getObject("DispositionByUserId"),rs.getString("TrackingNumber"),rs.getInt("ShaleClientId"),rs.getLong("CaseId"),(Long)rs.getObject("MaterialRequestId"),rs.getString("MaterialRequestTitle"),rs.getInt("MaterialTypeId"),rs.getString("MaterialTypeName"),rs.getString("MaterialTypeSystemKey"),rs.getString("Format"),rs.getString("Name"),rs.getString("Description"),(Integer)rs.getObject("SourceContactId"),rs.getString("SourceContactDisplayName"),(Integer)rs.getObject("SourceOrganizationId"),rs.getString("SourceOrganizationName"),rs.getString("SourceText"),rs.getInt("ReceivedByUserId"),rs.getString("ReceivedByDisplayName"),ldt(rs,"ReceivedAt"),ld(rs,"RelevantStartDate"),ld(rs,"RelevantEndDate"),rs.getString("Completeness"),(Integer)rs.getObject("QuantityCount"),(Integer)rs.getObject("PageCount"),(Integer)rs.getObject("FileCount"),rs.getString("StorageLocation"),(Integer)rs.getObject("ExternalLinkId"),rs.getString("ExternalLinkDisplayName"),rs.getString("PhysicalCondition"),rs.getString("CustodyStatus"),ldt(rs,"ReturnedOrReleasedAt"),(Integer)rs.getObject("ReturnedOrReleasedToContactId"),rs.getString("ReturnedOrReleasedToContactDisplayName"),(Integer)rs.getObject("ReturnedOrReleasedToOrganizationId"),rs.getString("ReturnedOrReleasedToOrganizationName"),rs.getString("ReturnedOrReleasedToText"),rs.getString("ReturnReleaseMethod"),rs.getString("ReturnReleaseNotes"),ldt(rs,"CreatedAt"),rs.getInt("CreatedByUserId"),ldt(rs,"UpdatedAt"),(Integer)rs.getObject("UpdatedByUserId"),rs.getBytes("RowVer"));}
     private MaterialItemDetailDto findForUpdate(Connection con,int t,long caseId,long id)throws SQLException{try(PreparedStatement ps=con.prepareStatement(baseSelect(true).replace("MaterialItems mi JOIN","MaterialItems mi WITH (UPDLOCK,HOLDLOCK) JOIN")+" WHERE ISNULL(c.IsDeleted,0)=0 AND mi.ShaleClientId=? AND mi.CaseId=? AND mi.Id=? AND mi.IsDeleted=0")){ps.setInt(1,t);ps.setLong(2,caseId);ps.setLong(3,id);try(ResultSet rs=ps.executeQuery()){return rs.next()?mapDetail(rs):null;}}}
-    private long insert(Connection con,CreateMaterialItemCommand c)throws SQLException{try(PreparedStatement ps=con.prepareStatement("DECLARE @ids TABLE(Id bigint); INSERT dbo.MaterialItems (ShaleClientId,CaseId,MaterialRequestId,MaterialTypeId,Format,Name,Description,SourceContactId,SourceOrganizationId,SourceText,ReceivedByUserId,ReceivedAt,RelevantStartDate,RelevantEndDate,Completeness,QuantityCount,PageCount,FileCount,StorageLocation,ExternalLinkId,PhysicalCondition,CustodyStatus,CreatedByUserId,StorageLocationId,CopyKind) OUTPUT INSERTED.Id INTO @ids VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?); SELECT Id FROM @ids")){int i=1;ps.setInt(i++,c.shaleClientId());ps.setLong(i++,c.caseId());setLong(ps,i++,c.materialRequestId());ps.setInt(i++,c.materialTypeId());ps.setString(i++,norm(c.format()));ps.setString(i++,blank(c.name()));ps.setString(i++,blank(c.description()));setInt(ps,i++,c.sourceContactId());setInt(ps,i++,c.sourceOrganizationId());ps.setString(i++,blank(c.sourceText()));ps.setInt(i++,c.receivedByUserId());setTs(ps,i++,c.receivedAt());setDate(ps,i++,c.relevantStartDate());setDate(ps,i++,c.relevantEndDate());ps.setString(i++,norm(c.completeness()));setInt(ps,i++,c.quantityCount());setInt(ps,i++,c.pageCount());setInt(ps,i++,c.fileCount());ps.setString(i++,blank(c.storageLocation()));setInt(ps,i++,c.externalLinkId());ps.setString(i++,blank(c.physicalCondition()));ps.setString(i++,norm(c.custodyStatus()));ps.setInt(i++,c.actorUserId());
+    private long insert(Connection con,CreateMaterialItemCommand c,UUID token)throws SQLException{try(PreparedStatement ps=con.prepareStatement("DECLARE @ids TABLE(Id bigint); INSERT dbo.MaterialItems (ShaleClientId,CaseId,MaterialRequestId,MaterialTypeId,Format,Name,Description,SourceContactId,SourceOrganizationId,SourceText,ReceivedByUserId,ReceivedAt,RelevantStartDate,RelevantEndDate,Completeness,QuantityCount,PageCount,FileCount,StorageLocation,ExternalLinkId,PhysicalCondition,CustodyStatus,CreatedByUserId,StorageLocationId,CopyKind,ReceiptToken) OUTPUT INSERTED.Id INTO @ids VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CONVERT(uniqueidentifier,?)); SELECT Id FROM @ids")){int i=1;ps.setInt(i++,c.shaleClientId());ps.setLong(i++,c.caseId());setLong(ps,i++,c.materialRequestId());ps.setInt(i++,c.materialTypeId());ps.setString(i++,norm(c.format()));ps.setString(i++,blank(c.name()));ps.setString(i++,blank(c.description()));setInt(ps,i++,c.sourceContactId());setInt(ps,i++,c.sourceOrganizationId());ps.setString(i++,blank(c.sourceText()));ps.setInt(i++,c.receivedByUserId());setTs(ps,i++,c.receivedAt());setDate(ps,i++,c.relevantStartDate());setDate(ps,i++,c.relevantEndDate());ps.setString(i++,norm(c.completeness()));setInt(ps,i++,c.quantityCount());setInt(ps,i++,c.pageCount());setInt(ps,i++,c.fileCount());ps.setString(i++,blank(c.storageLocation()));setInt(ps,i++,c.externalLinkId());ps.setString(i++,blank(c.physicalCondition()));ps.setString(i++,norm(c.custodyStatus()));ps.setInt(i++,c.actorUserId());
         setInt(ps,i++,c.storageLocationId());
         ps.setString(i++,norm(c.copyKind()));
+        ps.setString(i++,token==null?null:token.toString());
         boolean rows=ps.execute();
         while(!rows && ps.getUpdateCount()!=-1) rows=ps.getMoreResults();
         if(!rows) throw new SQLException("Receipt did not return an identifier");

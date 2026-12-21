@@ -32,6 +32,13 @@ public final class MaterialItemServiceAdapter implements MaterialItemServicePort
         if(!results.isEmpty()) readAuditSink.auditRead("Case.Materials","CASE_MATERIALS","Case",caseId);
         return results;
     }
+    public Receipt receive(Receive command){return dao.receive(command);}
+    public List<RequestCount> requestCounts(long caseId,int tenant){
+        if(readAuditSink==null) throw new IllegalStateException("Read auditing required");
+        var counts=dao.requestCounts(caseId,tenant);
+        if(!counts.isEmpty()) readAuditSink.auditRead("Case.Materials","CASE_MATERIALS","Case",caseId);
+        return counts;
+    }
     public MaterialItemDetailDto transfer(Transfer command){return dao.transfer(command);}
     public List<CustodyEvent> history(long caseId,long id,int tenant,long after){
         if(readAuditSink==null) throw new IllegalStateException("Read auditing required");

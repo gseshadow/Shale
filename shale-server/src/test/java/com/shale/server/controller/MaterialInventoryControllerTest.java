@@ -26,6 +26,12 @@ class MaterialInventoryControllerTest {
                 return Optional.empty();
             });
         var api=new MaterialInventoryController(state,cases,()->{throw new AssertionError("Denied case reached material SQL");});
+        var command=new com.shale.core.service.MaterialItemServicePort.CreateMaterialItemCommand(
+            999,999,31,8L,7,"PAPER","Synthetic",null,null,null,null,2,null,null,null,null,null,null,null,null,null,null,null);
+        var receipt=new com.shale.core.service.MaterialItemServicePort.Receive(command,java.util.UUID.randomUUID(),
+            new byte[8],com.shale.core.service.MaterialItemServicePort.FulfillmentChoice.FULFILLED);
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->api.receive(31,receipt)).getStatusCode().value());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->api.counts(31)).getStatusCode().value());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->api.identify(31,"MAT-000001")).getStatusCode().value());
     }
 }

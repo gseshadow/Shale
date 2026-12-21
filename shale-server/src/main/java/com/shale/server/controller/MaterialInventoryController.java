@@ -64,9 +64,13 @@ public final class MaterialInventoryController {
         return materials.history(caseId,id,authorize(caseId),after);
     }
 
+    @ExceptionHandler(SecurityException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public void forbidden(){}
+
     @ExceptionHandler(IllegalStateException.class)
     public void conflict(IllegalStateException failure){
-        if("Material item changed.".equals(failure.getMessage()))
+        if("Material item changed.".equals(failure.getMessage()) || "Request changed".equals(failure.getMessage()))
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
     }
@@ -78,8 +82,24 @@ public final class MaterialInventoryController {
     @PostMapping("/createMaterialItem")
     public MaterialItemDetailDto createMaterialItem(@PathVariable("caseId") long caseId,@RequestBody CreateMaterialItemCommand c) {
         int tenant=authorize(caseId);
-        return materials.createMaterialItem(new CreateMaterialItemCommand(tenant,session.requireUserId(),caseId,
-            c.materialRequestId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.receivedByUserId(), c.receivedAt(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.storageLocation(), c.externalLinkId(), c.physicalCondition(), c.custodyStatus(), c.storageLocationId(), c.copyKind()));
+        return materials.createMaterialItem(scoped(c,tenant,caseId));
+    }
+
+    @GetMapping("/request-counts")
+    public List<RequestCount> counts(@PathVariable("caseId") long caseId){
+        return materials.requestCounts(caseId,authorize(caseId));
+    }
+
+    @PostMapping("/receive")
+    public Receipt receive(@PathVariable("caseId") long caseId,@RequestBody Receive receipt){
+        int tenant=authorize(caseId);
+        return materials.receive(new Receive(scoped(receipt.item(),tenant,caseId),receipt.token(),
+                receipt.requestVersion(),receipt.choice()));
+    }
+
+    private CreateMaterialItemCommand scoped(CreateMaterialItemCommand c,int tenant,long caseId){
+        return new CreateMaterialItemCommand(tenant,session.requireUserId(),caseId,
+            c.materialRequestId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.receivedByUserId(), c.receivedAt(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.storageLocation(), c.externalLinkId(), c.physicalCondition(), c.custodyStatus(), c.storageLocationId(), c.copyKind());
     }
 
     @PostMapping("/updateMaterialItem")

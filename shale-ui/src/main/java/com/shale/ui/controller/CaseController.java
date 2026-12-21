@@ -2488,6 +2488,7 @@ public class CaseController {
     private void clearInventory() {
         if (inventory != null) inventory.dispose();
         inventory = null;
+        caseMaterialRequestsTabController.integrate(null,null);
         if (caseMaterialsContentHost != null) caseMaterialsContentHost.getChildren().clear();
     }
 
@@ -2501,23 +2502,43 @@ public class CaseController {
             caseMaterialsContentHost.getChildren().setAll(new Label("Connect to the Shale server to use Materials."));
             return;
         }
-        inventory = new CaseMaterialItemsTabController(api, materialRequestService, caseMaterialRequestsTabController,
-                caseTaskService, caseService, caseId.longValue(), appState.getShaleClientId(), appState.getUserId(), appState.isAdmin());
-        inventory.openUser=onOpenUser;
-        inventory.openContact=onOpenContact;
-        inventory.openOrganization=onOpenOrganization;
+        configureInventory(api);
+        inventory.openRequest=id->{
+            onSectionSelected("Requests",true);
+            caseMaterialRequestsTabController.openLinkedRequest(id);
+        };
         caseMaterialsContentHost.getChildren().setAll(inventory.view());
         loadCaseUpdatesAsync();
     }
 
     private void resetMaterialRequestsState() {
         clearInventory();
+        caseMaterialRequestsTabController.resetCase();
 		if (caseRequestsContentHost != null) {
 			caseRequestsContentHost.getChildren().clear();
 		}
 	}
 
-	private void showRequestsTab() {
+	private void configureInventory(com.shale.core.service.MaterialItemServicePort api) {
+        inventory = new CaseMaterialItemsTabController(api, materialRequestService, caseMaterialRequestsTabController,
+                caseTaskService, caseService, caseId.longValue(), appState.getShaleClientId(), appState.getUserId(), appState.isAdmin());
+        inventory.openUser=onOpenUser;
+        inventory.openContact=onOpenContact;
+        inventory.openOrganization=onOpenOrganization;
+    }
+
+    private void showRequestsTab() {
+        if(runtimeBridge!=null && materialRequestService!=null && caseId!=null && appState!=null){
+            runtimeBridge.materials().ifPresent(api->{
+                configureInventory(api);
+                inventory.ownerOverride=this::caseRequestsOwner;
+                inventory.afterReceipt=caseMaterialRequestsTabController::refresh;
+                caseMaterialRequestsTabController.integrate(inventory,id->{
+                    onSectionSelected("Materials",true);
+                    if(inventory!=null)inventory.filterRequest(id);
+                });
+            });
+        }
 		showRequestsSurface();
 		if (caseRequestsContentHost != null && caseRequestsContentHost.getChildren().isEmpty() && materialRequestService != null) {
 			caseRequestsContentHost.getChildren().setAll(caseMaterialRequestsTabController.view());

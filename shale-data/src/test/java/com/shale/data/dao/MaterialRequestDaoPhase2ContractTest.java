@@ -71,7 +71,11 @@ final class MaterialRequestDaoPhase2ContractTest {
         assertFalse(adapter.contains("recordFollowUp"));
         assertTrue(DAO.contains("INSERT dbo.MaterialRequests"));
         assertTrue(DAO.contains("UPDATE dbo.MaterialRequests SET MaterialTypeId"));
-        assertFalse(DAO.contains("UPDATE dbo.MaterialRequests SET Status"));
+        String receipt = DAO.substring(DAO.indexOf("byte[] applyReceipt("),DAO.indexOf("record StatusSemantic("));
+        assertTrue(receipt.contains("UPDATE dbo.MaterialRequests SET Status"));
+        assertTrue(receipt.contains("AND RowVer=? AND IsDeleted=0"));
+        assertTrue(receipt.contains("appendStatusUpdate(con,"));
+        assertFalse(DAO.replace(receipt,"").contains("UPDATE dbo.MaterialRequests SET Status"));
         assertTrue(DAO.contains("UPDATE dbo.MaterialRequests SET IsDeleted=1"));
         assertFalse(DAO.contains("INSERT dbo.MaterialRequestFollowUps"));
     }

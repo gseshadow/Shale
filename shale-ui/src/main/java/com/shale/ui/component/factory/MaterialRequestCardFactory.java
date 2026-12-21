@@ -102,7 +102,7 @@ public final class MaterialRequestCardFactory {
         title.setWrapText(true);
         title.setMinHeight(Region.USE_PREF_SIZE);
         title.setMaxWidth(Double.MAX_VALUE);
-        title.setStyle("-fx-font-size: 14px; -fx-font-weight: 800; -fx-text-fill: #112542;");
+        title.setStyle("-fx-font-size: 14px; -fx-font-weight: 800; -fx-text-fill: -shale-color-text-primary;");
 
         HBox header = new HBox(8, title, spacer(), materialTypePill(request.materialTypeName(), request.materialTypeColor()), statusPill(statusDisplayName, statusColor)); if(request.deleted()){Label deleted=new Label("Deleted");deleted.getStyleClass().add("shale-status-pill");deleted.setStyle("-fx-text-fill:#9b1c1c;-fx-background-color:#fee2e2;");header.getChildren().add(deleted);body.setOpacity(0.68);}
         header.setAlignment(Pos.TOP_LEFT);
@@ -125,7 +125,7 @@ public final class MaterialRequestCardFactory {
         addTextFact(facts, "Requested Date Range", fmtRange(request.requestedRangeStartDate(), request.requestedRangeEndDate()));
 
         Label timing = dueIndicator(request);
-        body.getChildren().add(requestStatusTimeline(history, effectiveStatuses));
+        if(history!=null&&!history.isEmpty())body.getChildren().add(requestStatusTimeline(history, effectiveStatuses));
         body.getChildren().add(header);
         if (!facts.getChildren().isEmpty()) body.getChildren().add(facts);
         if (timing != null) body.getChildren().add(timing);
@@ -207,7 +207,7 @@ public final class MaterialRequestCardFactory {
     }
 
     private static void applyCardStyle(HBox card, String statusColor, boolean hovered) {
-        card.setStyle("-fx-background-color: " + statusWashCss(statusColor, hovered) + "; -fx-background-radius: " + CARD_RADIUS + "; -fx-border-radius: " + CARD_RADIUS + "; -fx-border-color: " + (hovered ? "rgba(74,104,138,0.34)" : "rgba(74,104,138,0.24)") + "; -fx-border-width: 1; -fx-effect: dropshadow(gaussian, " + (hovered ? "rgba(7,23,44,0.18), 24, 0.2, 0, 8" : "rgba(7,23,44,0.14), 18, 0.18, 0, 4") + ");");
+        card.setStyle("-fx-background-color: -shale-color-card-surface, " + statusWashCss(statusColor, hovered) + "; -fx-background-radius: " + CARD_RADIUS + "; -fx-border-radius: " + CARD_RADIUS + "; -fx-border-color: " + (hovered ? "rgba(74,104,138,0.34)" : "rgba(74,104,138,0.24)") + "; -fx-border-width: 1; -fx-effect: dropshadow(gaussian, " + (hovered ? "rgba(7,23,44,0.18), 24, 0.2, 0, 8" : "rgba(7,23,44,0.14), 18, 0.18, 0, 4") + ");");
     }
 
     static String statusWashCss(String configuredColor, boolean hovered) {
@@ -215,7 +215,7 @@ public final class MaterialRequestCardFactory {
         double leadingOpacity = hovered ? 0.20 : 0.15;
         double trailingOpacity = hovered ? 0.10 : 0.07;
         return "linear-gradient(to right, " + ColorUtil.toCssRgba(color, leadingOpacity) + " 0%, "
-                + ColorUtil.toCssRgba(color, trailingOpacity) + " 30%, rgba(255,255,255,0.96) 68%, #FFFFFF 100%)";
+                + ColorUtil.toCssRgba(color, trailingOpacity) + " 30%, transparent 68%, transparent 100%)";
     }
 
     private static String resolvedStatusColor(String configuredColor) {
@@ -312,14 +312,14 @@ public final class MaterialRequestCardFactory {
 
     private static Label key(String label) {
         Label k = new Label(label);
-        k.setStyle("-fx-font-size: 10px; -fx-font-weight: 800; -fx-text-fill: rgba(17,37,66,0.62);");
+        k.setStyle("-fx-font-size: 10px; -fx-font-weight: 800; -fx-text-fill: -shale-color-text-secondary;");
         return k;
     }
 
     private static Label valueLabel(String value) {
         Label v = new Label(value.trim());
         v.setWrapText(true);
-        v.setStyle("-fx-font-size: 12px; -fx-text-fill: rgba(17,37,66,0.90);");
+        v.setStyle("-fx-font-size: 12px; -fx-text-fill: -shale-color-text-primary;");
         return v;
     }
 

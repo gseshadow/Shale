@@ -67,14 +67,84 @@ class MaterialInventoryUiTest {
                 assertEquals(12,ui.list.getChildren().size());
                 ui.page(1);assertEquals("13–24 of 36",ui.count.getText());
                 ui.page(-1);
-                var scene=new Scene(ui.root,820,970);
+                var scene=new Scene(ui.root,640,840);
                 var themes=new ThemeManager();themes.register(scene);
                 for(var theme:Theme.values()){
                     themes.setActiveTheme(theme);ui.root.applyCss();ui.root.layout();
                     assertTrue(ui.root.lookupAll(".button").stream().noneMatch(n->n instanceof Button b&&"Delete".equals(b.getText())));
-                    if(Boolean.getBoolean("materials.previews"))write(scene.snapshot(null),theme.name());
+                    if(Boolean.getBoolean("materials.previews"))write(scene.snapshot(null),"integrated-"+theme.name());
                 }
                 assertEquals("Checked out · Alex",ui.snapshot("{\"CustodyStatus\":\"CHECKED_OUT\",\"HolderText\":\"Alex\"}"));
+            }finally{ui.dispose();}
+        });
+    }
+    @Test void fulfillmentUsesOnlyActiveCanonicalKeys(){
+        var choices=outcomes(List.of(
+            new com.shale.core.dto.RequestStatusDto(1,7,null,"FULLY_RECEIVED",1,true,false),
+            new com.shale.core.dto.RequestStatusDto(2,7,"fully_received","Complete",2,false,false),
+            new com.shale.core.dto.RequestStatusDto(3,7,"partially_received","Custom label",3,true,false)));
+        assertEquals(List.of("UNCHANGED","PARTIAL"),choices.stream().map(Enum::name).toList());
+    }
+
+    @Test void linkedPagesRetainRequestAndCaseScope(){
+        JavaFxTestSupport.runAndWait(()->{
+            var type=com.shale.core.service.MaterialItemServicePort.class;
+            var api=type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},
+                (proxy,method,args)->{
+                    assertEquals("search",method.getName());
+                    assertEquals(3L,args[0]);assertEquals(1,args[1]);
+                    var f=(com.shale.core.service.MaterialItemServicePort.Search)args[2];
+                    assertEquals(17L,f.request());
+                    if(f.offset()==0)return Collections.nCopies(100,example(1));
+                    assertEquals(100,f.offset());return List.of(example(0));
+                }));
+            var ui=new CaseMaterialItemsTabController(api,null,null,null,null,3,1,2,false);
+            try{assertEquals(101,ui.linkedItems(17).size());}finally{ui.dispose();}
+        });
+    }
+
+    @Test void linkedRequestOffersReceiptAndNavigationInBothThemes(){
+        JavaFxTestSupport.runAndWait(()->{
+            var requests=new CaseMaterialRequestsTabController();
+            var ui=new CaseMaterialItemsTabController(null,null,requests,null,null,3,1,2,false);
+            try{
+                var request=new com.shale.core.dto.MaterialRequestSummaryDto(17,1,3,4,"Medical records",null,"#4575B9",
+                    "April treatment records",2,"Alex Morgan","#24886B",null,null,null,null,null,null,null,
+                    "Example Clinic","EMAIL",LocalDateTime.of(2026,4,12,10,0),"REQUESTED",null,null,null,null,new byte[8]);
+                var selected=new java.util.concurrent.atomic.AtomicLong();
+                requests.integrate(ui,selected::set);
+                requests.counts=Map.of(17L,2);
+                var panel=(VBox)requests.view();
+                requests.render(new CaseMaterialRequestsTabController.RequestListData(List.of(request),List.of(),List.of(),List.of()));
+                var scene=new Scene(panel,710,460);
+                var state=new ThemeManager();state.register(scene);
+                ui.buildView();new Scene(ui.root);ui.requestRows=List.of(request);
+                ui.effectiveStatuses=List.of(
+                    new com.shale.core.dto.RequestStatusDto(30,1,"partially_received","In progress",1,true,false),
+                    new com.shale.core.dto.RequestStatusDto(31,1,"fully_received","Done",2,true,false));
+                ui.users=List.of(new com.shale.ui.services.CaseTaskService.AssignableUserOption(2,"Alex Morgan","#24886B"));
+                var form=ui.receiptForm(null,List.of(new com.shale.core.dto.MaterialTypeDto(4,null,null,"Medical records",null,"#4575B9",0)),request);
+                var receiptScene=form.stage.getScene();
+                state.register(receiptScene);
+                for(var theme:Theme.values()){
+                    state.setActiveTheme(theme);panel.applyCss();panel.layout();
+                    receiptScene.getRoot().applyCss();receiptScene.getRoot().layout();
+                    if(Boolean.getBoolean("materials.previews")){
+                        write(scene.snapshot(null),"requests-"+theme);
+                        write(receiptScene.snapshot(null),"receipt-"+theme);
+                    }
+                }
+                assertEquals(request.title(),((TextField)form.body.lookup("#receipt-title")).getText());
+                assertEquals("Example Clinic",((TextField)form.body.lookup("#receipt-source")).getText());
+                assertEquals(LocalDate.now(),((DatePicker)form.body.lookup("#receipt-date")).getValue());
+                var choice=(ComboBox<?>)form.pinned.lookup("#receipt-fulfillment");
+                assertEquals("UNCHANGED",choice.getValue().toString());
+                choice.getSelectionModel().selectLast();
+                assertTrue(form.footer.getChildren().get(1).isDisabled());
+                var bar=requests.inventoryActions(request,null);
+                assertEquals("Receive Materials",((Button)bar.getChildren().getFirst()).getText());
+                ((Button)bar.getChildren().getLast()).fire();
+                assertEquals(17,selected.get());
             }finally{ui.dispose();}
         });
     }
