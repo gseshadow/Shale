@@ -107,6 +107,12 @@ class MaterialInventoryTransactionTest {
         assertEquals("FULLY_RECEIVED",target);
     }
 
+    @Test void staleRequestCannotChangeFulfillment(){
+        var command=receive(8L,FulfillmentChoice.FULFILLED);
+        var stale=new Receive(command.item(),command.token(),new byte[]{1,0,0,0,0,0,0,0},command.choice());
+        assertThrows(IllegalStateException.class,()->service.receive(stale));
+        assertEquals(List.of("rollback"),operations);
+    }
     @Test void unavailableOrWrongCaseRequestsNeverInsert(){
         missingRequest=true;
         assertThrows(IllegalArgumentException.class,()->service.receive(receive(8L,FulfillmentChoice.UNCHANGED)));

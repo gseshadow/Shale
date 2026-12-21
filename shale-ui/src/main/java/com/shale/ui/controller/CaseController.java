@@ -2513,6 +2513,7 @@ public class CaseController {
 
     private void resetMaterialRequestsState() {
         clearInventory();
+        caseMaterialRequestsTabController.resetCase();
 		if (caseRequestsContentHost != null) {
 			caseRequestsContentHost.getChildren().clear();
 		}

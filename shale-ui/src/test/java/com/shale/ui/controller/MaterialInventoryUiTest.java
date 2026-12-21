@@ -78,6 +78,31 @@ class MaterialInventoryUiTest {
             }finally{ui.dispose();}
         });
     }
+    @Test void fulfillmentUsesOnlyActiveCanonicalKeys(){
+        var choices=outcomes(List.of(
+            new com.shale.core.dto.RequestStatusDto(1,7,null,"FULLY_RECEIVED",1,true,false),
+            new com.shale.core.dto.RequestStatusDto(2,7,"fully_received","Complete",2,false,false),
+            new com.shale.core.dto.RequestStatusDto(3,7,"partially_received","Custom label",3,true,false)));
+        assertEquals(List.of("UNCHANGED","PARTIAL"),choices.stream().map(Enum::name).toList());
+    }
+
+    @Test void linkedPagesRetainRequestAndCaseScope(){
+        JavaFxTestSupport.runAndWait(()->{
+            var type=com.shale.core.service.MaterialItemServicePort.class;
+            var api=type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},
+                (proxy,method,args)->{
+                    assertEquals("search",method.getName());
+                    assertEquals(3L,args[0]);assertEquals(1,args[1]);
+                    var f=(com.shale.core.service.MaterialItemServicePort.Search)args[2];
+                    assertEquals(17L,f.request());
+                    if(f.offset()==0)return Collections.nCopies(100,example(1));
+                    assertEquals(100,f.offset());return List.of(example(0));
+                }));
+            var ui=new CaseMaterialItemsTabController(api,null,null,null,null,3,1,2,false);
+            try{assertEquals(101,ui.linkedItems(17).size());}finally{ui.dispose();}
+        });
+    }
+
     @Test void linkedRequestOffersReceiptAndNavigationInBothThemes(){
         JavaFxTestSupport.runAndWait(()->{
             var requests=new CaseMaterialRequestsTabController();
@@ -94,6 +119,9 @@ class MaterialInventoryUiTest {
                 var scene=new Scene(panel,710,460);
                 var state=new ThemeManager();state.register(scene);
                 ui.buildView();new Scene(ui.root);ui.requestRows=List.of(request);
+                ui.effectiveStatuses=List.of(
+                    new com.shale.core.dto.RequestStatusDto(30,1,"partially_received","In progress",1,true,false),
+                    new com.shale.core.dto.RequestStatusDto(31,1,"fully_received","Done",2,true,false));
                 ui.users=List.of(new com.shale.ui.services.CaseTaskService.AssignableUserOption(2,"Alex Morgan","#24886B"));
                 var form=ui.receiptForm(null,List.of(new com.shale.core.dto.MaterialTypeDto(4,null,null,"Medical records",null,"#4575B9",0)),request);
                 var receiptScene=form.stage.getScene();
