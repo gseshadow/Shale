@@ -21,13 +21,25 @@ class MaterialWindows {
     Supplier<Window> ownerOverride;
     final MaterialItemServicePort api;
     final int tenant,actor;
-    final ExecutorService worker=Executors.newSingleThreadExecutor(r->{
+    final ExecutorService worker=Executors.newFixedThreadPool(4,r->{
         Thread t=new Thread(r,"case-material-items-worker");t.setDaemon(true);return t;
     });
     final VBox root=new VBox(10);
     final Label message=muted("");
     private final Set<Stage> windows=new HashSet<>();
     private boolean disposed;
+    BooleanSupplier active=()->true;
+    boolean live(){return !disposed && active.getAsBoolean();}
+
+    Sheet open(String heading){
+        if(!live())return null;
+        for(Stage existing:windows)if(existing.isShowing()){
+            existing.toFront();
+            return null;
+        }
+        return new Sheet(heading);
+    }
+    record Lookup<T>(Supplier<T> read,Consumer<T> accept) {}
     private int generation;
     private Future<?> read;
 
@@ -53,10 +65,10 @@ class MaterialWindows {
         read=worker.submit(()->{
             try{
                 T result=work.get();
-                Platform.runLater(()->{if(current(disposed,generation,ticket)){message.setText("");success.accept(result);}});
+                Platform.runLater(()->{if(live()&&current(disposed,generation,ticket)){message.setText("");success.accept(result);}});
             }catch(RuntimeException ex){
-                Platform.runLater(()->{if(current(disposed,generation,ticket)){
-                    if(ownerOverride!=null)AppDialogs.showError(ownerOverride.get(),"Receive Materials",error);
+                Platform.runLater(()->{if(live()&&current(disposed,generation,ticket)){
+                    if(ownerOverride!=null)AppDialogs.showError(ownerOverride.get(),"Materials",error);
                     else message.setText(error);
                 }});
             }
@@ -126,7 +138,7 @@ class MaterialWindows {
         Sheet(String heading){
             stage=AppDialogs.createModalStage(ownerOverride==null?root.getScene().getWindow():ownerOverride.get(),heading);
             windows.add(stage);
-            stage.setOnHidden(e->windows.remove(stage));
+            stage.setOnHidden(e->{cancelReads();windows.remove(stage);});
             stage.setOnCloseRequest(e->{if(busy)e.consume();});
             body.setPadding(new javafx.geometry.Insets(12));body.setMinWidth(0);
             feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
@@ -144,6 +156,66 @@ class MaterialWindows {
             stage.setScene(scene);
             scene.setOnKeyPressed(e->{if(!busy&&e.getCode()==javafx.scene.input.KeyCode.ESCAPE)stage.close();});
         }
+        private final List<Future<?>> pending=new ArrayList<>();
+        private int epoch,remaining;
+        void cancelReads(){
+            epoch++;
+            for(var task:pending)task.cancel(true);
+            pending.clear();
+        }
+        void loading(String text){
+            body.getChildren().setAll(new ProgressIndicator(),muted(text));
+            pinned.getChildren().clear();
+            feedback.setText("");
+            configure();
+            if(!stage.isShowing())stage.show();
+        }
+        void start(String text,Runnable ready,Lookup<?>... lookups){
+            if(!live())return;
+            cancelReads();
+            loading(text);
+            int ticket=epoch;
+            remaining=lookups.length;
+            Runnable failed=()->{
+                cancelReads();
+                body.getChildren().setAll(muted("Could not load this window. Check your connection and case access."));
+                configure(main("Retry",()->start(text,ready,lookups)));
+                ((Button)footer.getChildren().getLast()).setText("Close");
+            };
+            for(var lookup:lookups)submit(lookup,ticket,ready,failed);
+        }
+        private <T> void submit(Lookup<T> lookup,int ticket,Runnable ready,Runnable failed){
+            pending.add(worker.submit(()->{
+                try{
+                    T value=lookup.read().get();
+                    Platform.runLater(()->{
+                        if(!valid(ticket))return;
+                        try{
+                            lookup.accept().accept(value);
+                            if(--remaining==0){
+                                pending.clear();
+                                body.getChildren().clear();
+                                ready.run();
+                            }
+                        }catch(RuntimeException failure){failed.run();}
+                    });
+                }catch(RuntimeException failure){
+                    Platform.runLater(()->{if(valid(ticket))failed.run();});
+                }
+            }));
+        }
+        boolean valid(int ticket){return ticket==epoch&&stage.isShowing()&&live();}
+        <T> void secondary(Supplier<T> read,Consumer<T> success,Runnable failed){
+            int ticket=epoch;
+            pending.add(worker.submit(()->{
+                try{
+                    T value=read.get();
+                    Platform.runLater(()->{if(valid(ticket))success.accept(value);});
+                }catch(RuntimeException failure){
+                    Platform.runLater(()->{if(valid(ticket))failed.run();});
+                }
+            }));
+        }
         void show(Node... buttons){configure(buttons);stage.show();}
         void configure(Node... buttons){
             footer.getChildren().setAll(buttons);
@@ -151,19 +223,19 @@ class MaterialWindows {
         }
         void busy(boolean value){busy=value;footer.setDisable(value);body.setDisable(value);pinned.setDisable(value);}
         <T> void run(Supplier<T> operation,Consumer<T> success,Runnable reload){
-            if(busy||disposed)return;
+            if(busy||!live()||!stage.isShowing())return;
             busy(true);feedback.setText("Working…");
             worker.submit(()->{
                 try{
                     T result=operation.get();
                     Platform.runLater(()->{
-                        if(disposed||!stage.isShowing())return;
+                        if(!live()||!stage.isShowing())return;
                         busy(false);feedback.setText("");success.accept(result);
                     });
                 }catch(RuntimeException ex){
                     boolean conflict=String.valueOf(ex.getMessage()).contains("(409)");
                     Platform.runLater(()->{
-                        if(disposed||!stage.isShowing())return;
+                        if(!live()||!stage.isShowing())return;
                         busy(false);
                         feedback.setText(conflict?"Another user changed this record. Reload before continuing.":"Could not complete this action. Check the fields and your access, then try again.");
                         if(conflict)footer.getChildren().setAll(main("Reload",()->{stage.close();reload.run();}),btn("Cancel",stage::close));

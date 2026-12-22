@@ -14,6 +14,9 @@ class MaterialInventoryTransactionTest {
     private String status="IN_FIRM_CUSTODY";
     boolean replay, inactive, missingRequest;
     String target;
+    String requestStatus="REQUESTED";
+    Long previous, bound;
+    final java.util.List<String> actions=new java.util.ArrayList<>();
     private String failAt="";
     private final MaterialItemServiceAdapter service=new MaterialItemServiceAdapter(new MaterialItemDao(this::connection));
 
@@ -33,6 +36,10 @@ class MaterialInventoryTransactionTest {
 
     private PreparedStatement statement(String sql){
         return proxy(PreparedStatement.class,(object,method,args)->{
+            if(sql.contains("SET MaterialRequestId=?")&&method.getName().startsWith("set")&&args[0].equals(1))
+                bound=method.getName().equals("setNull")?null:(Long)args[1];
+            if(sql.contains("INSERT INTO dbo.EntityActionAuditLog")&&method.getName().equals("setString")&&args[0].equals(5))
+                actions.add((String)args[1]);
             if(method.getName().equals("setString") && args[0].equals(1) && sql.contains("SET Status="))
                 target=(String)args[1];
             if(method.getName().equals("execute")){
@@ -62,26 +69,37 @@ class MaterialInventoryTransactionTest {
     private ResultSet result(String sql){
         return proxy(ResultSet.class,(object,method,args)->switch(method.getName()){
             case "next" -> sql.contains("ReceiptToken") && sql.contains("SELECT Id,CaseId") ? replay :
-                !(missingRequest && sql.contains("SELECT Status,RowVer"));
+                !(missingRequest && sql.contains("FROM dbo.MaterialRequests WITH"));
             case "wasNull" -> false;
             case "getBoolean" -> args[0].equals("IsActive") || (sql.contains("RequestStatuses") && args[0].equals(2) && !inactive);
             case "getInt" -> 7;
             case "getLong" -> 8L;
-            case "getString" -> sql.contains("SELECT Status,RowVer")?"REQUESTED":sql.contains("RequestStatuses")?"Tenant label":switch(args[0].toString()){
+            case "getString" -> sql.contains("SELECT Status,RowVer")?requestStatus:sql.contains("RequestStatuses")?"Tenant label":switch(args[0].toString()){
                 case "PublicId" -> "00000000-0000-0000-0000-000000000001";
                 case "CustodyStatus" -> status;
                 default -> null;
             };
             case "getBytes" -> new byte[8];
             case "getTimestamp" -> Timestamp.valueOf("2026-01-01 00:00:00");
-            case "getObject" -> sql.contains("ReceiptToken") ? 8L : null;
+            case "getObject" -> args[0].equals("MaterialRequestId")?previous:sql.contains("ReceiptToken") ? 8L : null;
             case "close","getDate" -> null;
             default -> throw new AssertionError(method);
         });
     }
 
+    @Test void materialTypeIsIndependentOnCreate(){
+        for(int type:List.of(7,13)){
+            service.receive(receive(8L,FulfillmentChoice.UNCHANGED,type));
+        }
+        assertEquals(2,Collections.frequency(operations,"insert"));
+        assertFalse(operations.contains("fulfill"));
+    }
+
     private Receive receive(Long request,FulfillmentChoice choice){
-        return new Receive(new CreateMaterialItemCommand(7,2,8,request,7,"PAPER","Synthetic",
+        return receive(request,choice,7);
+    }
+    private Receive receive(Long request,FulfillmentChoice choice,int type){
+        return new Receive(new CreateMaterialItemCommand(7,2,8,request,type,"PAPER","Synthetic",
             null,null,null,null,2,null,null,null,null,null,null,null,null,null,null,null),
             UUID.randomUUID(),new byte[8],choice);
     }
@@ -129,6 +147,74 @@ class MaterialInventoryTransactionTest {
             assertFalse(operations.contains("commit"));
             assertEquals("rollback",operations.getLast());
         }
+    }
+
+    private UpdateMaterialItemCommand update(RequestAssociation change){
+        return new UpdateMaterialItemCommand(7,2,8,8,7,"PAPER","Changed",null,null,null,"Clinic",
+            null,null,"COMPLETE",1,null,null,null,new byte[8],"COPY",change);
+    }
+
+    @Test void metadataAndLinkShareOneWriteAndAuditOnlyRealChanges(){
+        service.updateMaterialItem(update(new RequestAssociation(11L)));
+        assertEquals(11L,bound);
+        assertEquals(List.of("LINKED","UPDATED"),actions);
+        assertEquals(1,java.util.Collections.frequency(operations,"item"));
+        previous=11L;actions.clear();bound=null;
+        service.updateMaterialItem(update(null));
+        assertEquals(11L,bound);
+        service.updateMaterialItem(update(new RequestAssociation(11L)));
+        assertEquals(List.of("UPDATED","UPDATED"),actions);
+        actions.clear();
+        service.updateMaterialItem(update(new RequestAssociation(12L)));
+        assertEquals(12L,bound);
+        assertEquals(List.of("UNLINKED","LINKED","UPDATED"),actions);
+        actions.clear();
+        service.updateMaterialItem(update(new RequestAssociation(null)));
+        assertNull(bound);
+        assertEquals(List.of("UNLINKED","UPDATED"),actions);
+    }
+
+    @Test void linkRequiresCurrentVersionAndSessionTenant(){
+        assertThrows(IllegalStateException.class,()->service.linkMaterialItemToRequest(
+            new LinkMaterialItemToRequestCommand(9,2,8,8,12L,new byte[8])));
+        assertThrows(IllegalStateException.class,()->service.linkMaterialItemToRequest(
+            new LinkMaterialItemToRequestCommand(7,2,8,8,12L,new byte[]{1})));
+        assertEquals(List.of("rollback"),operations);
+        assertTrue(actions.isEmpty());
+    }
+
+    @Test void associationFailureRollsBackMetadata(){
+        missingRequest=true;
+        assertThrows(IllegalArgumentException.class,()->service.updateMaterialItem(update(new RequestAssociation(11L))));
+        assertEquals(List.of("rollback"),operations);
+        missingRequest=false;failAt="audit";
+        assertThrows(IllegalStateException.class,()->service.updateMaterialItem(update(new RequestAssociation(11L))));
+        assertTrue(operations.contains("item"));
+        assertFalse(operations.contains("commit"));
+        assertEquals("rollback",operations.getLast());
+    }
+
+    @Test void returnedMaterialsCanBeReassignedWithoutDuplicateOrFulfillment(){
+        previous=11L;status="RETURNED";
+        var command=new LinkMaterialItemToRequestCommand(7,2,8,8,12L,new byte[8]);
+        service.linkMaterialItemToRequest(command);
+        assertEquals(List.of("UNLINKED","LINKED"),actions);
+        assertFalse(operations.contains("fulfill"));
+        assertFalse(operations.contains("insert"));
+        previous=12L;
+        assertThrows(IllegalArgumentException.class,()->service.linkMaterialItemToRequest(command));
+        assertEquals(2,actions.size());
+    }
+
+    @Test void terminalAndCustomRequestsAcceptAssociationWithoutTransition(){
+        for(String state:List.of("COMPLETED","FULLY_RECEIVED","CLOSED","CANCELLED","TENANT_REVIEW")){
+            requestStatus=state;
+            service.receive(receive(8L,FulfillmentChoice.UNCHANGED));
+            if(!state.equals("TENANT_REVIEW"))
+                assertThrows(IllegalStateException.class,()->service.receive(receive(8L,FulfillmentChoice.PARTIAL)));
+        }
+        assertFalse(operations.contains("fulfill"));
+        assertEquals(5,java.util.Collections.frequency(operations,"insert"));
     }
 
     private Transfer checkout(int tenant,byte[] version){

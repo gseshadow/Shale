@@ -308,19 +308,21 @@ public final class MaterialRequestDao {
         long id=c.materialRequestId(),caseId=c.caseId();
         String old;
         try(var ps=con.prepareStatement("""
-                SELECT Status,RowVer,MaterialTypeId FROM dbo.MaterialRequests WITH(UPDLOCK,HOLDLOCK)
+                SELECT Status,RowVer FROM dbo.MaterialRequests WITH(UPDLOCK,HOLDLOCK)
                 WHERE ShaleClientId=? AND CaseId=? AND Id=? AND IsDeleted=0
                 """)){
             ps.setInt(1,tenant);ps.setLong(2,caseId);ps.setLong(3,id);
             try(var rs=ps.executeQuery()){
-                if(!rs.next() || rs.getInt(3)!=c.materialTypeId()) throw new IllegalArgumentException("Invalid request");
+                if(!rs.next()) throw new IllegalArgumentException("Invalid request");
                 old=norm(rs.getString(1));
-                if(!Arrays.equals(receipt.requestVersion(),rs.getBytes(2)) || isTerminal(old) || "FULLY_RECEIVED".equals(old))
+                if(!Arrays.equals(receipt.requestVersion(),rs.getBytes(2)))
                     throw new IllegalStateException("Request changed");
             }
         }
         String target=receipt.choice().requestStatus().orElse(null);
         if(target==null) return receipt.requestVersion();
+        if(com.shale.core.service.MaterialItemServicePort.terminalReceipt(old))
+            throw new IllegalStateException("Request changed");
         String key=target.toLowerCase(Locale.ROOT),display;
         try(var ps=con.prepareStatement("""
                 SELECT TOP(1) Name,IsActive,IsDeleted FROM dbo.RequestStatuses WITH(HOLDLOCK)

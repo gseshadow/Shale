@@ -31,6 +31,10 @@ class MaterialInventoryControllerTest {
         var receipt=new com.shale.core.service.MaterialItemServicePort.Receive(command,java.util.UUID.randomUUID(),
             new byte[8],com.shale.core.service.MaterialItemServicePort.FulfillmentChoice.FULFILLED);
         assertEquals(404,assertThrows(ResponseStatusException.class,()->api.receive(31,receipt)).getStatusCode().value());
+        var update=new com.shale.core.service.MaterialItemServicePort.UpdateMaterialItemCommand(999,999,999,7,4,
+            "PAPER","Synthetic",null,null,null,"Clinic",null,null,"UNKNOWN",1,null,null,null,new byte[8],"COPY",
+            new com.shale.core.service.MaterialItemServicePort.RequestAssociation(9L));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->api.updateMaterialItem(31,update)).getStatusCode().value());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->api.counts(31)).getStatusCode().value());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->api.identify(31,"MAT-000001")).getStatusCode().value());
     }

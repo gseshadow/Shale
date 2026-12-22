@@ -11,9 +11,9 @@ All boxes are pending. Use only an isolated full-stack environment with syntheti
 ## Receipt, fulfillment and recovery
 
 - [ ] Open Materials after Requests, create an independent digital PDF, an imaging CD and a box of originals. Check defaults, conditional controls, manual source, contact, organization, optional link, ranges and validation.
-- [ ] Open Receive Materials from both a request card and request detail. Check case, source, title, material type, date range, authenticated user and unchanged default. Edit the suggested title.
+- [ ] Choose Add / Link to material then Add new material from both a request card and request detail. Check case, source, title, material type, date range, authenticated user and unchanged default. Edit the suggested title.
 - [ ] Save & Add Another several times. Check request, source, receiver and shared dates persist, item-specific fields reset, and fulfillment returns to unchanged. A final choice must disable Add Another.
-- [ ] Select partial then fulfilled. Check the effective system keys under renamed tenant labels, first and full receipt stamps, schedule, history, timeline and audit. Try an inactive override, wrong type, wrong case, deleted, cancelled, closed and already fulfilled request.
+- [ ] Select partial then fulfilled. Check the effective system keys under renamed tenant labels, first and full receipt stamps, schedule, history, timeline and audit. Reject inactive fulfillment overrides and wrong-case or deleted targets. Different types must succeed. Cancelled, closed and fulfilled requests accept unchanged receipts only.
 - [ ] Double-click, interrupt a response after commit and retry the same token. Confirm one material and one receipt event. Check a stale version returns a conflict and reload does not overwrite edits.
 - [ ] Inject item, history, request change, timeline, PHI and entity audit failures on disposable fixtures. Verify the entire transaction rolls back. Check two clients racing to fulfill, edit and move.
 
@@ -30,3 +30,16 @@ All boxes are pending. Use only an isolated full-stack environment with syntheti
 - [ ] Exercise small windows, high DPI, keyboard focus, scrolling, long names, busy and disabled actions and footer buttons in both themes. Check no lost unsaved request edits on navigation.
 - [ ] Verify unchanged Requests creation, editing, notes, follow-up, closure and status history. Check pre-existing inventory and old desktop compatibility restrictions.
 - [ ] Record isolated SQL acceptance, full-stack manual acceptance, deployment authorization and postdeployment smoke results independently. Leave deferred features out of scope.
+
+## Independent associations and slow networks
+
+Use synthetic records and the updated API on an isolated system. Repeat in light and dark themes.
+
+- [ ] Add an independent material. Later create requests of other types in open, completed, cancelled and custom states. Find each by title, party, status or date. Exclude deleted, cross-case and cross-tenant records.
+- [ ] From a card and request detail choose Add / Link to material. Verify suggested fields. Change type, try an unavailable suggestion, switch requests and clear the selector. Save & Add Another must retain the actual selection. Verify unchanged status, completion date, follow-up and request type.
+- [ ] Edit the independent item and link it while changing the title. Reopen to check preselection. Edit only notes, replace, then clear. Verify source, receipt, location, type and custody history remain intact. Test an older client omitting association.
+- [ ] From Details use Link request, View request, Change request and Unlink request. Verify refreshed details, cards, both counts, filtered navigation and return paths without reopening Case View.
+- [ ] From a completed request search existing materials by number. Include returned items. Filter to unlinked only. Cancel replacement then confirm. Reject duplicate selection. Verify one inventory row, no fulfillment change and correct link audits.
+- [ ] Race a second editor and delete a target before save. Verify conflict or rejection without partial metadata. Inject audit failure on an isolated fixture and verify full rollback, including PHI entries. Confirm no false custody events.
+- [ ] Delay services. Open Add, Edit, Details, request-side Add, existing item picker, change request and Move. Check one immediately visible shell, progress, Close, disabled or absent Save, responsive UI and stable placement. Repeat rapid clicks. Cancel, switch case and log out with reads outstanding. Check no stale callbacks or orphan windows.
+- [ ] Fail one lookup, retry in place, and independently fail history. Confirm no automatic write retry on expired session or dropped response. Reconcile inventory before retrying an uncertain save.
