@@ -11,6 +11,16 @@ import org.junit.jupiter.api.Test;
 import com.shale.desktop.runtime.DesktopRuntimeSessionProvider;
 
 final class DesktopRuntimeSessionLifecycleTest {
+    @Test void interruptedAuthenticationStopsBeforeJdbcAcquisition() {
+        var provider=new DesktopRuntimeSessionProvider();
+        var runtime=new com.shale.data.runtime.RuntimeSessionService(null);
+        runtime.initialize(7,9);
+        provider.setRuntime(runtime);
+        provider.guard(()->false);
+        var denied=assertThrows(IllegalStateException.class,provider::requireConnection);
+        assertTrue(denied.getMessage().contains("Authentication interrupted"));
+    }
+
     @Test
     void runtimeArmConnectionAcquisitionAndClearShareOneMonitor() throws Exception {
         assertTrue(Modifier.isSynchronized(DesktopRuntimeSessionProvider.class

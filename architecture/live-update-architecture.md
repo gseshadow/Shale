@@ -57,9 +57,9 @@ read. Current-session logout does not publish because local logout already detac
 Delivery and receipt are transport behavior and create no audit rows.
 
 Desktop handlers exist only for a successfully enrolled durable server session; JDBC-only compatibility mode has
-no fake subscription. A matching event calls the bounded authoritative `/api/sessions` read. Only a confirmed
-401/403 clears the HTTP bearer; timeout or transport failure leaves state unknown and direct JDBC authority is
-unchanged. Tenant/session mismatches and stale login generations are discarded. An in-flight guard coalesces
+no fake subscription. A matching event calls the bounded authoritative `/api/sessions` read. A 401 can trigger protected
+recovery. A 403 denies access. Neither alone proves administrator action. Unknown results pause
+new enrolled desktop JDBC and bearer acquisition pending validation. Tenant/session mismatches and stale login generations are discarded. An in-flight guard coalesces
 duplicates; out-of-order hints merely cause another authoritative read. On reconnect, the desktop revalidates the
 session and reloads the global PRODUCTION policy through the existing policy read service. Logout, user switch,
 and shutdown detach handlers before clearing state. Unknown event types remain ignored, preserving N-1 clients;

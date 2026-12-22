@@ -38,7 +38,14 @@ public final class DesktopUiAuthService implements UiAuthService {
 		);
 	}
 	@Override public boolean hasRememberedCredential(){return enrollment!=null&&enrollment.hasRememberedCredential();}
-	@Override public Result restore()throws Exception{if(enrollment==null)return null;var r=enrollment.restore();return r==null?null:new Result(r.userId(),r.shaleClientId(),r.email(),r.admin(),r.attorney());}
+	@Override public Result restore()throws Exception{if(enrollment==null)return null;DesktopSessionEnrollmentLifecycle.UiRestore r;
+        try{r=enrollment.restore();}
+        catch(com.shale.desktop.session.DesktopSessionEnrollmentClient.EnrollmentException e){
+            if(e.failure()==com.shale.desktop.session.DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED)
+                throw new IllegalStateException("Saved sign-in has expired or is no longer valid. Please sign in again.");
+            throw e;
+        }
+        return r==null?null:new Result(r.userId(),r.shaleClientId(),r.email(),r.admin(),r.attorney());}
 	@Override public void commitRememberedCredential()throws Exception{if(enrollment!=null)enrollment.commitRemembered();}
 	@Override public void clearRememberedCredential(){if(enrollment!=null)enrollment.clearRemembered();}
 }

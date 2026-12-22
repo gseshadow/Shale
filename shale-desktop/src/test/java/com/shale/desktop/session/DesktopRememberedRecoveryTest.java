@@ -31,7 +31,7 @@ class DesktopRememberedRecoveryTest {
             assertEquals(1, restored.userId());
             fixture.lifecycle.commitRemembered();
             assertEquals(fixture.accepted, fixture.store.value, "Retry must persist the server's current credential");
-            assertEquals(rotateBeforeFailure ? 2 : 3, fixture.requests.get(),
+            assertEquals(rotateBeforeFailure ? 3 : 2, fixture.requests.get(),
                     "one Retry may use only the journal's bounded fallback after a security rejection");
             fixture.lifecycle.shutdown();
             assertTrue(fixture.lifecycle.session().current().isEmpty());
@@ -148,6 +148,45 @@ class DesktopRememberedRecoveryTest {
         }
     }
 
+    @Test void repeatedOutagesKeepBothCandidatesUntilTheServerDecides() throws Exception {
+        for(boolean rotated:new boolean[]{true,false}){
+            try(var f=new Fixture()){
+                f.rotateBeforeFailure=rotated;
+                assertThrows(DesktopSessionEnrollmentClient.EnrollmentException.class,f.lifecycle::restore);
+                var journal=f.store.value;
+                f.forced=503;
+                assertThrows(DesktopSessionEnrollmentClient.EnrollmentException.class,f.lifecycle::restore);
+                assertEquals(journal,f.store.value);
+                f.forced=0;
+                f.lifecycle.restore();
+                f.lifecycle.commitRemembered();
+                assertEquals(f.accepted,f.store.value);
+            }
+        }
+    }
+
+    @Test void explicitLogoutDuringRotationDiscardsLateAuthority() throws Exception {
+        try(var f=new Fixture()){
+            f.requests.incrementAndGet();
+            f.lifecycle.restore();
+            f.lifecycle.commitRemembered();
+            var old=f.lifecycle.session().current().orElseThrow();
+            var entered=new java.util.concurrent.CountDownLatch(1);
+            var resume=new java.util.concurrent.CountDownLatch(1);
+            f.beforeResponse=()->{
+                entered.countDown();
+                try{resume.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}
+            };
+            var renewal=java.util.concurrent.CompletableFuture.runAsync(
+                    ()->f.lifecycle.check(old,11,1,()->fail(),old.expiresAt()));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            try{f.lifecycle.logout();}finally{resume.countDown();}
+            renewal.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertNull(f.store.value);
+            assertTrue(f.lifecycle.session().current().isEmpty());
+        }
+    }
+
     private static final class Store extends DesktopSessionEnrollmentLifecycleTest.Store {
         boolean readFailure, writeFailure;
         @Override public java.util.Optional<String> read() {
@@ -167,6 +206,7 @@ class DesktopRememberedRecoveryTest {
         final DesktopSessionEnrollmentLifecycle lifecycle;
         final UUID sid=UUID.randomUUID();
         volatile String accepted = "synthetic-initial-credential";
+        volatile Runnable beforeResponse=()->{};
         volatile int forced;
         volatile boolean rotateBeforeFailure, reject;
         Fixture() throws Exception {
@@ -185,10 +225,12 @@ class DesktopRememberedRecoveryTest {
                         + "\",\"userId\":1,\"shaleClientId\":11,\"email\":\"synthetic@test\"}")
                         .getBytes(StandardCharsets.UTF_8);
                 if(status==401 && forced==0) body="{\"error\":\"remembered_sign_in_invalid\"}".getBytes(StandardCharsets.UTF_8);
+                beforeResponse.run();
                 exchange.sendResponseHeaders(status, body.length);
                 try (var out = exchange.getResponseBody()) { out.write(body); }
                 exchange.close();
             });
+            server.setExecutor(java.util.concurrent.ForkJoinPool.commonPool());
             server.start();
             lifecycle = new DesktopSessionEnrollmentLifecycle(new DesktopSessionEnrollmentClient(
                     "http://127.0.0.1:" + server.getAddress().getPort()), new DesktopServerSession(), store, UUID.randomUUID());

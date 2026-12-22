@@ -56,7 +56,8 @@ public interface UiRuntimeBridge {
 	default void startApplicationInstanceHeartbeat(Supplier<Optional<Instant>> lastHumanActivityAt) {}
 
 	/** Installs the UI-owned terminal-session handler. Implementations must generation-guard its invocation. */
-	default String sessionEndReason(){return null;}
+	default void setAuthenticationPausedHandler(java.util.function.Consumer<Boolean> handler) {}
+    default String sessionEndReason(){return null;}
     default void setSessionEndedHandler(Runnable handler) {}
 
 	// --- Generic publish (desktop implementation overrides)

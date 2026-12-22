@@ -262,7 +262,15 @@ public final class SceneManager {
 		runtimeBridge.setApplicationPolicyRefreshHandler(updatePolicyCoordinator::refresh);
 		this.automaticUpdateScheduler = new InSessionAutomaticUpdateScheduler(automaticUpdatePreference,
 				this::automaticUpdateInputs, ignored -> Platform.runLater(this::performAutomaticHandoff));
-		runtimeBridge.setSessionEndedHandler(() -> Platform.runLater(this::onAuthoritativeSessionEnded));
+		runtimeBridge.setAuthenticationPausedHandler(paused -> Platform.runLater(() -> {
+            if(logoutInProgress || appState.getUserId()==null || appState.getUserId()<=0)return;
+            String prefix="Authentication interrupted. Retrying… — ";
+            String title=stage.getTitle();
+            if(title==null)return;
+            if(paused && !title.startsWith(prefix))stage.setTitle(prefix+title);
+            if(!paused && title.startsWith(prefix))stage.setTitle(title.substring(prefix.length()));
+        }));
+        runtimeBridge.setSessionEndedHandler(() -> Platform.runLater(this::onAuthoritativeSessionEnded));
 		stage.focusedProperty().addListener((observable, oldValue, focused) -> foregroundVisible = focused && stage.isShowing());
 		UserDictionarySession.configure(new UserDictionarySession(new UserDictionaryServiceAdapter(new UserDictionaryWordDao(dbSessionProvider)),appState));
 	}

@@ -46,7 +46,8 @@ public class DesktopSessionEnrollmentClient {
             if(status==408||status==429)throw new EnrollmentException(Failure.TRANSIENT);
             if(status==404||status==501)throw new EnrollmentException(Failure.ENDPOINT_UNAVAILABLE);
             if(status==401||status==403)throw new EnrollmentException(Failure.SECURITY_REJECTED);
-            if(status<200||status>=300)throw new EnrollmentException(status>=500?Failure.TRANSIENT:Failure.SECURITY_REJECTED);
+            if(status<200||status>=300)throw new EnrollmentException(status>=500?Failure.TRANSIENT:
+                    target.getPath().endsWith("/restore")?Failure.ENDPOINT_UNAVAILABLE:Failure.SECURITY_REJECTED);
             try{Response value=gson.fromJson(response.body(),Response.class);var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),effectiveExpiry(value));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
             catch(RuntimeException bad){throw new EnrollmentException(Failure.MALFORMED_RESPONSE,bad);}
         }catch(EnrollmentException e){throw e;}catch(IOException e){logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}catch(InterruptedException e){Thread.currentThread().interrupt();logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}
