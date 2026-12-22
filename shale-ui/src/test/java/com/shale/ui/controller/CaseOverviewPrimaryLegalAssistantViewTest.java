@@ -55,7 +55,7 @@ final class CaseOverviewPrimaryLegalAssistantViewTest {
         assertTrue(editor.contains("savePrimaryLegalAssistantField(selected.get().id())"));
 
         String saver = method(source, "private void savePrimaryLegalAssistantField", "private void onChangeResponsibleAttorney");
-        assertTrue(saver.contains("caseDao.setPrimaryLegalAssistant(activeCaseId, appState.getShaleClientId(), userId)"));
+        assertTrue(saver.contains("CaseServicePort.PrimaryResponsibility.LEGAL_ASSISTANT, userId"));
         assertTrue(saver.contains("catch (Exception ex)"));
         assertTrue(saver.contains("publishCaseFieldUpdated(activeCaseId, \"primaryLegalAssistantUserId\", userId)"));
         assertTrue(saver.contains("reloadCurrentCaseForViewMode()"));
@@ -82,7 +82,7 @@ final class CaseOverviewPrimaryLegalAssistantViewTest {
         assertTrue(source.contains("this::removePrimaryLegalAssistantField"));
 
         String remover = method(source, "private void removePrimaryLegalAssistantField", "private void savePrimaryLegalAssistantField");
-        assertTrue(remover.contains("caseDao.removePrimaryLegalAssistant(activeCaseId, appState.getShaleClientId())"));
+        assertTrue(remover.contains("CaseServicePort.PrimaryResponsibility.LEGAL_ASSISTANT, null"));
         assertTrue(remover.contains("publishCaseFieldUpdated(activeCaseId, \"primaryLegalAssistantUserId\", null)"));
         assertTrue(remover.contains("reloadCurrentCaseForViewMode()"));
         assertFalse(remover.contains("Map.of"));

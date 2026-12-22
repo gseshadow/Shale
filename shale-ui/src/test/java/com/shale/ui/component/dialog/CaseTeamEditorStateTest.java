@@ -28,4 +28,15 @@ class CaseTeamEditorStateTest {
         assertTrue(CaseTeamEditorState.matchesRole(ordinary," COUN "), "Search ignores case and outer spaces");
         assertFalse(CaseTeamEditorState.matchesRole(ordinary,"attorney"), "Search uses the configured label");
     }
+
+    @Test void historicalPrimaryInheritsRenamedOrdinaryRoleWithoutWriting() {
+        var u=user(3,"Fiona");
+        var dto=new CaseTeamMembershipDto(7,90,3,"Fiona",11,true,new byte[]{1},List.of());
+        var state=new CaseTeamEditorState(List.of(u),List.of(dto),List.of(def(21,"legal_assistant","Support",1,true,false)));
+        assertTrue(state.members().get(0).primaryAssistant());
+        state.removeRole(3,21);
+        state.removeMember(3);
+        assertEquals(Set.of(21),state.members().get(0).roleIds(),"The dedicated assignment requires membership and the ordinary role");
+        assertFalse(state.dirty(),"Opening a historical case must not prompt a save");
+    }
 }

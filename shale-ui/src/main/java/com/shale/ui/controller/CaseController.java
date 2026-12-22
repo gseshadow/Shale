@@ -6459,7 +6459,9 @@ public class CaseController {
 			try {
 				Integer oldId = currentOverview == null ? null : currentOverview.getResponsibleAttorneyUserId();
 				String oldName = currentOverview == null ? null : currentOverview.getResponsibleAttorney();
-				caseDao.setResponsibleAttorney(activeCaseId, userId);
+				caseService.changePrimary(new CaseServicePort.PrimaryChange(appState.getShaleClientId(), appState.getUserId(),
+                        activeCaseId, CaseServicePort.PrimaryResponsibility.RESPONSIBLE_ATTORNEY, userId,
+                        currentOverview == null ? null : currentOverview.getResponsibleAttorneyUserId()));
 				addResponsibleAttorneyChangedTimelineEvent(activeCaseId, appState.getShaleClientId(), appState.getUserId(), oldId, oldName, userId, null);
 				runOnFx(() ->
 				{
@@ -6483,7 +6485,9 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				caseDao.removePrimaryLegalAssistant(activeCaseId, appState.getShaleClientId());
+				caseService.changePrimary(new CaseServicePort.PrimaryChange(appState.getShaleClientId(), appState.getUserId(),
+                        activeCaseId, CaseServicePort.PrimaryResponsibility.LEGAL_ASSISTANT, null,
+                        currentOverview == null ? null : currentOverview.getPrimaryLegalAssistantUserId()));
 				addTeamChangedTimelineEvent(activeCaseId, appState.getShaleClientId(), appState.getUserId());
 				runOnFx(() ->
 				{
@@ -6507,7 +6511,9 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				caseDao.setPrimaryLegalAssistant(activeCaseId, appState.getShaleClientId(), userId);
+				caseService.changePrimary(new CaseServicePort.PrimaryChange(appState.getShaleClientId(), appState.getUserId(),
+                        activeCaseId, CaseServicePort.PrimaryResponsibility.LEGAL_ASSISTANT, userId,
+                        currentOverview == null ? null : currentOverview.getPrimaryLegalAssistantUserId()));
 				addTeamChangedTimelineEvent(activeCaseId, appState.getShaleClientId(), appState.getUserId());
 				runOnFx(() ->
 				{
@@ -6781,12 +6787,29 @@ public class CaseController {
 		for (CaseTeamMembershipDto member : rows.stream().sorted(java.util.Comparator.comparing(CaseTeamMembershipDto::displayName,String.CASE_INSENSITIVE_ORDER)).toList()) {
 			CaseDao.UserRow user = tenantUserById == null ? null : tenantUserById.get(member.userId());
 			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), user==null?null:user.color(), null), Variant.COMPACT);
-			String roles = member.roles().stream().filter(r->!r.assignmentDeleted()).map(r->r.name()+((!r.definitionActive()||r.definitionDeleted())?" (Inactive)":"")).collect(java.util.stream.Collectors.joining(", "));
-			Tooltip.install(card,new Tooltip(roles.isBlank()?"No roles assigned":roles));
-			FlowPane roleLabels=new FlowPane(4,4);
-			if(roles.isBlank()){Label none=new Label("No roles assigned");none.getStyleClass().add("case-team-no-roles");roleLabels.getChildren().add(none);}
-			else member.roles().stream().filter(r->!r.assignmentDeleted()).forEach(r->{Label chip=new Label(r.name()+((!r.definitionActive()||r.definitionDeleted())?" · Inactive":""));chip.getStyleClass().addAll("case-team-role-chip",(!r.definitionActive()||r.definitionDeleted())?"case-team-role-chip-inactive":"case-team-role-chip-active");roleLabels.getChildren().add(chip);});
-			VBox memberCard=new VBox(5,card,roleLabels);memberCard.getStyleClass().add("case-team-overview-member");
+			var labels = new java.util.ArrayList<String>();
+            var keys = new java.util.HashSet<String>();
+            member.roles().stream().filter(r->!r.assignmentDeleted()).forEach(r -> {
+                if (r.systemKey()==null || keys.add(r.systemKey()))
+                    labels.add(r.name()+((!r.definitionActive()||r.definitionDeleted())?" (Inactive)":""));
+            });
+            if (member.primary() && java.util.Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY)) {
+                if (keys.add("attorney")) labels.add("Attorney");
+                if (keys.add("responsible_attorney")) labels.add("Responsible Attorney");
+            }
+            if (member.primary() && java.util.Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_LEGAL_ASSISTANT)) {
+                if (keys.add("legal_assistant")) labels.add("Legal Assistant");
+                labels.add("Primary Legal Assistant");
+            }
+            Tooltip.install(card,new Tooltip(labels.isEmpty()?"No roles assigned":String.join(", ",labels)));
+            FlowPane roleLabels=new FlowPane(4,4);
+            if(labels.isEmpty()){Label none=new Label("No roles assigned");none.getStyleClass().add("case-team-no-roles");roleLabels.getChildren().add(none);}
+            for(String label:labels) {
+                Label chip=new Label(label);
+                chip.getStyleClass().addAll("case-team-role-chip",label.endsWith(" (Inactive)")?"case-team-role-chip-inactive":"case-team-role-chip-active");
+                roleLabels.getChildren().add(chip);
+            }
+            VBox memberCard=new VBox(5,card,roleLabels);memberCard.getStyleClass().add("case-team-overview-member");
 			teamFlow.getChildren().add(memberCard);
 		}
 	}
@@ -8307,7 +8330,7 @@ public class CaseController {
 						resolveSavedPrimaryStatusId(request),
 						request.tenantId(),
 						updated);
-				boolean teamChanged = persistTeamChanges(request);
+				boolean teamChanged = false; // TeamEditorDialog commits its own versioned aggregate.
 				if (computation.statusChanged()) {
 					CaseOverviewDto baseOverview = request.baseline().baseOverview();
 					addStatusChangedTimelineEvent(
@@ -8488,7 +8511,9 @@ public class CaseController {
 			}
 
 			if (computation.attyChanged())
-				caseDao.setResponsibleAttorney(request.saveCaseId(), request.desired().desiredResponsibleAttorneyUserId());
+				caseService.changePrimary(new CaseServicePort.PrimaryChange(appState.getShaleClientId(), appState.getUserId(),
+                        request.saveCaseId(), CaseServicePort.PrimaryResponsibility.RESPONSIBLE_ATTORNEY, request.desired().desiredResponsibleAttorneyUserId(),
+                        currentOverview == null ? null : currentOverview.getResponsibleAttorneyUserId()));
 
 			if (computation.opposingCounselChanged()) {
 				requireTenant(request.tenantId());
@@ -8497,18 +8522,6 @@ public class CaseController {
 						request.desired().desiredOpposingCounselContactId(), request.userId(), null
 				);
 			}
-		}
-
-		private boolean persistTeamChanges(SaveRequest request) {
-			if (request.desired().desiredTeamAssignments() == null)
-				return false;
-
-			java.util.Set<String> beforeTeam = normalizeTeamRoleRows(caseDao.listCaseUserRoles(request.saveCaseId()));
-			java.util.Set<String> desiredTeam = normalizeTeamAssignments(request.desired().desiredTeamAssignments());
-			boolean teamChanged = !beforeTeam.equals(desiredTeam);
-			if (teamChanged)
-				caseDao.replaceCaseTeamAssignments(request.saveCaseId(), request.desired().desiredTeamAssignments());
-			return teamChanged;
 		}
 
 		private void finalizeSuccessfulSave(

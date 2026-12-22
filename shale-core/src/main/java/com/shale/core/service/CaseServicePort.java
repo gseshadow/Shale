@@ -370,8 +370,21 @@ public interface CaseServicePort {
 		public CaseTeamUpdateMember { membershipRowVer=copyRowVer(membershipRowVer); roleDefinitionIds=roleDefinitionIds==null?List.of():List.copyOf(roleDefinitionIds); }
 		@Override public byte[] membershipRowVer(){return copyRowVer(membershipRowVer);}
 	}
-	record CaseTeamUpdateCommand(int tenantId, int actorUserId, long caseId, List<CaseTeamUpdateMember> members) {
-		public CaseTeamUpdateCommand { members=members==null?List.of():List.copyOf(members); }
+	enum PrimaryResponsibility { RESPONSIBLE_ATTORNEY, LEGAL_ASSISTANT }
+    record PrimaryChange(int tenantId, int actorUserId, long caseId, PrimaryResponsibility responsibility,
+                         Integer userId, Integer expectedUserId) {
+        public PrimaryChange {
+            java.util.Objects.requireNonNull(responsibility);
+            if (tenantId <= 0 || actorUserId <= 0 || caseId <= 0 || (userId != null && userId <= 0))
+                throw new IllegalArgumentException("Invalid responsibility context.");
+            if (userId == null && responsibility == PrimaryResponsibility.RESPONSIBLE_ATTORNEY)
+                throw new IllegalArgumentException("Choose a Responsible Attorney.");
+        }
+    }
+    default void changePrimary(PrimaryChange change) { throw unsupportedCaseLinkOperation("changePrimary"); }
+
+    record CaseTeamUpdateCommand(int tenantId, int actorUserId, long caseId, List<CaseTeamUpdateMember> members, List<CaseTeamMembershipDto> baseline) {
+		public CaseTeamUpdateCommand { baseline=List.copyOf(baseline); members=members==null?List.of():List.copyOf(members); }
 	}
 
 	record CaseTeamRoleCommand(Integer id, int tenantId, int actorUserId, String name, String description, String color, int sortOrder, boolean active, byte[] rowVer) {

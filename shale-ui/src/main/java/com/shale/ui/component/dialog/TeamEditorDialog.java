@@ -58,6 +58,7 @@ public final class TeamEditorDialog {
 
     private final Stage stage;
     private final CaseTeamEditorState state;
+    private final List<CaseTeamMembershipDto> opening;
     private final CaseServicePort service;
     private final int tenantId;
     private final int actorId;
@@ -88,6 +89,7 @@ public final class TeamEditorDialog {
         this.actorId = actorId;
         this.caseId = caseId;
         this.saved = saved == null ? () -> { } : saved;
+        opening = List.copyOf(baseline);
         state = new CaseTeamEditorState(users, baseline, roles);
 
         stage = new Stage();
@@ -297,7 +299,7 @@ public final class TeamEditorDialog {
                 .toList();
         new Thread(() -> {
             try {
-                service.updateCaseTeam(new CaseTeamUpdateCommand(tenantId, actorId, caseId, desired));
+                service.updateCaseTeam(new CaseTeamUpdateCommand(tenantId, actorId, caseId, desired, opening));
                 Platform.runLater(() -> {
                     saving.set(false);
                     if (closing || !stage.isShowing()) return;
@@ -385,6 +387,11 @@ public final class TeamEditorDialog {
             } else {
                 member.roleIds().forEach(id -> chips.getChildren().add(roleChip(member, id)));
             }
+            if (member.primaryAssistant()) {
+                Label badge = new Label("Primary Legal Assistant");
+                badge.setTooltip(new Tooltip("Change Primary Legal Assistant in Case Overview."));
+                chips.getChildren().add(badge);
+            }
             TextField filter = new TextField();
             ControlStyles.formControl(filter);
             filter.setPromptText("Find a role");
@@ -428,9 +435,9 @@ public final class TeamEditorDialog {
                 state.removeMember(member.user().id());
                 refreshMembers();
             });
-            if (member == state.responsibleAttorney()) {
+            if (member.primaryAssistant() || member == state.responsibleAttorney()) {
                 remove.setDisable(true);
-                remove.setText("Change Responsible Attorney in Overview");
+                remove.setText("Change primary assignment in Overview");
                 remove.setWrapText(true);
             }
             Region gap = new Region();
@@ -465,7 +472,7 @@ public final class TeamEditorDialog {
         if (state.required(member, id)) {
             chip.getChildren().remove(remove);
             chip.getChildren().add(new Label("Required"));
-            Tooltip.install(chip, new Tooltip("Change Responsible Attorney in Case Overview first."));
+            Tooltip.install(chip, new Tooltip("Change the primary assignment in Case Overview first."));
         }
         chip.getStyleClass().addAll("team-window-role-chip",
                 inactive ? "team-window-role-chip-inactive" : "team-window-role-chip-active");

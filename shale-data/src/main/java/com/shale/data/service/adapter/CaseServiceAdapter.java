@@ -130,6 +130,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	@Override public List<CaseTeamMembershipDto> listCaseTeamMemberships(int t,int a,long c){return requireCaseTeamMembershipDao().list(t,a,c);}
 	@Override public CaseTeamMembershipDto addCaseTeamMember(CaseTeamMemberCommand c){return requireCaseTeamMembershipDao().add(c);}
 	@Override public void removeCaseTeamMember(CaseTeamMemberLifecycleCommand c){requireCaseTeamMembershipDao().removeMember(c);}
+	@Override public void changePrimary(PrimaryChange change) { requireCaseTeamMembershipDao().changePrimary(change); }
 	@Override public void assignCaseTeamMemberRole(CaseTeamMemberRoleCommand c){requireCaseTeamMembershipDao().assign(c);}
 	@Override public void removeCaseTeamMemberRole(CaseTeamMemberRoleLifecycleCommand c){requireCaseTeamMembershipDao().removeRole(c);}
 	@Override public List<CaseTeamMembershipDto> updateCaseTeam(CaseTeamUpdateCommand c){return requireCaseTeamMembershipDao().updateTeam(c);}

@@ -14,3 +14,11 @@ CaseDao intake orders contacts by IsPrimary and falls back to role name for miss
 4. Verify both themes, keyboard, small windows, stale saves, cancel, restoration, and cross-view refresh. Disable new writes on rollback and retain additive history. Do not resume legacy destructive writes after conversion.
 
 These are deployment prerequisites, not an approved write migration.
+
+## Internal cutover
+
+Deploy only after the existing CaseUsers tenant and RowVer migration, CaseTeamMemberRoles, and team audit allowlists. Stop all old desktop writers before reconciliation. Inventory duplicate groups, including inactive cases. Resolve manually using the original rows and references. The single RoleId compatibility projection cannot express two responsibilities on one membership. The service rejects this conflict and does not demote the other responsibility.
+
+Review docs/sql/participant_primary_reconciliation.sql in a restored tenant clone. The default transaction rolls back. Compare planned counts against missing keys, verify tenant overrides, include a removed assignment, then test an approved commit in the clone and repeat expecting zero. No actor is inferred for deployment backfill. Capture the operator and counts in deployment history. For recovery retain a restorable snapshot and a record of newly inserted IDs before committing. Never blindly delete a role created or edited after cutover.
+
+Runtime primary changes use CASE UPDATED and member and role events in the existing transaction. A case-level update does not encode prior and next primary IDs. Detailed responsibility metadata remains an audit gap. Ordinary team removal still needs a historical storage migration before rollout. Validate assistant reassignment, clearance, attorney replacement, ordinary role retention, changed RowVer rejection, and rollback on failed audit in SQL Server before deployment.
