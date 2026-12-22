@@ -43,7 +43,7 @@ public final class MaterialRequestCardFactory {
     static final String CARD_RADIUS = DueProximityStyles.CARD_RADIUS;
     private static final double CARD_RADIUS_PX = 14.0;
 
-    public enum Variant { LIST }
+    public enum Variant { LIST, COMPACT }
 
     private final Consumer<Long> onOpenRequest;
     private final Consumer<Integer> onOpenContact;
@@ -86,6 +86,27 @@ public final class MaterialRequestCardFactory {
     public Node create(MaterialRequestSummaryDto request, Variant variant, String statusDisplayName, String configuredStatusColor,
                        List<MaterialRequestStatusHistoryDto> history, List<RequestStatusDto> effectiveStatuses) {
         Objects.requireNonNull(request, "request");
+        if(variant==Variant.COMPACT){
+            var heading=new Label("#"+request.id()+"  "+nvl(request.title(),"Material request"));
+            heading.setWrapText(true);heading.setMinWidth(0);heading.setMinHeight(Region.USE_PREF_SIZE);
+            heading.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+            FlowPane badges=new FlowPane(8,4,materialTypePill(request.materialTypeName(), request.materialTypeColor()),
+                statusPill(statusDisplayName,resolvedStatusColor(configuredStatusColor)));
+            badges.setMinWidth(0);
+            if(request.requestedAt()!=null)badges.getChildren().add(new Label(fmt(request.requestedAt())));
+            VBox compact=new VBox(5,heading,badges);
+            compact.setMinWidth(0);
+            Node from=requestedFromNode(request);
+            if(from!=null){
+                from.setFocusTraversable(false);
+                HBox party=new HBox(6,new Label("From"),from);
+                party.setAlignment(Pos.CENTER_LEFT);party.setMinWidth(0);
+                if(from instanceof Region r)r.setMinWidth(0);
+                compact.getChildren().add(party);
+            }
+            compact.setMouseTransparent(true);
+            return compact;
+        }
         if (variant != Variant.LIST) throw new IllegalArgumentException("Unsupported material request card variant: " + variant);
 
         String statusColor = resolvedStatusColor(configuredStatusColor);

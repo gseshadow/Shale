@@ -15,6 +15,7 @@ import com.shale.ui.component.dialog.AssignedUserPickerDialog;
 import com.shale.ui.component.factory.ContactCardFactory;
 import com.shale.ui.component.factory.OrganizationCardFactory;
 import com.shale.ui.component.factory.MaterialRequestCardFactory;
+import com.shale.ui.component.factory.MaterialItemCardFactory;
 import com.shale.ui.component.factory.UserCardFactory;
 import com.shale.ui.component.factory.StatusIndicatorFactory;
 import com.shale.ui.controller.support.RequestedFromWorkflowDialog;
@@ -89,10 +90,9 @@ final class CaseMaterialRequestsTabController {
         ControlAvailability.apply(manageRequestFieldsButton,available,e->openRequestDefinitionManagement());
     }
     private CaseMaterialItemsTabController receipts;
-    private Consumer<Long> viewItems;
     Map<Long,Integer> counts=Map.of();
-    void integrate(CaseMaterialItemsTabController controller,Consumer<Long> navigate){
-        receipts=controller;viewItems=navigate;counts=Map.of();updateDetailActions=null;
+    void integrate(CaseMaterialItemsTabController controller){
+        receipts=controller;countActions.clear();counts=Map.of();updateDetailActions=null;
     }
     void openLinkedRequest(long id){openDetail(id);}
 
@@ -107,18 +107,23 @@ final class CaseMaterialRequestsTabController {
         if(receipts==null)return bar;
         if(eligible(request))bar.getChildren().add(MaterialWindows.main("Add / Link to material",()->{
             if(receipts==null)return;
-            if(editor!=null)editor.close();
-            receipts.receiveFrom(request);
+            receipts.receiveFrom(request,editor==null?receipts.owner():editor);
         }));
-        int count=counts.getOrDefault(request.id(),0);
-        if(count>0)bar.getChildren().add(MaterialWindows.btn("View Materials ("+count+")",()->{
-            if(viewItems==null)return;
-            if(editor!=null)editor.close();
-            viewItems.accept(request.id());
-        }));
+        var view=MaterialWindows.btn("View Materials",()->{
+            if(receipts!=null)receipts.linked(request,editor==null?receipts.owner():editor);
+        });
+        Runnable update=()->{
+            int count=counts.getOrDefault(request.id(),0);
+            view.setText("View Materials ("+count+")");
+            if(count==0)bar.getChildren().remove(view);
+            else if(!bar.getChildren().contains(view))bar.getChildren().add(view);
+        };
+        update.run();
+        if(editor==null)countActions.put(request.id(),update);
         return bar;
     }
 
+    private final Map<Long,Runnable> countActions=new HashMap<>();
     private Runnable updateDetailActions;
     private static MaterialRequestSummaryDto origin(MaterialRequestDetailDto d){
         return new MaterialRequestSummaryDto(d.id(),d.shaleClientId(),d.caseId(),d.materialTypeId(),d.materialTypeName(),
@@ -132,7 +137,7 @@ final class CaseMaterialRequestsTabController {
     void replaceCounts(Map<Long,Integer> result){
         // The grouped query omits requests whose last material moved away.
         counts=Map.copyOf(result);
-        render(currentData);
+        countActions.values().forEach(Runnable::run);
         if(updateDetailActions!=null)updateDetailActions.run();
     }
 
@@ -155,9 +160,12 @@ final class CaseMaterialRequestsTabController {
         });
     }
     record RequestListData(List<MaterialRequestSummaryDto> requests, List<RequestStatusDto> statuses,List<RequestMethodDto> methods,List<MaterialRequestStatusHistoryDto> statusHistory) {}
+    void refreshCounts(){
+        loadCounts(cid(),tenant(),gen.get());
+    }
     void load(){ if(!loaded) refresh(); } void refresh(){ long cid=cid(); int tid=tenant(); boolean include=showDeleted!=null&&showDeleted.isSelected(); int g=gen.incrementAndGet(); show(status,"Loading material requests…"); list.getChildren().clear(); runRead("list-material-requests",()->loadRequestListData(cid,tid,include), data->{ if(stale(g,cid)||(showDeleted!=null&&showDeleted.isSelected())!=include)return; loaded=true;currentData=data==null?new RequestListData(List.of(),List.of(),List.of(),List.of()):data;render(currentData);loadCounts(cid,tid,g);}, "Material requests could not be loaded."); }
     private RequestListData loadRequestListData(long cid,int tid,boolean include){List<MaterialRequestSummaryDto> requests=svc.listMaterialRequests(cid,tid,include);List<Long> ids=requests.stream().map(MaterialRequestSummaryDto::id).toList();return new RequestListData(requests,svc.listEffectiveRequestStatuses(tid),svc.listEffectiveRequestMethods(tid),svc.listStatusHistory(cid,ids,tid));}
-    void render(RequestListData data){ List<MaterialRequestSummaryDto> all=data.requests()==null?List.of():data.requests();List<RequestStatusDto> statuses=data.statuses()==null?List.of():data.statuses();List<RequestMethodDto> methods=data.methods()==null?List.of():data.methods();Map<Long,List<MaterialRequestStatusHistoryDto>> histories=(data.statusHistory()==null?List.<MaterialRequestStatusHistoryDto>of():data.statusHistory()).stream().collect(java.util.stream.Collectors.groupingBy(MaterialRequestStatusHistoryDto::materialRequestId,LinkedHashMap::new,java.util.stream.Collectors.toList()));String query=normalizeSearch(search==null?null:search.getText());var sorted=all.stream().filter(r->matchesSearch(r,query,statuses,methods)).sorted(Comparator.comparing((MaterialRequestSummaryDto r)->terminal(r.status())).thenComparing(r->Optional.ofNullable(r.nextFollowUpAt()).orElse(Optional.ofNullable(r.expectedResponseDate()).orElse(LocalDateTime.MAX))).thenComparingLong(MaterialRequestSummaryDto::id)).toList();title.setText("Material Requests ("+sorted.size()+")");list.getChildren().clear();if(sorted.isEmpty())show(status,all.isEmpty()?"No material requests yet.":"No requests match your search");else{hide(status);sorted.forEach(r->{RequestStatusPresentation presentation=resolveRequestStatusPresentation(statuses,r.status());Node requestCard=requestCardFactory.create(r,MaterialRequestCardFactory.Variant.LIST,presentation.name(),presentation.color(),histories.getOrDefault(r.id(),List.of()),statuses);
+    void render(RequestListData data){ countActions.clear();List<MaterialRequestSummaryDto> all=data.requests()==null?List.of():data.requests();List<RequestStatusDto> statuses=data.statuses()==null?List.of():data.statuses();List<RequestMethodDto> methods=data.methods()==null?List.of():data.methods();Map<Long,List<MaterialRequestStatusHistoryDto>> histories=(data.statusHistory()==null?List.<MaterialRequestStatusHistoryDto>of():data.statusHistory()).stream().collect(java.util.stream.Collectors.groupingBy(MaterialRequestStatusHistoryDto::materialRequestId,LinkedHashMap::new,java.util.stream.Collectors.toList()));String query=normalizeSearch(search==null?null:search.getText());var sorted=all.stream().filter(r->matchesSearch(r,query,statuses,methods)).sorted(Comparator.comparing((MaterialRequestSummaryDto r)->terminal(r.status())).thenComparing(r->Optional.ofNullable(r.nextFollowUpAt()).orElse(Optional.ofNullable(r.expectedResponseDate()).orElse(LocalDateTime.MAX))).thenComparingLong(MaterialRequestSummaryDto::id)).toList();title.setText("Material Requests ("+sorted.size()+")");list.getChildren().clear();if(sorted.isEmpty())show(status,all.isEmpty()?"No material requests yet.":"No requests match your search");else{hide(status);sorted.forEach(r->{RequestStatusPresentation presentation=resolveRequestStatusPresentation(statuses,r.status());Node requestCard=requestCardFactory.create(r,MaterialRequestCardFactory.Variant.LIST,presentation.name(),presentation.color(),histories.getOrDefault(r.id(),List.of()),statuses);
             var bar=inventoryActions(r,null);
             list.getChildren().add(bar.getChildren().isEmpty()?requestCard:new VBox(5,requestCard,bar));
         });}}
@@ -208,7 +216,11 @@ final class CaseMaterialRequestsTabController {
     private Long createRequestedFromEntity(RequestedFromWorkflowDialog.Selection r){int tenant=tenant(); if("contact".equalsIgnoreCase(r.entityType())){if(contactDao==null)throw new IllegalStateException("Contact creation is unavailable."); return Long.valueOf(contactDao.createContact(new ContactDao.CreateContactRequest(tenant,null,null,trim(r.contactFirstName()),trim(r.contactLastName()),null,null,null,null,null,false,false)));} if(organizationDao==null)throw new IllegalStateException("Organization creation is unavailable."); return Long.valueOf(organizationDao.create(new OrganizationDao.OrganizationCreateRequest(tenant,r.organizationTypeId(),trim(r.organizationName()),null,null,null,null,null,null,null,null,null,null,null)));}
     private static String createdRequestedFromLabel(RequestedFromWorkflowDialog.Selection r,Long id){ if("contact".equalsIgnoreCase(r.entityType())){String n=nvl((trim(r.contactFirstName())+" "+trim(r.contactLastName())).trim(),null); return n==null?"Contact #"+id:n;} return nvl(trim(r.organizationName()),"Organization #"+id); }
     static UserSelectionField<CaseTaskService.AssignableUserOption> materialUser(Window owner){
-        return newUserSelectionField(owner,false);
+        return new UserSelectionField<CaseTaskService.AssignableUserOption>(
+            CaseTaskService.AssignableUserOption::id,CaseTaskService.AssignableUserOption::displayName,
+            CaseTaskService.AssignableUserOption::color,
+            (field,candidates)->AssignedUserPickerDialog.show(owner,candidates,CaseMaterialRequestsTabController.class),
+            false,user->MaterialItemCardFactory.person(user.id(),user.displayName(),user.color(),null)).useUnifiedControlStyles();
     }
     private static UserSelectionField<CaseTaskService.AssignableUserOption> newUserSelectionField(Window pickerOwner,boolean clearable){ UserSelectionField<CaseTaskService.AssignableUserOption> field=new UserSelectionField<>(CaseTaskService.AssignableUserOption::id,CaseTaskService.AssignableUserOption::displayName,CaseTaskService.AssignableUserOption::color,(ownerField,candidates)->AssignedUserPickerDialog.show(pickerOwner,candidates,CaseMaterialRequestsTabController.class),clearable).useUnifiedControlStyles(); field.setMaxWidth(Double.MAX_VALUE); return field; }
     private void loadNewRequestUsers(UserSelectionField<CaseTaskService.AssignableUserOption> requestedBy,UserSelectionField<CaseTaskService.AssignableUserOption> assignedTo,Window dialogOwner,AtomicInteger loading,Runnable after){ setUserSelectorsLoading(requestedBy,assignedTo,true); int tid=tenant(); Integer currentUserId=state==null?null:state.getUserId(); ex.submit(()->{try{ if(Platform.isFxApplicationThread()) throw new IllegalStateException("User candidates must load off the JavaFX application thread."); List<CaseTaskService.AssignableUserOption> users=caseTaskService==null?List.of():caseTaskService.loadAssignableUsers(tid); Platform.runLater(()->{List<CaseTaskService.AssignableUserOption> safe=users==null?List.of():users; requestedBy.setCandidates(safe); assignedTo.setCandidates(safe); if(currentUserId!=null&&currentUserId>0) safe.stream().filter(u->u!=null&&u.id()==currentUserId).findFirst().ifPresent(requestedBy::setSelectedUser); assignedTo.clearSelection(); setUserSelectorsLoading(requestedBy,assignedTo,false);loading.addAndGet(-2);after.run();});}catch(Exception x){LOG.warn("New Material Request user lookup failed tenantId={}",tid,x);Platform.runLater(()->{requestedBy.clearSelection();assignedTo.clearSelection();requestedBy.setLoading(false);assignedTo.setLoading(false);requestedBy.setDisable(true);assignedTo.setDisable(true);loading.addAndGet(-2);after.run();AppDialogs.showError(dialogOwner,"Requests","User choices could not be loaded. Please try again.");});}}); }
@@ -223,7 +235,7 @@ final class CaseMaterialRequestsTabController {
     boolean confirmDiscardNewRequest(Window dialogOwner){ return AppDialogs.showDiscardConfirmation(dialogOwner,"Discard New Request?","Discard New Request?","Any information entered in this request will be lost."); }
     void resetCase(){
         deactivate();
-        integrate(null,null);
+        integrate(null);
         currentData=new RequestListData(List.of(),List.of(),List.of(),List.of());
         if(search!=null)search.clear();
         if(list!=null)list.getChildren().clear();
@@ -247,7 +259,7 @@ final class CaseMaterialRequestsTabController {
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->{if(updateDetailActions==syncActions)updateDetailActions=null;});
         javafx.beans.InvalidationListener markDirty=ignored->{
             if(loading.get()==0&&detailRef.get()!=null&&edited.compareAndSet(false,true))
-                actionsHost.getChildren().setAll(muted("Save or cancel your edits before switching to Materials."));
+                actionsHost.getChildren().setAll(muted("Save or cancel your edits before managing materials."));
         };
         for(javafx.beans.Observable observable:List.<javafx.beans.Observable>of(titleField.textProperty(),description.textProperty(),
                 requestedBy.selectedUserProperty(),assignedTo.selectedUserProperty(),materialType.valueProperty(),
@@ -340,7 +352,7 @@ final class CaseMaterialRequestsTabController {
 final class CaseMaterialItemsTabController extends MaterialWindows {
     Consumer<Integer> openUser,openContact,openOrganization;
     Consumer<Long> openRequest;
-    Runnable afterReceipt;
+    Runnable afterReceipt,afterLink;
     private Long requestFilter;
     private final Button clearRequest=btn("Show all materials",()->filterRequest(null));
     final long cid;
@@ -423,8 +435,13 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             if(batch.size()<100)return result;
         }
     }
+    void refreshAssociation(){
+        if(afterLink==null){refreshItems();return;}
+        afterLink.run();
+        if(refreshLinked!=null)refreshLinked.run();
+    }
     void refreshItems(){
-        if(afterReceipt!=null){afterReceipt.run();return;}
+        if(afterReceipt!=null){afterReceipt.run();if(refreshLinked!=null)refreshLinked.run();return;}
         Long selected=requestFilter;
         load(()->selected==null?api.listMaterialItems(cid,tenant):linkedItems(selected),items->{
             rows=items;renderItems();
@@ -453,10 +470,6 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         previous.setDisable(page==0);next.setDisable(end>=result.size());
         if(list.getParent()!=null)for(Node n:root.getChildren())if(n instanceof ScrollPane p)p.setVvalue(0);
     }
-    static String stateColor(String state){
-        return switch(state){case "IN_FIRM_CUSTODY"->"#238764";case "CHECKED_OUT","WITH_REVIEWER"->"#C27B19";
-            case "DESTROYED"->"#C53D45";default->"#64748B";};
-    }
     static List<String> actions(String state){
         List<String> result=new ArrayList<>();
         if(STATES.contains(state)){
@@ -466,31 +479,8 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         }
         result.add("Correct custody");return result;
     }
+    MaterialItemCardFactory cards(){return new MaterialItemCardFactory(openUser,openContact,openOrganization);}
     Node itemCard(MaterialItemSummaryDto i){
-        var c=i.card();VBox box=surface();box.setMinWidth(0);
-        var heading=strong(i.name());heading.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        var labels=row(muted(i.materialNumber()),StatusIndicatorFactory.createStatusPill(i.materialTypeName(),
-            c==null?null:c.typeColor(),StatusIndicatorFactory.PillSize.COMPACT),muted(pretty(i.format())),
-            StatusIndicatorFactory.createStatusPill(pretty(i.custodyStatus()),stateColor(i.custodyStatus()),StatusIndicatorFactory.PillSize.COMPACT));
-        var receipt=row(muted("Received "+i.receivedAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy"))));
-        if(i.receivedByDisplayName()!=null&&!i.receivedByDisplayName().isBlank())
-            receipt.getChildren().add(new UserCardFactory(openUser).create(new UserCardFactory.UserCardModel(
-                i.receivedByUserId(),i.receivedByDisplayName(),c==null?null:c.receiverColor(),null),UserCardFactory.Variant.MINI));
-        if(c!=null && c.source()!=null && !c.source().isBlank()){
-            receipt.getChildren().add(muted("from"));
-            if(c.contactId()!=null)receipt.getChildren().add(new ContactCardFactory(openContact).create(
-                new ContactCardFactory.ContactCardModel(c.contactId(),c.source(),null,null,null,List.of()),ContactCardFactory.Variant.MINI));
-            else if(c.organizationId()!=null)receipt.getChildren().add(new OrganizationCardFactory(openOrganization).create(
-                new OrganizationCardFactory.OrganizationCardModel(c.organizationId(),c.source(),null,null,null,null,null,null,null,null,null,null,null,null,null),OrganizationCardFactory.Variant.MINI));
-            else receipt.getChildren().add(muted(c.source()));
-        }
-        box.getChildren().addAll(heading,labels,receipt);
-        if(c!=null){
-            info(box,"Storage",join(c.location(),c.details()));info(box,"Held by",c.holder());
-            if(c.expected()!=null)box.getChildren().add(c.expected().isBefore(LocalDate.now())?
-                tag("Overdue • "+c.expected(),"#D04444"):muted("Due "+c.expected()));
-            info(box,"Request",c.request());if(c.preview()!=null&&!c.preview().isBlank())box.getChildren().add(muted(c.preview()));
-        }
         var footer=row(btn("View Details",()->detail(i.id())),btn("Edit",()->prepare(i.id(),null)));
         if(STATES.contains(i.custodyStatus()))footer.getChildren().add(btn("Move",()->action(i.id(),"Move")));
         MenuButton menu=new MenuButton("Custody");
@@ -500,7 +490,8 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         }
         footer.getChildren().add(menu);
         if(admin)footer.getChildren().add(danger("Delete",()->remove(i.id())));
-        footer.setPadding(new Insets(5,0,0,0));box.getChildren().add(footer);return box;
+        footer.setPadding(new Insets(5,0,0,0));
+        return cards().create(i,MaterialItemCardFactory.Variant.FULL,footer,null,null);
     }
     static String join(String... values){return Stream.of(values).filter(v->v!=null&&!v.isBlank()).collect(java.util.stream.Collectors.joining(" · "));}
     MaterialItemDetailDto fetch(long id){
@@ -515,42 +506,101 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             r.requestedFromOrganizationName(),r.requestedFromText(),pretty(r.status()),
             r.requestedAt()==null?null:r.requestedAt().toLocalDate().toString());
     }
-    record RequestPicker(VBox field,javafx.beans.property.BooleanProperty cleared) {}
-    static RequestPicker requestField(ComboBox<MaterialRequestSummaryDto> box,Long id){
-        var cleared=new javafx.beans.property.SimpleBooleanProperty();
-        box.setId("associated-request");
-        box.setPromptText("No associated request");
-        var all=List.copyOf(box.getItems());
-        var search=value(null);
-        search.setPromptText("Filter by title, source, status, type or date");
-        search.textProperty().addListener((o,a,b)->{
-            var selected=box.getValue();
-            box.getItems().setAll(all.stream().filter(r->r==selected ||
-                requestLabel(r).toLowerCase(Locale.ROOT).contains(b.strip().toLowerCase(Locale.ROOT))).toList());
-            box.setValue(selected);
+    static Node requestCard(MaterialRequestSummaryDto r){
+        Node card=new MaterialRequestCardFactory().create(r,MaterialRequestCardFactory.Variant.COMPACT,pretty(r.status()),null);
+        card.getStyleClass().add("material-request-choice");
+        return card;
+    }
+    static <T> ListView<T> cardList(java.util.function.Function<T,Node> renderer){
+        var list=new ListView<T>();
+        list.getStyleClass().add("material-card-list");
+        list.setMinWidth(0);
+        list.setCellFactory(view->new ListCell<>(){
+            {setContentDisplay(ContentDisplay.GRAPHIC_ONLY);prefWidthProperty().bind(view.widthProperty().subtract(22));}
+            @Override protected void updateItem(T item,boolean empty){
+                super.updateItem(item,empty);
+                Node card=empty||item==null?null:renderer.apply(item);
+                if(card instanceof Region r){
+                    r.prefWidthProperty().bind(view.widthProperty().subtract(26));
+                    r.setMouseTransparent(true);
+                }
+                setGraphic(card);
+            }
         });
-        var clear=btn("Clear request",()->{search.clear();cleared.set(true);box.setValue(null);});
-        var summary=muted("");summary.setWrapText(true);
-        box.valueProperty().addListener((o,a,b)->summary.setText(b==null?"Independent material":
-            join(b.requestedFromContactDisplayName(),b.requestedFromOrganizationName(),b.requestedFromText(),
-                pretty(b.status()),b.requestedAt()==null?null:b.requestedAt().toLocalDate().toString())));
-        cleared.addListener(o->summary.setText("Independent material"));
-        if(id!=null)select(box,r->r.id()==id);
-        if(box.getValue()==null)summary.setText(id==null?"Independent material":"Request #"+id+" unavailable - preserved unless changed");
-        var controls=new HBox(8,search,clear);HBox.setHgrow(search,Priority.ALWAYS);
-        return new RequestPicker(field("Associated Request",new VBox(4,controls,box,summary)),cleared);
+        return list;
     }
-    void receiveFrom(MaterialRequestSummaryDto origin){
+    record RequestPicker(VBox field,javafx.beans.property.BooleanProperty cleared,VBox picker) {}
+    static RequestPicker requestField(javafx.beans.property.ObjectProperty<MaterialRequestSummaryDto> selected,
+                                      Long id,List<MaterialRequestSummaryDto> all){
+        var cleared=new javafx.beans.property.SimpleBooleanProperty();
+        var summary=new VBox(6);summary.setId("associated-request");
+        var search=value(null);search.setPromptText("Search by title, source, type, status or date");
+        var options=CaseMaterialItemsTabController.<MaterialRequestSummaryDto>cardList(CaseMaterialItemsTabController::requestCard);
+        options.setPrefHeight(265);options.setPlaceholder(muted("No matching requests"));
+        options.setId("request-options");
+        Runnable filter=()->options.getItems().setAll(all.stream().filter(r->
+            requestLabel(r).toLowerCase(Locale.ROOT).contains(search.getText().strip().toLowerCase(Locale.ROOT))).toList());
+        search.textProperty().addListener(o->filter.run());
+        var choose=main("Use request",()->{
+            var target=options.getSelectionModel().getSelectedItem();
+            if(target!=null)selected.set(target);
+        });
+        choose.disableProperty().bind(options.getSelectionModel().selectedItemProperty().isNull());
+        var picker=new VBox(5,search,options);visible(picker,false);
+        var change=btn("Link request",()->{
+            search.clear();filter.run();options.getSelectionModel().clearSelection();
+            if(selected.get()!=null){options.getSelectionModel().select(selected.get());options.scrollTo(selected.get());}
+            visible(picker,true);search.requestFocus();
+        });
+        var unlink=btn("Unlink request",()->{cleared.set(true);selected.set(null);});
+        Runnable render=()->{
+            var r=selected.get();
+            boolean missing=r==null&&id!=null&&!cleared.get();
+            summary.getChildren().setAll(r!=null?requestCard(r):muted(missing?"Request #"+id+" unavailable - kept unless changed":"No request linked"));
+            change.setText(r==null&&!missing?"Link request":"Change request");
+            visible(unlink,r!=null||missing);visible(picker,false);
+        };
+        picker.getChildren().add(row(choose,btn("Cancel selection",render)));
+        choose.addEventHandler(javafx.event.ActionEvent.ACTION,e->render.run());
+        options.setOnKeyPressed(e->{if(e.getCode()==javafx.scene.input.KeyCode.ENTER){e.consume();choose.fire();}});
+        if(id!=null)selected.set(all.stream().filter(r->r.id()==id).findFirst().orElse(null));
+        selected.addListener(o->render.run());cleared.addListener(o->render.run());render.run();
+        var header=row(strong("Associated Request"),change,unlink);
+        var section=new VBox(6,header,summary,picker);
+        return new RequestPicker(section,cleared,picker);
+    }
+    private Runnable refreshLinked;
+    void linked(MaterialRequestSummaryDto origin,Window parent){
         if(origin.caseId()!=cid||origin.shaleClientId()!=tenant||origin.deleted())return;
-        var s=open("Add / Link to material");
+        var s=open("Linked Materials",parent);
         if(s==null)return;
-        s.body.getChildren().addAll(strong(requestLabel(origin)),
-            main("Add new material",()->{s.stage.close();prepare(null,origin);}),
-            btn("Link existing material",()->{s.stage.close();existing(origin);}));
-        s.configure();s.stage.setHeight(Math.min(300,s.stage.getScene().getHeight()));s.stage.show();
+        var items=new ArrayList<MaterialItemSummaryDto>();
+        refreshLinked=()->s.start("Loading linked materials...",()->linkedForm(s,origin,items),
+            new Lookup<>(()->linkedItems(origin.id()),v->{items.clear();items.addAll(v);}));
+        s.stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->refreshLinked=null);
+        refreshLinked.run();
     }
-    void existing(MaterialRequestSummaryDto origin){
-        var s=open("Link existing material");
+    void linkedForm(Sheet s,MaterialRequestSummaryDto origin,List<MaterialItemSummaryDto> items){
+        rows=List.copyOf(items);
+        var materialCards=cards();
+        s.body.getChildren().addAll(requestCard(origin),strong(items.size()==1?"1 linked material":items.size()+" linked materials"));
+        if(items.isEmpty())s.body.getChildren().add(muted("No materials linked. Add a new material or link an existing one."));
+        for(var item:items)s.body.getChildren().add(materialCards.create(item,MaterialItemCardFactory.Variant.COMPACT,
+            null,origin.id(),()->detail(item.id(),s.stage)));
+        s.configure(main("Add / Link to material",()->receiveFrom(origin,s.stage)));
+        ((Button)s.footer.getChildren().getLast()).setText("Close");
+    }
+    void receiveFrom(MaterialRequestSummaryDto origin,Window parent){
+        if(origin.caseId()!=cid||origin.shaleClientId()!=tenant||origin.deleted())return;
+        var s=open("Add / Link to material",parent);
+        if(s==null)return;
+        s.body.getChildren().addAll(requestCard(origin),
+            main("Add new material",()->{s.stage.close();prepare(null,origin,parent);}),
+            btn("Link existing material",()->{s.stage.close();existing(origin,parent);}));
+        s.configure();s.stage.setHeight(Math.min(340,s.stage.getScene().getHeight()));s.stage.show();
+    }
+    void existing(MaterialRequestSummaryDto origin,Window parent){
+        var s=open("Link existing material",parent);
         if(s==null)return;
         var items=new ArrayList<MaterialItemSummaryDto>();
         s.start("Loading case materials...",()->existingForm(s,origin,items),
@@ -564,35 +614,61 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     void existingForm(Sheet s,MaterialRequestSummaryDto origin,List<MaterialItemSummaryDto> items){
         var search=value(null);search.setPromptText("Search by number, title, type, status or request");
         var independent=new CheckBox("Unlinked only");
-        var list=new ListView<MaterialItemSummaryDto>();
-        list.setPrefHeight(390);
-        list.setCellFactory(v->new ListCell<>(){
-            {setWrapText(true);prefWidthProperty().bind(v.widthProperty().subtract(25));}
-            protected void updateItem(MaterialItemSummaryDto item,boolean empty){
-                super.updateItem(item,empty);
-                setText(empty||item==null?null:materialLabel(item));
+        var materialCards=cards();
+        var list=CaseMaterialItemsTabController.<MaterialItemSummaryDto>cardList(i->
+            materialCards.create(i,MaterialItemCardFactory.Variant.SELECTABLE,null,origin.id(),null));
+        list.setId("existing-materials");
+        s.viewport.setFitToHeight(true);
+        list.setMinHeight(140);VBox.setVgrow(list,Priority.ALWAYS);
+        list.setPrefHeight(400);
+        s.feedback.setPadding(new Insets(0,12,0,12));
+        var selection=list.getSelectionModel();
+        java.util.function.Predicate<MaterialItemSummaryDto> duplicate=i->i!=null&&Objects.equals(i.materialRequestId(),origin.id());
+        list.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED,e->{
+            int step=switch(e.getCode()){case DOWN->1;case UP->-1;default->0;};
+            if(step==0)return;
+            e.consume();
+            int index=selection.getSelectedIndex();
+            if(index<0&&step<0)index=list.getItems().size();
+            for(int k=index+step;k>=0&&k<list.getItems().size();k+=step){
+                if(!duplicate.test(list.getItems().get(k))){selection.clearAndSelect(k);list.scrollTo(k);break;}
             }
         });
-        list.setPlaceholder(muted("No matching materials"));
+        var eligible=items.stream().filter(i->i.caseId()==cid&&i.shaleClientId()==tenant).toList();
+        var countLabel=muted("");
+        var empty=muted("");
+        var add=btn("Add new material",()->{s.stage.close();prepare(null,origin,s.stage.getOwner());});
+        var placeholder=new VBox(8,empty,add);placeholder.setAlignment(Pos.CENTER);
+        list.setPlaceholder(placeholder);
         Runnable filter=()->{
-            list.getSelectionModel().clearSelection();
-            list.getItems().setAll(items.stream().filter(i->i.caseId()==cid&&i.shaleClientId()==tenant)
-                .filter(i->!independent.isSelected()||i.materialRequestId()==null)
+            selection.clearSelection();
+            list.getItems().setAll(eligible.stream().filter(i->!independent.isSelected()||i.materialRequestId()==null)
                 .filter(i->materialLabel(i).toLowerCase(Locale.ROOT).contains(search.getText().strip().toLowerCase(Locale.ROOT))).toList());
+            boolean all=!eligible.isEmpty()&&eligible.stream().allMatch(duplicate);
+            empty.setText(eligible.isEmpty()?"No materials yet.":!search.getText().isBlank()?"No materials match this search.":
+                all?"All materials are already linked.":"No unlinked materials.");
+            countLabel.setText(all?"All materials are already linked.":list.getItems().size()+" results");
+            if(all&&!list.getItems().isEmpty())s.pinned.getChildren().setAll(btn("Add new material",()->add.fire()));
+            else s.pinned.getChildren().clear();
         };
         search.textProperty().addListener(o->filter.run());independent.selectedProperty().addListener(o->filter.run());filter.run();
-        s.body.getChildren().addAll(strong("Link to "+requestLabel(origin)),search,independent,list);
+        s.body.getChildren().addAll(requestCard(origin),search,row(independent,countLabel),list);
         var link=main("Link material",()->{
             var item=list.getSelectionModel().getSelectedItem();
             if(item==null||!allowLink(item,origin.id(),()->confirm(s.stage,"Replace request",
                 materialLabel(item)+"\nReplace its association with "+requestLabel(origin)+"?")))return;
             var command=new LinkMaterialItemToRequestCommand(tenant,actor,cid,item.id(),origin.id(),item.rowVer());
-            s.run(()->api.linkMaterialItemToRequest(command),saved->{s.stage.close();refreshItems();},()->existing(origin));
+            s.run(()->api.linkMaterialItemToRequest(command),saved->{s.stage.close();refreshAssociation();},()->existing(origin,s.stage.getOwner()));
         });
         link.setDisable(true);
         list.getSelectionModel().selectedItemProperty().addListener((o,a,b)->{
-            boolean duplicate=b!=null&&Objects.equals(b.materialRequestId(),origin.id());
-            link.setDisable(b==null||duplicate);s.feedback.setText(duplicate?"Already linked to this request.":"");
+            if(duplicate.test(b)){
+                selection.clearSelection();link.setDisable(true);s.feedback.setText("Already linked to this request.");return;
+            }
+            link.setDisable(b==null);
+            s.feedback.setText(b==null?"Select a material to link.":b.materialNumber()+
+                (b.materialRequestId()==null?" selected":" - replaces request #"+b.materialRequestId()+" after confirmation"));
+
         });
         s.configure(link);
     }
@@ -600,7 +676,10 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         return item.materialRequestId()==null || (!Objects.equals(item.materialRequestId(),target)&&confirm.getAsBoolean());
     }
     void prepare(Long id,MaterialRequestSummaryDto origin){
-        var s=open(id==null?"Add Material":"Edit Material");
+        prepare(id,origin,owner());
+    }
+    void prepare(Long id,MaterialRequestSummaryDto origin,Window parent){
+        var s=open(id==null?"Add Material":"Edit Material",parent);
         if(s==null)return;
         var item=new AtomicReference<MaterialItemDetailDto>();
         var types=new AtomicReference<List<MaterialTypeDto>>();
@@ -627,15 +706,16 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             manual.setPromptText("Name or other source");manual.setText(text);
             var selected=new VBox(4);
             selected.managedProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(selected.getChildren()));
-            if(label!=null&&!label.isBlank())selected.getChildren().add(strong(label));
+            Node initial=MaterialItemCardFactory.party(contactId,orgId,label,openContact,openOrganization);
+            if(initial!=null)selected.getChildren().add(initial);
             visible(manual,contact==null&&organization==null);
             view.getChildren().addAll(selected,manual,row(btn("Contact or organization",()->{
                 var pick=chooser.showRequestedFromChooser(stage);if(pick==null)return;
                 contact=pick.contact()?pick.entityId().intValue():null;
                 organization=pick.organization()?pick.entityId().intValue():null;
                 manual.clear();visible(manual,false);
-                selected.getChildren().setAll(pick.contact()?new ContactCardFactory(id->{}).create(pick.contactModel(),ContactCardFactory.Variant.MINI):
-                    new OrganizationCardFactory(id->{}).create(pick.organizationModel(),OrganizationCardFactory.Variant.MINI));
+                selected.getChildren().setAll(pick.contact()?new ContactCardFactory(openContact).create(pick.contactModel(),ContactCardFactory.Variant.MINI):
+                    new OrganizationCardFactory(openOrganization).create(pick.organizationModel(),OrganizationCardFactory.Variant.MINI));
             }),btn("Clear",()->{contact=null;organization=null;selected.getChildren().clear();manual.clear();visible(manual,true);})));
         }
         String text(){return manual.isVisible()?manual.getText():null;}
@@ -658,7 +738,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         box.getItems().setAll(locations.stream().filter(l->available(l,format)).toList());return box;
     }
     static void clearItemFields(TextField title,TextArea description,TextField detail,TextField condition,
-            TextField pages,TextField files,TextField qty,ComboBox<?> request,ComboBox<?> link,DatePicker start,
+            TextField pages,TextField files,TextField qty,javafx.beans.property.ObjectProperty<?> request,ComboBox<?> link,DatePicker start,
             DatePicker end,ComboBox<String> completeness,ComboBox<String> copy){
         title.clear();description.clear();detail.clear();condition.clear();pages.clear();files.clear();qty.setText("1");
         request.setValue(null);link.setValue(null);start.setValue(null);end.setValue(null);
@@ -682,6 +762,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     void receipt(Sheet s,MaterialItemDetailDto item,List<MaterialTypeDto> types,MaterialRequestSummaryDto origin){
         receiptForm(s,item,types,origin);
         s.body.lookup("#receipt-title").requestFocus();
+        s.viewport.setVvalue(0);
     }
     Sheet receiptForm(Sheet s,MaterialItemDetailDto item,List<MaterialTypeDto> types,MaterialRequestSummaryDto origin){
         boolean add=item==null;
@@ -702,7 +783,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             add?null:join(item.sourceContactDisplayName(),item.sourceOrganizationName()),add?null:item.sourceText());
         var availableLocations=locations;
         var store=stores(format.getValue());var detail=value(null);var description=notes(add?null:item.description());
-        var request=choices(requestRows,CaseMaterialItemsTabController::requestLabel);
+        var request=new javafx.beans.property.SimpleObjectProperty<MaterialRequestSummaryDto>();
         var start=new DatePicker(add?null:item.relevantStartDate());var end=new DatePicker(add?null:item.relevantEndDate());
         var fulfillment=choices(outcomes(effectiveStatuses),CaseMaterialItemsTabController::fulfillmentLabel);
         fulfillment.setValue(FulfillmentChoice.UNCHANGED);
@@ -710,7 +791,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         date.setId("receipt-date");source.manual.setId("receipt-source");
         var outcome=field("Request fulfillment",fulfillment);
         visible(outcome,false);
-        request.valueProperty().addListener((o,a,b)->{
+        request.addListener((o,a,b)->{
             fulfillment.setValue(FulfillmentChoice.UNCHANGED);
             boolean terminal=b!=null&&MaterialItemServicePort.terminalReceipt(b.status());
             fulfillment.setDisable(terminal);
@@ -720,7 +801,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         note.visibleProperty().bind(fulfillment.disableProperty());note.managedProperty().bind(note.visibleProperty());
         outcome.getChildren().add(note);
         Long initial=add?(origin==null?null:Long.valueOf(origin.id())):item.materialRequestId();
-        var association=requestField(request,initial);
+        var association=requestField(request,initial,requestRows);
         if(origin!=null){
             select(kind,t->t.id()==origin.materialTypeId());
             if(kind.getValue()==null)s.feedback.setText("Suggested type unavailable. Select a material type.");
@@ -799,7 +880,8 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
                             more.setExpanded(false);
                             s.feedback.setText(saved.materialNumber()+" saved");title.requestFocus();
                         }
-                        refreshItems();
+                        if(command.choice()==FulfillmentChoice.UNCHANGED)refreshAssociation();
+                        else refreshItems();
                     },this::refreshItems);
                 }else{
                     Long target=request.getValue()==null?null:Long.valueOf(request.getValue().id());
@@ -813,10 +895,11 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             }catch(NumberFormatException error){s.feedback.setText("Use whole numbers and a quantity of at least one.");}
         };
         Button submit=main("Save",()->save.accept(false));submit.setDefaultButton(true);
+        submit.disableProperty().bind(association.picker().visibleProperty());
 
         if(add){
             var another=btn("Save & Add Another",()->save.accept(true));
-            another.disableProperty().bind(fulfillment.valueProperty().isEqualTo(FulfillmentChoice.FULFILLED));
+            another.disableProperty().bind(fulfillment.valueProperty().isEqualTo(FulfillmentChoice.FULFILLED).or(association.picker().visibleProperty()));
             fulfillment.valueProperty().addListener((o,a,b)->submit.setText(b==FulfillmentChoice.FULFILLED?"Save & Fulfill":"Save"));
             s.configure(submit,another);
         }else s.configure(submit);
@@ -916,7 +999,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
                     check||review?due.getValue():null,correct?reason.getText():null,d.rowVer());
                 operation=()->api.transfer(c);
             }
-            s.run(operation,saved->{s.stage.close();refreshItems();},()->detail(d.id()));
+            s.run(operation,saved->{s.stage.close();refreshItems();},()->detail(d.id(),s.stage.getOwner()));
         };
         s.configure(destroy?danger(name,save):main(name,save));
     }
@@ -924,8 +1007,22 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         if(id==null)return null;
         return users.stream().filter(u->u.id()==id).map(CaseTaskService.AssignableUserOption::displayName).findFirst().orElse("User "+id);
     }
+    void showPerson(VBox box,String label,Integer id,String name,String color){
+        var u=users.stream().filter(v->Objects.equals(v.id(),id)).findFirst().orElse(null);
+        if((name==null||name.isBlank())&&u==null){info(box,label,userName(id));return;}
+        var node=MaterialItemCardFactory.person(id,name==null||name.isBlank()?u.displayName():name,u==null?color:u.color(),openUser);
+        if(node!=null)box.getChildren().add(field(label,node));
+    }
+    void showParty(VBox box,String label,Integer contact,Integer org,String name){
+        var node=MaterialItemCardFactory.party(contact,org,name,openContact,openOrganization);
+        if(node!=null)box.getChildren().add(field(label,node));
+        else if(contact!=null||org!=null)info(box,label,contact!=null?"Contact #"+contact:"Organization #"+org);
+    }
     void detail(long id){
-        var s=open("Material details");
+        detail(id,owner());
+    }
+    void detail(long id,Window parent){
+        var s=open("Material details",parent);
         if(s==null)return;
         var item=new AtomicReference<MaterialItemDetailDto>();
         s.start("Loading material details...",()->showRecord(s,item.get()),new Lookup<>(()->fetch(id),item::set));
@@ -942,8 +1039,15 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         info(body,"Quantity",d.quantityCount());info(body,"Copy",pretty(d.copyKind()));info(body,"Condition",d.physicalCondition());
         info(body,"Pages",d.pageCount());info(body,"Files",d.fileCount());info(body,"Completeness",pretty(d.completeness()));
         body.getChildren().add(strong("Receipt"));
-        info(body,"Received",d.receivedAt());info(body,"By",d.receivedByDisplayName());
-        info(body,"From",join(d.sourceContactDisplayName(),d.sourceOrganizationName(),d.sourceText()));
+        if(d.receivedAt()!=null)info(body,"Received",d.receivedAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a")));
+        var by=new VBox();
+        Runnable renderUsers=()->{
+            by.getChildren().clear();
+            showPerson(by,"Received by",d.receivedByUserId(),d.receivedByDisplayName(),summary==null?null:summary.receiverColor());
+        };
+        renderUsers.run();body.getChildren().add(by);
+        showParty(body,"Received from",d.sourceContactId(),d.sourceOrganizationId(),
+            join(d.sourceContactDisplayName(),d.sourceOrganizationName(),d.sourceText()));
         info(body,"Relevant start",d.relevantStartDate());info(body,"Relevant end",d.relevantEndDate());
         if(d.materialRequestId()!=null)info(body,"Request",join("#"+d.materialRequestId(),d.materialRequestTitle()));
         if(d.materialRequestId()!=null && openRequest!=null)body.getChildren().add(btn("View request",()->{
@@ -952,12 +1056,20 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         body.getChildren().add(btn(d.materialRequestId()==null?"Link request":"Change request",()->changeRequest(s,d)));
         body.getChildren().add(strong("Location and custody"));info(body,"Status",pretty(d.custodyStatus()));
         info(body,"Location",join(summary==null?null:summary.location(),d.storageLocation()));
-        info(body,"Link",d.externalLinkDisplayName());info(body,"Holder",summary==null?d.holderText():summary.holder());
+        info(body,"Link",d.externalLinkDisplayName());
+        var holder=new VBox();body.getChildren().add(holder);
+        Runnable renderHolder=()->{
+            holder.getChildren().clear();
+            String name=summary==null?d.holderText():summary.holder();
+            if(d.holderUserId()!=null)showPerson(holder,"Held by",d.holderUserId(),name,null);
+            else showParty(holder,"Held by",d.holderContactId(),d.holderOrganizationId(),name);
+        };
+        renderHolder.run();
         info(body,"Expected back",d.expectedReturnDate());
         if(d.returnedOrReleasedAt()!=null){
             body.getChildren().add(strong("Disposition"));info(body,"Date",d.returnedOrReleasedAt());
-            info(body,"Recipient",join(d.returnedOrReleasedToContactDisplayName(),d.returnedOrReleasedToOrganizationName(),d.returnedOrReleasedToText()));
-            info(body,"Recorded by",userName(d.dispositionByUserId()));info(body,"Method",pretty(d.returnReleaseMethod()));
+            showParty(body,"Recipient",d.returnedOrReleasedToContactId(),d.returnedOrReleasedToOrganizationId(),join(d.returnedOrReleasedToContactDisplayName(),d.returnedOrReleasedToOrganizationName(),d.returnedOrReleasedToText()));
+            showPerson(body,"Recorded by",d.dispositionByUserId(),null,null);info(body,"Method",pretty(d.returnReleaseMethod()));
             info(body,"Tracking",d.trackingNumber());info(body,"Notes",d.returnReleaseNotes());
         }
         var events=new VBox(8);Button more=btn("Load history",()->{});
@@ -965,24 +1077,34 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         more.setOnAction(e->history(s,d,events,more,0));
         more.setDisable(true);
         if(!users.isEmpty())history(s,d,events,more,0);
-        else s.secondary(()->tasks.loadAssignableUsers(tenant),people->{users=people;history(s,d,events,more,0);},
+        else s.secondary(()->tasks.loadAssignableUsers(tenant),people->{users=people;renderUsers.run();renderHolder.run();history(s,d,events,more,0);},
             ()->history(s,d,events,more,0));
     }
     void changeRequest(Sheet s,MaterialItemDetailDto d){
         s.start("Loading associated requests...",()->{
-            var box=choices(requestRows,CaseMaterialItemsTabController::requestLabel);
-            s.body.getChildren().add(requestField(box,d.materialRequestId()).field());
+            var search=value(null);search.setPromptText("Search requests");
+            var options=CaseMaterialItemsTabController.<MaterialRequestSummaryDto>cardList(CaseMaterialItemsTabController::requestCard);
+            options.setPrefHeight(420);options.setPlaceholder(muted("No matching requests"));
+            Runnable filter=()->{
+                options.getItems().setAll(requestRows.stream().filter(r->requestLabel(r).toLowerCase(Locale.ROOT)
+                    .contains(search.getText().strip().toLowerCase(Locale.ROOT))).toList());
+                options.getItems().stream().filter(r->Objects.equals(r.id(),d.materialRequestId())).findFirst()
+                    .ifPresent(r->{options.getSelectionModel().select(r);options.scrollTo(r);});
+            };
+            search.textProperty().addListener(o->filter.run());filter.run();
+            var box=options.getSelectionModel().selectedItemProperty();
+            s.body.getChildren().addAll(strong("Associated Request"),search,options);
             var save=main("Link request",()->{
                 var target=box.getValue();
                 if(target==null||Objects.equals(target.id(),d.materialRequestId()))return;
                 var c=new LinkMaterialItemToRequestCommand(tenant,actor,cid,d.id(),target.id(),d.rowVer());
-                s.run(()->api.linkMaterialItemToRequest(c),r->{refreshItems();showRecord(s,r);},()->detail(d.id()));
+                s.run(()->api.linkMaterialItemToRequest(c),r->{refreshAssociation();showRecord(s,r);},()->detail(d.id(),s.stage.getOwner()));
             });
-            save.disableProperty().bind(box.valueProperty().map(r->Objects.equals(r.id(),d.materialRequestId())).orElse(true));
+            save.disableProperty().bind(box.map(r->Objects.equals(r.id(),d.materialRequestId())).orElse(true));
             s.configure(save,btn("Back",()->showRecord(s,d)));
             if(d.materialRequestId()!=null)s.footer.getChildren().add(btn("Unlink request",()->{
                 var c=new UnlinkMaterialItemFromRequestCommand(tenant,actor,cid,d.id(),d.rowVer());
-                s.run(()->api.unlinkMaterialItemFromRequest(c),r->{refreshItems();showRecord(s,r);},()->detail(d.id()));
+                s.run(()->api.unlinkMaterialItemFromRequest(c),r->{refreshAssociation();showRecord(s,r);},()->detail(d.id(),s.stage.getOwner()));
             }));
         },new Lookup<>(this::allRequests,v->requestRows=v));
     }
@@ -1006,7 +1128,8 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             more.setDisable(false);
             if(batch.isEmpty()&&after==0)events.getChildren().add(muted("No recorded custody events."));
             for(var event:batch){
-                var cell=surface();cell.getChildren().addAll(strong(pretty(event.type())),muted(event.effectiveAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"))+" · "+userName(event.actor())));
+                var cell=surface();cell.getChildren().addAll(strong(pretty(event.type())),muted(event.effectiveAt().format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"))));
+                showPerson(cell,"Recorded by",event.actor(),null,null);
                 try{
                     info(cell,"Before",snapshot(event.previousState()));info(cell,"After",snapshot(event.newState()));
                     var o=com.google.gson.JsonParser.parseString(event.newState()).getAsJsonObject();
