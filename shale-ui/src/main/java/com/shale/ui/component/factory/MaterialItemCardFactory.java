@@ -108,13 +108,15 @@ public final class MaterialItemCardFactory {
     }
 
     public VBox create(MaterialItemSummaryDto i,Variant variant,Node footer,Long origin,Runnable open){
-        return create(i,variant,footer,origin,open,null,null);
+        return create(i,variant,footer,origin,open,null,null,null);
     }
 
     public VBox create(MaterialItemSummaryDto i,Variant variant,Node footer,Long origin,Runnable open,
-                       Consumer<Long> request,BiConsumer<Long,Consumer<String>> description){
+                       Consumer<Long> request,BiConsumer<Long,Consumer<String>> description,
+                       javafx.beans.value.ObservableValue<MaterialRequestCardFactory.ReferenceStatus> status){
         boolean full=variant==Variant.FULL;
-        boolean duplicate=variant==Variant.SELECTABLE&&origin!=null&&origin.equals(i.materialRequestId());
+        boolean sameRequest=origin!=null&&origin.equals(i.materialRequestId());
+        boolean duplicate=variant==Variant.SELECTABLE&&sameRequest;
         var c=i.card();
         VBox box=new VBox(full?10:5);
         box.setMinWidth(0);box.setMaxWidth(Double.MAX_VALUE);
@@ -138,12 +140,13 @@ public final class MaterialItemCardFactory {
             if(date!=null)fact(left,"Received",label(date));
             fact(left,"Received by",person(i.receivedByUserId(),i.receivedByDisplayName(),c==null?null:c.receiverColor(),user));
             if(i.materialRequestId()!=null)fact(left,"Associated request",MaterialRequestCardFactory.reference(
-                i.materialRequestId(),c==null?null:c.request(),request));
+                i.materialRequestId(),c==null?null:c.request(),request,status));
             if(c!=null){
                 if(!location(c).isBlank()){
                     var stored=label(location(c));stored.getStyleClass().add("material-storage");
                     fact(right,"Storage location",stored);
                 }
+                if(source instanceof Region mini)mini.setMaxWidth(Region.USE_PREF_SIZE);
                 fact(right,"Received from",source);
                 if(c.holder()!=null&&!c.holder().isBlank())fact(right,"Held by",label(c.holder()));
                 if(c.expected()!=null){
@@ -175,7 +178,7 @@ public final class MaterialItemCardFactory {
             if(c.holder()!=null&&!c.holder().isBlank())box.getChildren().add(label("Held by: "+c.holder()));
             if(c.expected()!=null)box.getChildren().add(label((c.expected().isBefore(LocalDate.now())?"Overdue: ":"Due: ")+c.expected()));
         }
-        if(!duplicate&&i.materialRequestId()!=null)box.getChildren().add(label("Request #"+i.materialRequestId()+(c==null||c.request()==null?"":" - "+c.request())));
+        if(!sameRequest&&i.materialRequestId()!=null)box.getChildren().add(label("Request #"+i.materialRequestId()+(c==null||c.request()==null?"":" - "+c.request())));
         else if(!duplicate&&variant==Variant.SELECTABLE)box.getChildren().add(secondary("Unlinked"));
         if(variant==Variant.SELECTABLE){
             box.getStyleClass().add("shale-entity-card-selectable");

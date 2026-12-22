@@ -224,3 +224,9 @@ A request card or unmodified request editor can own Linked Materials. Each owner
 MaterialItemCardFactory shares type accents, contrast-aware badges and custody labels across FULL, SELECTABLE and COMPACT. The full layout changes grid constraints in place at 590 logical pixels of available information width. Request references use summary data and open the existing owned Request Details window while Materials stays selected. Missing titles yield inert references. Rendering and resizing issue no reads. Show more can fetch a potentially truncated 180-character summary through the existing detail worker on explicit activation.
 
 Inventory progress belongs to the item read. Previously the subsequent filter lookup immediately reinstated generic loading text above populated cards. Filter options now load quietly with separate failure feedback. Disposal cancels pending work and clears progress.
+
+### Compact associations
+
+FULL cards cap contact and organization mini cards at preferred width while letting long names wrap. The inventory request reference shows the summary number and title immediately. For inventories with links, one background case request list and one effective status list per successful refresh supply a shared status map. The existing request resolver provides the display name and configured color. Pagination, filtering and resizing reuse this map. A newer refresh supersedes the prior lookup. Missing, deleted or unavailable status data leaves the reference without a badge. Request activation still uses the owned details window.
+
+Linked Materials passes its parent request ID to the shared COMPACT renderer. Only a matching association is implicit. Standalone and other-request cards retain their association, and SELECTABLE keeps the existing duplicate marker.

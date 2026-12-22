@@ -62,3 +62,6 @@ Use synthetic records in Light and Dark, including a small window and high DPI.
 - [ ] Delay item reads and filter options independently. Refresh, retry failures and leave during loading. Check populated rows stay usable, progress clears and expansion survives option completion.
 - [ ] Exercise picker selection, duplicate prevention, reassignment confirmation and linked detail return by keyboard.
 - [ ] Resize through 1600, 1366, 1024 and 850 logical pixels where supported. Restore a late tab, switch cases and check tab height, active selection, focus, history order, current status, both chevrons, Home/End, arrow keys, horizontal trackpad and wheel handoff at limits.
+
+- [ ] In both themes, confirm short Received From contact and organization cards hug their names and long names wrap on narrow cards. Check the associated request number, title and configured status against Requests. Delay or fail the status lookup and open the reference using click, Space and Enter.
+- [ ] Check Linked Materials shows its parent once. Verify the picker still shows other request links and duplicate markers. Open a linked card and return to the same window.

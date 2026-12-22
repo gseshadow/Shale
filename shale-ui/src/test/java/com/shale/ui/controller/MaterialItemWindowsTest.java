@@ -58,6 +58,7 @@ class MaterialItemWindowsTest {
         assertFalse(javafx.application.Platform.isFxApplicationThread());
         return switch(method.getName()){
             case "listMaterialRequests" -> List.of(request(17),request(18));
+            case "listEffectiveRequestStatuses" -> List.of(new RequestStatusDto(1,1,"COMPLETED","Received","#127652",1,true,false,null));
             case "listEffectiveMaterialTypes" -> List.of(new MaterialTypeDto(5,null,null,"Imaging",null,"#24886B",1));
             default -> throw new AssertionError(method);
         };
@@ -96,6 +97,29 @@ class MaterialItemWindowsTest {
             write(scene.snapshot(null),name+"-"+theme);
         }
     }
+    @Test void batchStatusReadUpdatesRenderedReferences() throws Exception {
+        var loaded=new CountDownLatch(1);
+        var ui=runAndWait(()->{
+            var inventory=setup();
+            inventory.rows=List.of(sample(1,17L),sample(3,17L));
+            inventory.renderItems();
+            assertTrue(inventory.list.lookupAll(".inventory-request").stream().noneMatch(card->has(card,"Received")));
+            inventory.referenceStatuses.addListener((o,a,b)->{if(!b.isEmpty())loaded.countDown();});
+            inventory.loadReferenceStatuses(inventory.rows);
+            return inventory;
+        });
+        try{
+            assertTrue(loaded.await(5,TimeUnit.SECONDS));
+            runAndWait(()->{
+                assertEquals("#127652",ui.referenceStatuses.get().get(17L).color());
+                assertEquals(2,ui.list.lookupAll(".inventory-request").stream()
+                    .filter(card->card.lookupAll(".label").stream().anyMatch(node->
+                        node instanceof Label number&&number.getGraphic() instanceof Label badge
+                            &&"Received".equals(badge.getText()))).count());
+            });
+        }finally{runAndWait(ui::dispose);}
+    }
+
     @Test void variantsKeepManagementActionsOutOfEmbeddedCards(){
         runAndWait(()->{
             var factory=new MaterialItemCardFactory(null,null,null);
@@ -105,6 +129,11 @@ class MaterialItemWindowsTest {
             assertTrue(full.getChildren().contains(footer));
             var compact=factory.create(item,MaterialItemCardFactory.Variant.COMPACT,null,17L,()->{});
             assertTrue(compact.lookupAll(".button").isEmpty());
+            assertFalse(has(compact,"Request #17"));
+            assertTrue(has(compact,"View details"));
+            assertTrue(has(factory.create(item,MaterialItemCardFactory.Variant.COMPACT,null,null,null),"Request #17"));
+            assertTrue(has(factory.create(item,MaterialItemCardFactory.Variant.COMPACT,null,18L,null),"Request #17"));
+            assertTrue(has(factory.create(item,MaterialItemCardFactory.Variant.SELECTABLE,null,18L,null),"Request #17"));
             var selection=factory.create(item,MaterialItemCardFactory.Variant.SELECTABLE,null,17L,null);
             assertTrue(has(selection,"Already linked"));
             assertTrue(selection.lookupAll(".button").isEmpty());

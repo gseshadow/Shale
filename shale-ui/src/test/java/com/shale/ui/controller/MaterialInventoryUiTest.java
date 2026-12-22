@@ -355,9 +355,10 @@ class MaterialInventoryUiTest {
         var rows=new ArrayList<MaterialItemSummaryDto>();
         for(int k=0;k<4;k++){
             var m=example(k);
-            var card=new MaterialItemSummaryDto.Card(colors[k],"Example Regional Health Services and Outpatient Rehabilitation Center",
+            var card=new MaterialItemSummaryDto.Card(colors[k],k==0?"Example Regional Health Services and Outpatient Rehabilitation Center":
+                k==1?"Taylor Reed":"Example Clinic",
                 "Records room","Secure archive / North wing / Shelf B",k==0?"Jordan Lee":null,
-                k==0?LocalDate.of(2027,5,4):null,k==0?"April treatment records":null,"Intake copy","#24886B",5,null,8);
+                k==0?LocalDate.of(2027,5,4):null,k==0?"April treatment records":null,"Intake copy","#24886B",5,k==1?9:null,k==1?null:8);
             rows.add(new MaterialItemSummaryDto(m.id(),m.publicId(),1,3,k==0?17L:null,k+4,types[k],null,m.format(),
                 m.name(),2,"Alex Morgan",m.receivedAt(),"COMPLETE",1,null,null,states[k],null,new byte[8],card));
         }
@@ -378,7 +379,13 @@ class MaterialInventoryUiTest {
                 var request=new java.util.concurrent.atomic.AtomicLong();
                 ui.openRequest=request::set;
                 ui.buildView();ui.rows=inventory();ui.renderItems();
-                render(new Scene(ui.root,1024,1730),"inventory");
+                var reference=ui.list.lookup(".inventory-request");
+                assertTrue(has(reference,"Request #17"));
+                assertTrue(has(reference,"April treatment records"));
+                assertFalse(has(reference,"Completed"));
+                ui.referenceStatuses.set(Map.of(17L,new com.shale.ui.component.factory.MaterialRequestCardFactory.ReferenceStatus("Completed","#127652")));
+                render(new Scene(ui.root,1024,1460),"inventory");
+                assertTrue(has(reference,"Completed"));
                 var first=ui.rows.get(0);
                 var full=new VBox(ui.itemCard(first));
                 render(new Scene(full,940,395),"full");
@@ -386,12 +393,28 @@ class MaterialInventoryUiTest {
                 assertFalse(button(full,"Show more").isManaged());
                 full.lookup(".inventory-request").fireEvent(key(javafx.scene.input.KeyCode.ENTER));
                 assertEquals(17,request.get());
+                request.set(0);
+                reference.fireEvent(key(javafx.scene.input.KeyCode.SPACE));
+                assertEquals(17,request.get());
+                request.set(0);
+                reference.fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                    0,0,0,0,javafx.scene.input.MouseButton.PRIMARY,1,false,false,false,false,
+                    false,false,false,false,false,true,null));
+                assertEquals(17,request.get());
+                for(var miniCard:List.of(reference,full.lookup(".organization-card-mini"),ui.list.lookup(".contact-card-mini"))){
+                    var region=(javafx.scene.layout.Region)miniCard;
+                    assertEquals(javafx.scene.layout.Region.USE_PREF_SIZE,region.getMaxWidth());
+                    assertEquals(0,region.getMinWidth());
+                }
                 var mini=new VBox(ui.itemCard(new MaterialItemSummaryDto(1849,new UUID(0,7),1,3,null,4,
                     "Medical records",null,"PAPER","Intake folder",2,"Alex Morgan",first.receivedAt(),
                     "COMPLETE",1,null,null,"UNKNOWN",null,new byte[8],null)));
                 render(new Scene(mini,760,310),"minimal");
                 assertFalse(has(mini,"Storage location"));assertFalse(has(mini,"Associated request"));
-                render(new Scene(new VBox(ui.itemCard(first)),425,640),"narrow");
+                var narrow=new VBox(ui.itemCard(first));
+                render(new Scene(narrow,425,700),"narrow");
+                assertTrue(has(narrow.lookup(".inventory-request"),"Completed"));
+                assertTrue(has(narrow,"Rehabilitation Center"));
                 var longCard=new VBox(ui.itemCard(example(6)));
                 var scene=new Scene(longCard,700,645);
                 render(scene,"collapsed");

@@ -387,6 +387,10 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     List<Location> locations=List.of();
     List<CaseTaskService.AssignableUserOption> users=List.of();
     List<MaterialRequestSummaryDto> requestRows=List.of();
+    final javafx.beans.property.ObjectProperty<Map<Long,MaterialRequestCardFactory.ReferenceStatus>> referenceStatuses=
+        new javafx.beans.property.SimpleObjectProperty<>(Map.of());
+    private java.util.concurrent.Future<?> statusRead;
+    private int statusGeneration;
     List<RequestStatusDto> effectiveStatuses=List.of();
     List<CaseLinkDto> links=List.of();
     int page;
@@ -462,7 +466,9 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         if(chooser!=null)chooser.refreshOpenRequestCounts(this);
         Long selected=requestFilter;
         load(()->selected==null?api.listMaterialItems(cid,tenant):linkedItems(selected),items->{
-            rows=items;renderItems();
+            rows=items;
+            loadReferenceStatuses(items);
+            renderItems();
             load(()->new Lookups(requests.listEffectiveMaterialTypes(tenant),activeLocations()),data->{
                 var selectedType=type.getValue();
                 var selectedLocation=location.getValue();
@@ -477,6 +483,30 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             },"Material filters unavailable. Refresh to retry.","");
         },"Case materials could not be loaded.",rows.isEmpty()?"Loading materials...":"Refreshing materials...");
     }
+    void loadReferenceStatuses(List<MaterialItemSummaryDto> items){
+        int ticket=++statusGeneration;
+        if(statusRead!=null)statusRead.cancel(true);
+        referenceStatuses.set(Map.of());
+        var ids=new HashSet<Long>();
+        for(var item:items)if(item.materialRequestId()!=null)ids.add(item.materialRequestId());
+        if(ids.isEmpty())return;
+        statusRead=worker.submit(()->{
+            try{
+                var summaries=allRequests();
+                var statuses=requests.listEffectiveRequestStatuses(tenant);
+                var result=new HashMap<Long,MaterialRequestCardFactory.ReferenceStatus>();
+                for(var r:summaries){
+                    if(!ids.contains(r.id())||r.status()==null||r.status().isBlank())continue;
+                    var value=CaseMaterialRequestsTabController.resolveRequestStatusPresentation(statuses,r.status());
+                    result.put(r.id(),new MaterialRequestCardFactory.ReferenceStatus(value.name(),value.color()));
+                }
+                Platform.runLater(()->{if(live()&&ticket==statusGeneration)referenceStatuses.set(Map.copyOf(result));});
+            }catch(RuntimeException unavailable){
+                // Optional decoration. The summary-backed request remains usable without a badge.
+            }
+        });
+    }
+
     record Lookups(List<MaterialTypeDto> types,List<Location> locations){}
     void renderItems(){
         var result=rows.stream().filter(i->matches(i,query.getText(),status.getValue(),
@@ -519,7 +549,8 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             remove.setMinWidth(Region.USE_PREF_SIZE);
             actions.getChildren().add(remove);
         }
-        return cards().create(i,MaterialItemCardFactory.Variant.FULL,actions,null,null,openRequest,this::expandDescription);
+        return cards().create(i,MaterialItemCardFactory.Variant.FULL,actions,null,null,openRequest,this::expandDescription,
+            i.materialRequestId()==null?null:referenceStatuses.map(values->values.get(i.materialRequestId())));
     }
     // Search returns at most 180 characters. Only a deliberate expansion reads the full record.
     void expandDescription(long id,Consumer<String> display){
