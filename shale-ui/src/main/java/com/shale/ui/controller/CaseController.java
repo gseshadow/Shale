@@ -136,7 +136,7 @@ import com.shale.ui.services.LiveUpdateEvents;
 import com.shale.ui.services.PhiReadAuditService;
 import com.shale.ui.services.UiRuntimeBridge;
 import com.shale.ui.state.AppState;
-import com.shale.ui.controller.support.PartyAddWorkflowDialog;
+
 import com.shale.ui.util.ActionButtonFactory;
 import com.shale.ui.util.AppSectionTabs;
 import com.shale.ui.util.ColorUtil;
@@ -882,25 +882,7 @@ public class CaseController {
 	private static final Map<Integer, List<CaseDao.StatusRow>> statusesByTenantCache = new ConcurrentHashMap<>();
 	private static final Map<Integer, List<CaseDao.PracticeAreaRow>> practiceAreasByTenantCache = new ConcurrentHashMap<>();
 
-	private record PartyRoleOption(long id, String label) {
-	}
-
-	private record PartyEntityOption(String entityType, Long id, String label) {
-	}
-
 	private record PartySideOption(String label, String value) {
-	}
-
-	private record PartyEditorResult(String entityType, Long entityId, long partyRoleId, String side, boolean primary, String notes) {
-	}
-
-	private record PartyDialogData(
-			List<CaseDao.PartyRoleRow> partyRoles,
-			List<CaseDao.SelectableContactRow> contacts,
-			List<CaseDao.SelectableOrganizationRow> organizations,
-			List<PartySideOption> sideOptions,
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes
-	) {
 	}
 
 	private record CallerPartySelection(Integer contactId, String displayName) {
@@ -980,6 +962,8 @@ public class CaseController {
 		this.practiceAreaManagementLauncher = caseService == null ? null : new PracticeAreaManagementLauncher(caseService, caseDateExecutor);
 		this.caseStatusManagementLauncher = caseService == null ? null : new CaseStatusManagementLauncher(caseService, caseDateExecutor);
 		this.organizationDao = organizationDao;
+        this.participantOrganizations = organizationDao==null || caseSummaryDao==null ? null :
+                new com.shale.data.service.adapter.OrganizationServiceAdapter(organizationDao,caseSummaryDao);
 		this.contactDao = contactDao;
 		this.appState = appState;
 		refreshContextualDefinitionManagementActions();
@@ -3819,12 +3803,12 @@ public class CaseController {
 	}
 
 	private String formatOverviewPartyRelationshipMeta(String roleLabel, boolean primary) {
-		return primary ? roleLabel + " · Primary" : roleLabel;
+		return roleLabel;
 	}
 
 	private String formatPartyRelationshipMeta(String roleLabel, String sideLabel, boolean primary) {
 		String base = roleLabel + " · " + sideLabel;
-		return primary ? base + " · Primary" : base;
+		return base;
 	}
 
 	private List<PartySideOption> defaultPartySideOptions() {
@@ -3948,125 +3932,25 @@ public class CaseController {
 		return String.join(" ", tokens);
 	}
 
-	private void onAddParty() {
-		if (caseDao == null || caseId == null || appState == null || appState.getShaleClientId() <= 0)
-			return;
-		final long activeCaseId = caseId.longValue();
-		setPartyDialogLoading(true);
-		loadPartyDialogDataAsync(activeCaseId, data ->
-		{
-			setPartyDialogLoading(false);
-			PartyAddWorkflowDialog.AddPartyDraft draft = showAddPartyWizardDialog(data);
-			if (draft == null)
-				return;
-			new Thread(() ->
-			{
-				try {
-					Long entityId = draft.entityId();
-					if (draft.createNew()) {
-						entityId = createEntityForNewPartyDraft(draft);
-					}
-					if (entityId == null || entityId <= 0) {
-						throw new IllegalStateException("A party entity must be selected or created.");
-					}
-					caseDao.addCaseParty(
-							activeCaseId,
-							draft.entityType().equals("contact") ? entityId : null,
-							draft.entityType().equals("organization") ? entityId : null,
-							draft.partyRoleId(),
-							draft.side(),
-							draft.primary(),
-							draft.notes());
-					runOnFx(this::refreshPartiesSectionAsync);
-				} catch (Exception ex) {
-					runOnFx(() -> showError("Failed to add party. " + ex.getMessage()));
-				}
-			}, "case-add-party-" + activeCaseId).start();
-		});
-	}
+	private void onAddParty() { openParticipant(null); }
 
-	private void onEditParty(CasePartyDto party) {
-		if (party == null || caseDao == null || caseId == null)
-			return;
-		final long activeCaseId = caseId.longValue();
-		setPartyDialogLoading(true);
-		loadPartyDialogDataAsync(activeCaseId, data ->
-		{
-			setPartyDialogLoading(false);
-			PartyEditorResult result = showPartyEditorDialog(party, data);
-			if (result == null)
-				return;
-			new Thread(() ->
-			{
-				try {
-					caseDao.updateCaseParty(
-							party.getId(),
-							activeCaseId,
-							result.entityType.equals("contact") ? result.entityId : null,
-							result.entityType.equals("organization") ? result.entityId : null,
-							result.partyRoleId,
-							result.side,
-							result.primary,
-							result.notes);
-					runOnFx(this::refreshPartiesSectionAsync);
-				} catch (Exception ex) {
-					runOnFx(() -> showError("Failed to update party. " + ex.getMessage()));
-				}
-			}, "case-edit-party-" + activeCaseId + "-" + party.getId()).start();
-		});
-	}
+    private com.shale.core.service.OrganizationServicePort participantOrganizations;
 
-	private void setPartyDialogLoading(boolean loading) {
-		if (addOrganizationButton == null) {
-			return;
-		}
-		addOrganizationButton.setDisable(loading);
-		if (loading && isSectionActive("Parties")) {
-			addOrganizationButton.setText("Loading…");
-		} else if (isSectionActive("Parties")) {
-			addOrganizationButton.setText("Add Party");
-		}
-	}
+    private void onEditParty(CasePartyDto party) { openParticipant(party); }
 
-	private void loadPartyDialogDataAsync(long activeCaseId, Consumer<PartyDialogData> onLoaded) {
-		new Thread(() ->
-		{
-			try {
-				PartyDialogData data = loadPartyDialogData(activeCaseId);
-				runOnFx(() ->
-				{
-					if (caseId == null || caseId.longValue() != activeCaseId) {
-						return;
-					}
-					if (onLoaded != null) {
-						onLoaded.accept(data);
-					}
-				});
-			} catch (Exception ex) {
-				runOnFx(() ->
-				{
-					setPartyDialogLoading(false);
-					showError("Failed to load party options. " + ex.getMessage());
-				});
-			}
-		}, "case-party-dialog-load-" + activeCaseId).start();
-	}
+    private void openParticipant(CasePartyDto party) {
+        if(caseId==null || appState==null || caseService==null) return;
+        long captured=caseId;
+        new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,caseDao,contactDao,organizationDao,
+                participantOrganizations,caseDateExecutor,caseTeamRoleManagementLauncher,party,()->{
+            if(caseId!=null && caseId.longValue()==captured) {
+                refreshPartiesSectionAsync();
+                loadTeamSectionAsync();
+            }
+        });
+    }
 
-	private PartyDialogData loadPartyDialogData(long activeCaseId) {
-		List<CaseDao.PartyRoleRow> partyRoles = caseDao.listPartyRoles();
-		List<CaseDao.SelectableContactRow> contacts = caseDao.findLinkableContacts(activeCaseId);
-		List<CaseDao.SelectableOrganizationRow> organizations = caseDao.findLinkableOrganizations(activeCaseId);
-		List<PartySideOption> sideOptions = loadPartySideOptions();
-		List<OrganizationDao.OrganizationTypeRow> organizationTypes = organizationDao == null ? List.of() : organizationDao.findOrganizationTypes();
-		return new PartyDialogData(
-				partyRoles == null ? List.of() : partyRoles,
-				contacts == null ? List.of() : contacts,
-				organizations == null ? List.of() : organizations,
-				sideOptions == null ? List.of() : sideOptions,
-				organizationTypes == null ? List.of() : organizationTypes);
-	}
-
-	private void onRemoveParty(CasePartyDto party) {
+    private void onRemoveParty(CasePartyDto party) {
 		if (party == null || caseDao == null || caseId == null)
 			return;
 		boolean confirmed = AppDialogs.showConfirmation(
@@ -4083,7 +3967,11 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				caseDao.removeCaseParty(party.getId());
+				var context=new com.shale.core.service.PartyAssignments.Context(appState.getShaleClientId(),appState.getUserId(),activeCaseId);
+                var entry=caseService.participants(context).stream().filter(row->row.id()==party.getId() && !row.removed())
+                        .findFirst().orElseThrow(()->new IllegalStateException("Review the migrated association before removal."));
+                caseService.changeParticipant(new com.shale.core.service.PartyAssignments.Change(context,
+                        com.shale.core.service.PartyAssignments.Operation.REMOVE,entry.id(),entry.version(),null));
 				runOnFx(this::refreshPartiesSectionAsync);
 			} catch (Exception ex) {
 				runOnFx(() -> showError("Failed to remove party. " + ex.getMessage()));
@@ -4123,293 +4011,6 @@ public class CaseController {
 				runOnFx(() -> showError("Failed to refresh parties for this case."));
 			}
 		}, "case-refresh-parties-" + activeCaseId).start();
-	}
-
-	private PartyEditorResult showPartyEditorDialog(CasePartyDto existing, PartyDialogData data) {
-		if (existing == null) {
-			PartyAddWorkflowDialog.AddPartyDraft draft = showAddPartyWizardDialog(data);
-			if (draft == null || draft.entityId() == null) {
-				return null;
-			}
-			return new PartyEditorResult(draft.entityType(), draft.entityId(), draft.partyRoleId(), draft.side(), draft.primary(), draft.notes());
-		}
-
-		if (appState == null || appState.getShaleClientId() <= 0 || caseId == null || caseId <= 0) {
-			showError("Unable to edit parties without an active client/case context.");
-			return null;
-		}
-		List<CaseDao.PartyRoleRow> partyRoles = data == null ? List.of() : data.partyRoles();
-		List<CaseDao.SelectableContactRow> contacts = data == null ? List.of() : data.contacts();
-		List<CaseDao.SelectableOrganizationRow> organizations = data == null ? List.of() : data.organizations();
-
-		Dialog<PartyEditorResult> dialog = new Dialog<>();
-		AppDialogs.applySecondaryDialogShell(dialog, "Edit Party");
-		dialog.getDialogPane().getStyleClass().addAll("party-window-root", "party-window-shell");
-		dialog.setTitle("Edit Party");
-		dialog.initOwner(organizationDialogOwner());
-		dialog.setResizable(true);
-		ButtonType saveType = new ButtonType("Save", ButtonData.OK_DONE);
-		dialog.getDialogPane().getButtonTypes().addAll(saveType, ButtonType.CANCEL);
-
-		ChoiceBox<String> entityTypeChoice = new ChoiceBox<>();
-		entityTypeChoice.setAccessibleText("Party entity type");
-		entityTypeChoice.getItems().addAll("Contact", "Organization");
-
-		ChoiceBox<PartyEntityOption> entityChoice = new ChoiceBox<>();
-		entityChoice.setAccessibleText("Party entity, required");
-		ChoiceBox<PartyRoleOption> roleChoice = new ChoiceBox<>();
-		roleChoice.setAccessibleText("Party role, required");
-		ChoiceBox<PartySideOption> sideChoice = new ChoiceBox<>();
-		sideChoice.setAccessibleText("Party affiliation, required");
-		ControlStyles.formControl(entityTypeChoice);
-		ControlStyles.formControl(entityChoice);
-		ControlStyles.formControl(roleChoice);
-		ControlStyles.formControl(sideChoice);
-		sideChoice.getItems().addAll(data == null ? List.of() : data.sideOptions());
-		sideChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override
-			public String toString(PartySideOption object) {
-				return object == null ? "" : object.label;
-			}
-
-			@Override
-			public PartySideOption fromString(String string) {
-				return null;
-			}
-		});
-
-		CheckBox primaryCheck = new CheckBox("Primary");
-		TextArea notesArea = new TextArea();
-		notesArea.setAccessibleText("Party notes");
-		notesArea.setPrefRowCount(3);
-		notesArea.setWrapText(true);
-
-		partyRoles.stream()
-				.map(r -> new PartyRoleOption(r.id(), toPartyRoleLabel(r.name(), r.id())))
-				.forEach(roleChoice.getItems()::add);
-		roleChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override
-			public String toString(PartyRoleOption object) {
-				return object == null ? "" : object.label;
-			}
-
-			@Override
-			public PartyRoleOption fromString(String string) {
-				return null;
-			}
-		});
-		entityChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override
-			public String toString(PartyEntityOption object) {
-				return object == null ? "" : object.label;
-			}
-
-			@Override
-			public PartyEntityOption fromString(String string) {
-				return null;
-			}
-		});
-
-		Runnable loadEntities = () ->
-		{
-			String selectedType = entityTypeChoice.getValue();
-			entityChoice.getItems().clear();
-			if ("Organization".equalsIgnoreCase(selectedType)) {
-				for (CaseDao.SelectableOrganizationRow org : organizations) {
-					String label = safeText(org.name());
-					String type = safeText(org.organizationTypeName());
-					if (!type.isBlank()) {
-						label = label + " — " + type;
-					}
-					entityChoice.getItems().add(new PartyEntityOption("organization", Long.valueOf(org.id()), label));
-				}
-			} else {
-				for (CaseDao.SelectableContactRow contact : contacts) {
-					String displayName = safeText(contact.displayName());
-					if (displayName.isBlank()) {
-						displayName = "Contact #" + contact.id();
-					}
-					String secondary = !safeText(contact.phone()).isBlank()
-							? safeText(contact.phone())
-							: safeText(contact.email());
-					String label = secondary.isBlank() ? displayName : displayName + " — " + secondary;
-					entityChoice.getItems().add(new PartyEntityOption("contact", Long.valueOf(contact.id()), label));
-				}
-			}
-			if (!entityChoice.getItems().isEmpty()) {
-				entityChoice.setValue(entityChoice.getItems().get(0));
-			}
-		};
-		entityTypeChoice.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> loadEntities.run());
-
-		entityTypeChoice.setValue("organization".equalsIgnoreCase(existing.getEntityType()) ? "Organization" : "Contact");
-		loadEntities.run();
-		entityChoice.getItems().stream()
-				.filter(o -> Objects.equals(o.entityType, safeText(existing.getEntityType()).toLowerCase(Locale.ROOT))
-						&& Objects.equals(o.id, "organization".equalsIgnoreCase(existing.getEntityType()) ? existing.getOrganizationId() : existing.getContactId()))
-				.findFirst()
-				.ifPresentOrElse(entityChoice::setValue, () ->
-				{
-					Long existingId = "organization".equalsIgnoreCase(existing.getEntityType()) ? existing.getOrganizationId() : existing.getContactId();
-					String fallbackLabel = safeText(existing.getDisplayName()).isBlank() ? "Party #" + existingId : safeText(existing.getDisplayName());
-					PartyEntityOption fallback = new PartyEntityOption(
-							safeText(existing.getEntityType()).toLowerCase(Locale.ROOT),
-							existingId,
-							fallbackLabel);
-					entityChoice.getItems().add(0, fallback);
-					entityChoice.setValue(fallback);
-				});
-		roleChoice.getItems().stream()
-				.filter(r -> r.id == existing.getPartyRoleId())
-				.findFirst()
-				.ifPresent(roleChoice::setValue);
-		sideChoice.getItems().stream()
-				.filter(s -> Objects.equals(s.value, normalizeSideForStorage(existing.getSide())))
-				.findFirst()
-				.ifPresentOrElse(sideChoice::setValue, () -> sideChoice.setValue(
-						sideChoice.getItems().stream()
-								.filter(s -> s != null && s.value == null)
-								.findFirst()
-								.orElse(sideChoice.getItems().isEmpty() ? null : sideChoice.getItems().get(0))));
-		primaryCheck.setSelected(existing.isPrimary());
-		notesArea.setText(safeText(existing.getNotes()));
-
-		GridPane grid = new GridPane();
-		grid.getStyleClass().add("party-window-field-grid");
-		grid.setHgap(10);
-		grid.setVgap(10);
-		grid.add(new Label("Entity Type"), 0, 0);
-		grid.add(entityTypeChoice, 1, 0);
-		grid.add(new Label("Entity"), 0, 1);
-		grid.add(entityChoice, 1, 1);
-		grid.add(new Label("Party Role"), 0, 2);
-		grid.add(roleChoice, 1, 2);
-		grid.add(new Label("Side"), 0, 3);
-		grid.add(sideChoice, 1, 3);
-		grid.add(primaryCheck, 1, 4);
-		grid.add(new Label("Notes"), 0, 5);
-		grid.add(notesArea, 1, 5);
-		VBox editorSurface = new VBox(grid);
-		editorSurface.getStyleClass().add("party-window-section");
-		ScrollPane editorScroll = new ScrollPane(editorSurface);
-		editorScroll.getStyleClass().add("party-window-scroll");
-		editorScroll.setFitToWidth(true);
-		editorScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-		dialog.getDialogPane().setContent(editorScroll);
-
-		Node saveButton = dialog.getDialogPane().lookupButton(saveType);
-		ControlStyles.apply((Button) saveButton, ControlStyles.Purpose.PRIMARY);
-		ControlStyles.apply((Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL), ControlStyles.Purpose.SECONDARY);
-		saveButton.disableProperty().bind(
-				entityChoice.valueProperty().isNull()
-						.or(roleChoice.valueProperty().isNull())
-						.or(sideChoice.valueProperty().isNull())
-		);
-		sideChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override
-			public String toString(PartySideOption object) {
-				return object == null ? "" : object.label;
-			}
-
-			@Override
-			public PartySideOption fromString(String string) {
-				return null;
-			}
-		});
-
-		dialog.setResultConverter(button ->
-		{
-			if (button != saveType)
-				return null;
-			PartyEntityOption entity = entityChoice.getValue();
-			PartyRoleOption role = roleChoice.getValue();
-			PartySideOption side = sideChoice.getValue();
-			if (entity == null || role == null || side == null)
-				return null;
-			return new PartyEditorResult(entity.entityType, entity.id, role.id, side.value, primaryCheck.isSelected(), notesArea.getText());
-		});
-		dialog.setOnShown(event -> {
-			if (dialog.getDialogPane().getScene().getWindow() instanceof Stage stage) {
-				WindowSizingUtil.sizeModalStage(stage, organizationDialogOwner(), 720, 560, 560, 400);
-			}
-		});
-
-		return dialog.showAndWait().orElse(null);
-	}
-
-	private PartyAddWorkflowDialog.AddPartyDraft showAddPartyWizardDialog(PartyDialogData data) {
-		if (appState == null || appState.getShaleClientId() <= 0 || caseId == null || caseId <= 0) {
-			showError("Unable to add parties without an active client/case context.");
-			return null;
-		}
-		List<CaseDao.PartyRoleRow> partyRoles = data == null ? List.of() : data.partyRoles();
-		List<CaseDao.SelectableContactRow> contacts = data == null ? List.of() : data.contacts();
-		List<CaseDao.SelectableOrganizationRow> organizations = data == null ? List.of() : data.organizations();
-		List<OrganizationDao.OrganizationTypeRow> organizationTypes = data == null ? List.of() : data.organizationTypes();
-		List<PartyAddWorkflowDialog.PartySideOption> sideOptions = (data == null ? List.<PartySideOption>of() : data.sideOptions()).stream()
-				.map(o -> new PartyAddWorkflowDialog.PartySideOption(o.label(), o.value()))
-				.toList();
-		return PartyAddWorkflowDialog.show(organizationDialogOwner(), partyRoles, contacts, organizations, organizationTypes, sideOptions);
-	}
-
-	private Long createEntityForNewPartyDraft(PartyAddWorkflowDialog.AddPartyDraft draft) {
-		if (draft == null || !draft.createNew()) {
-			return draft == null ? null : draft.entityId();
-		}
-		Integer shaleClientId = appState == null ? null : appState.getShaleClientId();
-		if (shaleClientId == null || shaleClientId <= 0) {
-			throw new IllegalStateException("No active tenant selected.");
-		}
-		if ("contact".equalsIgnoreCase(draft.entityType())) {
-			if (contactDao == null) {
-				throw new IllegalStateException("Contact creation is unavailable.");
-			}
-			int contactId = contactDao.createContact(new ContactDao.CreateContactRequest(
-					shaleClientId,
-					null,
-					null,
-					safeText(draft.contactFirstName()),
-					safeText(draft.contactLastName()),
-					null,
-					null,
-					null,
-					null,
-					null,
-					false,
-					false));
-			return Long.valueOf(contactId);
-		}
-		if (organizationDao == null) {
-			throw new IllegalStateException("Organization creation is unavailable.");
-		}
-		Integer organizationTypeId = draft.organizationTypeId();
-		if (organizationTypeId == null || organizationTypeId <= 0) {
-			throw new IllegalStateException("Organization Type is required.");
-		}
-		int organizationId = organizationDao.create(new OrganizationDao.OrganizationCreateRequest(
-				shaleClientId,
-				organizationTypeId,
-				safeText(draft.organizationName()),
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null));
-		return Long.valueOf(organizationId);
-	}
-
-	private static String normalizeSideForStorage(String side) {
-		String normalized = side == null ? "" : side.trim().toLowerCase(Locale.ROOT);
-		return switch (normalized) {
-		case "represented", "opposing", "neutral" -> normalized;
-		default -> null;
-		};
 	}
 
 	private void loadCaseTasksAsync() {
@@ -6908,7 +6509,7 @@ public class CaseController {
 				List<CaseDao.UserRow> allUsers = caseDao.listUsersForTenant(tId);
 				int actorId = appState.getUserId();
 				List<CaseTeamMembershipDto> baseline = caseService.listCaseTeamMemberships(tId, actorId, activeCaseId);
-				List<CaseTeamRoleDefinitionDto> roles = caseService.listCaseTeamRolesForAdministration(tId, actorId);
+				List<CaseTeamRoleDefinitionDto> roles = caseService.listAssignableTeamRoles(tId, actorId);
 
 				runOnFx(() ->
 				{

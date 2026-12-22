@@ -18,7 +18,7 @@ final class CaseOrganizationCardIntegrationTest {
         assertFalse(renderer.contains("new OrganizationCard("));
 
         String hydration = source.substring(source.indexOf("loadCasePartyOrganizationPresentations("),
-                source.indexOf("private PartyEditorResult showPartyEditorDialog"));
+                source.indexOf("private void loadCaseTasksAsync"));
         assertTrue(hydration.contains("findCardPresentations"),
                 "Case party cards must use the directory's bounded authoritative presentation projection");
         assertTrue(hydration.contains("distinct().toList()"),

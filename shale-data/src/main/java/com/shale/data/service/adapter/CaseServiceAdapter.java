@@ -126,7 +126,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	@Override public java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> resolveCaseDatePresentations(java.util.Collection<? extends Number> ids,int t,int a,com.shale.core.model.CaseDatePresentationPurpose p){return requireCaseDatePresentationConfigurationDao().resolveForCases(ids,t,a,p);}
 	private com.shale.data.dao.CaseDatePresentationConfigurationDao requireCaseDatePresentationConfigurationDao(){if(caseDatePresentationConfigurationDao==null)throw new UnsupportedOperationException("Case Date presentation configuration is unavailable from this test gateway.");return caseDatePresentationConfigurationDao;}
 
-	@Override public List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int tenant,int actor){ return requireCaseTeamRoleDao().listForAdministration(tenant,actor); }
+	@Override public List<CaseTeamRoleDefinitionDto> listAssignableTeamRoles(int tenant,int actor){ return requireCaseTeamRoleDao().listForAssignment(tenant,actor); }
+    @Override public List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int tenant,int actor){ return requireCaseTeamRoleDao().listForAdministration(tenant,actor); }
 	@Override public CaseTeamRoleDefinitionDto createCaseTeamRole(CaseTeamRoleCommand c){ return requireCaseTeamRoleDao().create(c); }
 	@Override public CaseTeamRoleDefinitionDto updateCaseTeamRole(CaseTeamRoleCommand c){ return requireCaseTeamRoleDao().update(c); }
 	@Override public void removeCaseTeamRole(CaseTeamRoleLifecycleCommand c){ requireCaseTeamRoleDao().lifecycle(c, com.shale.data.dao.EntityActionAuditEvent.Action.REMOVED); }
