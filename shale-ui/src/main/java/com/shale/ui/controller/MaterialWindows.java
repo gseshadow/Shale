@@ -28,7 +28,15 @@ class MaterialWindows {
     final Label message=muted("");
     private final Set<Stage> windows=new HashSet<>();
     private boolean disposed;
-    BooleanSupplier active=()->true;
+    private BooleanSupplier active=()->true;
+    private Runnable detach=()->{};
+    void watchSession(com.shale.ui.state.AppState state,BooleanSupplier currentCase){
+        long revision=state.sessionRevision();
+        active=()->state.sessionRevision()==revision && currentCase.getAsBoolean();
+        Runnable changed=()->Platform.runLater(this::dispose);
+        state.addIdentityListener(changed);
+        detach=()->state.removeIdentityListener(changed);
+    }
     boolean live(){return !disposed && active.getAsBoolean();}
 
     Sheet open(String heading){
@@ -51,7 +59,9 @@ class MaterialWindows {
         root.setMinSize(0,0);
     }
     void dispose(){
+        if(disposed)return;
         disposed=true;
+        detach.run();
         generation++;
         for(Stage stage:List.copyOf(windows)) stage.hide();
         worker.shutdownNow();
@@ -59,6 +69,7 @@ class MaterialWindows {
     }
     static boolean current(boolean disposed,int generation,int ticket){return !disposed && generation==ticket;}
     <T> void load(Supplier<T> work,Consumer<T> success,String error){
+        if(!live())return;
         if(read!=null) read.cancel(true);
         int ticket=++generation;
         message.setText("Loading…");

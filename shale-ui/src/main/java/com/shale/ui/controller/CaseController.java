@@ -2523,9 +2523,9 @@ public class CaseController {
         inventory = new CaseMaterialItemsTabController(api, materialRequestService, caseMaterialRequestsTabController,
                 caseTaskService, caseService, caseId.longValue(), appState.getShaleClientId(), appState.getUserId(), appState.isAdmin());
         var scoped=inventory;
-        inventory.active=()->inventory==scoped && caseId!=null && caseId.longValue()==scoped.cid
+        inventory.watchSession(appState,()->inventory==scoped && caseId!=null && caseId.longValue()==scoped.cid
             && appState!=null && Objects.equals(appState.getUserId(),scoped.actor)
-            && Objects.equals(appState.getShaleClientId(),scoped.tenant);
+            && Objects.equals(appState.getShaleClientId(),scoped.tenant));
         inventory.openUser=onOpenUser;
         inventory.openContact=onOpenContact;
         inventory.openOrganization=onOpenOrganization;

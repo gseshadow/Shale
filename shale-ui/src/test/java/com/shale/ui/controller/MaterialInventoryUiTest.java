@@ -185,6 +185,10 @@ class MaterialInventoryUiTest {
                 assertEquals("Add / Link to material",((Button)bar.getChildren().getFirst()).getText());
                 ((Button)bar.getChildren().getLast()).fire();
                 assertEquals(17,selected.get());
+                requests.replaceCounts(Map.of(18L,1));
+                assertEquals(1,requests.inventoryActions(request,null).getChildren().size());
+                var reassigned=requests.inventoryActions(closed,null);
+                assertEquals("View Materials (1)",((Button)reassigned.getChildren().getLast()).getText());
             }finally{ui.dispose();}
         });
     }
@@ -224,6 +228,34 @@ class MaterialInventoryUiTest {
             assertTrue(ui.worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));
             JavaFxTestSupport.runAndWait(()->assertEquals(0,callbacks.get()));
         }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
+    @Test void logoutClosesLoadingStageAndDiscardsLateResults() throws Exception{
+        var state=new com.shale.ui.state.AppState();
+        state.setUserId(2);state.setShaleClientId(1);
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var hidden=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var rendered=new java.util.concurrent.atomic.AtomicBoolean();
+        var ui=JavaFxTestSupport.runAndWait(()->{
+            var w=new MaterialWindows(null,1,2);new Scene(w.root);
+            w.watchSession(state,()->true);
+            var sheet=w.open("Material details");
+            sheet.stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->hidden.countDown());
+            sheet.start("Loading",()->rendered.set(true),new MaterialWindows.Lookup<>(()->{
+                entered.countDown();
+                try{release.await();}catch(InterruptedException ignored){}
+                return true;
+            },v->rendered.set(true)));
+            return w;
+        });
+        try{
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            state.clear();
+            assertTrue(hidden.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(ui.worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->assertFalse(rendered.get()));
+        }finally{release.countDown();JavaFxTestSupport.runAndWait(ui::dispose);}
     }
 
     @Test void failedLookupRetriesInSameStage() throws Exception{

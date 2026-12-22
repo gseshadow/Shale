@@ -129,6 +129,13 @@ final class CaseMaterialRequestsTabController {
             d.rowVer(),d.description(),d.deleted(),d.requestedRangeStartDate(),d.requestedRangeEndDate(),d.createdByUserId(),d.createdByDisplayName());
     }
 
+    void replaceCounts(Map<Long,Integer> result){
+        // The grouped query omits requests whose last material moved away.
+        counts=Map.copyOf(result);
+        render(currentData);
+        if(updateDetailActions!=null)updateDetailActions.run();
+    }
+
     private void loadCounts(long id,int tenant,int ticket){
         var controller=receipts;
         if(controller==null)return;
@@ -137,12 +144,12 @@ final class CaseMaterialRequestsTabController {
                 Map<Long,Integer> result=new HashMap<>();
                 for(var count:controller.api.requestCounts(id,tenant))result.put(count.requestId(),count.count());
                 Platform.runLater(()->{
-                    if(controller!=receipts||stale(ticket,id))return;
-                    counts=result;render(currentData);if(updateDetailActions!=null)updateDetailActions.run();
+                    if(controller!=receipts||!controller.live()||stale(ticket,id))return;
+                    replaceCounts(result);
                 });
             }catch(RuntimeException unavailable){
                 Platform.runLater(()->{
-                    if(controller==receipts&&!stale(ticket,id))show(status,"Linked material counts unavailable. Refresh to retry.");
+                    if(controller==receipts&&controller.live()&&!stale(ticket,id))show(status,"Linked material counts unavailable. Refresh to retry.");
                 });
             }
         });
@@ -309,7 +316,24 @@ final class CaseMaterialRequestsTabController {
     private MaterialRequestServicePort.UpdateMaterialRequestCommand toUpdateCommand(MaterialRequestDetailDto d,RequestedFromSelection rf,MaterialTypeDto materialType,String title,String description,RequestMethodDto requestMethod,RequestStatusDto requestStatus,CaseTaskService.AssignableUserOption by,CaseTaskService.AssignableUserOption assignee,String followUpInterval,LocalDate requestDate,LocalDate dueDate,LocalDate rangeStart,LocalDate rangeEnd){return new MaterialRequestServicePort.UpdateMaterialRequestCommand(tenant(),actor(),d.caseId(),d.id(),materialType.id(),title,description,rf!=null&&rf.contact()?rf.entityId().intValue():null,rf!=null&&rf.organization()?rf.entityId().intValue():null,d.requestedFromText(),effective(requestMethod.systemKey(),requestMethod.name()),effective(requestStatus.systemKey(),requestStatus.name()),selectedUserId(by),assignee==null?null:assignee.id(),withPreservedTime(requestDate,d.requestedAt()),rangeStart,rangeEnd,dueDate,d.nextFollowUpAt(),intervalDays(followUpInterval),d.firstReceivedAt(),d.fullyReceivedAt(),d.closedAt(),d.closedByUserId(),d.closureReason(),d.notes(),d.rowVer());}
     private void svcDelete(Stage stage,MaterialRequestDetailDto d,int capturedActor,AtomicBoolean deleting,Button save,Button delete,Runnable validate,int capturedGeneration){ex.submit(()->{try{if(Platform.isFxApplicationThread())throw new IllegalStateException("Material request deletion must run off the JavaFX application thread.");svc.deleteMaterialRequest(new MaterialRequestServicePort.DeleteMaterialRequestCommand(d.shaleClientId(),capturedActor,d.caseId(),d.id(),d.rowVer()));Platform.runLater(()->{deleting.set(false);if(stage.getScene()!=null){stage.close();refresh();}});}catch(Exception x){LOG.warn("Material request deletion failed caseId={} requestId={}",d.caseId(),d.id(),x);Platform.runLater(()->{deleting.set(false);if(stage.getScene()!=null){delete.setDisable(false);save.setDisable(false);validate.run();AppDialogs.showError(stage,"Requests",friendlyMutationError(x));}});}});}
     private void saveEditRequest(Stage stage,MaterialRequestServicePort.UpdateMaterialRequestCommand cmd,AtomicBoolean dialogSaving,Runnable validate,int capturedGeneration){ dialogSaving.set(true);validate.run(); long c=cmd.caseId(); ex.submit(()->{try{ if(Platform.isFxApplicationThread())throw new IllegalStateException("Material request update must run off the JavaFX application thread."); svc.updateMaterialRequest(cmd); Platform.runLater(()->{dialogSaving.set(false); if(stage.getScene()==null||stale(capturedGeneration,c))return; stage.close(); refresh();});}catch(Exception x){LOG.warn("Material request update failed caseId={} requestId={}",c,cmd.materialRequestId(),x);Platform.runLater(()->{dialogSaving.set(false); if(stage.getScene()!=null&&!stale(capturedGeneration,c)){validate.run();AppDialogs.showError(stage,"Requests",friendlyMutationError(x));}});}});}
-    private <T>void runRead(String op,Supplier<T>w,java.util.function.Consumer<T>ok,String msg){ ex.submit(()->{try{T t=w.get();Platform.runLater(()->ok.accept(t));}catch(Exception x){LOG.warn("Case Materials read failed op={} caseId={} generation={}",op,cid(),gen.get(),x);Platform.runLater(()->showInlineError(msg));}});} private void showInlineError(String m){list.getChildren().clear(); Button r=semanticButton(ControlStyles.Purpose.SECONDARY,ControlStyles.Size.STANDARD,"Retry",e->refresh()); show(status,m); list.getChildren().add(r); AppDialogs.showError(owner.get(),"Requests",m);} private boolean stale(int g,long c){return g!=gen.get()||cid()!=c;} private long cid(){return caseId.get();} private int tenant(){return state.getShaleClientId();} private int actor(){Integer i=state.getUserId();return i==null?0:i;}
+    private <T>void runRead(String op,Supplier<T> work,Consumer<T> success,String message){
+        long id=cid(),revision=state.sessionRevision();
+        int ticket=gen.get();
+        ex.submit(()->{
+            try{
+                T value=work.get();
+                Platform.runLater(()->{
+                    if(!stale(ticket,id)&&state.sessionRevision()==revision)success.accept(value);
+                });
+            }catch(RuntimeException failure){
+                LOG.warn("Case Materials read failed op={} caseId={} generation={}",op,id,ticket);
+                Platform.runLater(()->{
+                    if(!stale(ticket,id)&&state.sessionRevision()==revision)showInlineError(message);
+                });
+            }
+        });
+    }
+    private void showInlineError(String m){list.getChildren().clear(); Button r=semanticButton(ControlStyles.Purpose.SECONDARY,ControlStyles.Size.STANDARD,"Retry",e->refresh()); show(status,m); list.getChildren().add(r); AppDialogs.showError(owner.get(),"Requests",m);} private boolean stale(int g,long c){return g!=gen.get()||!Objects.equals(caseId.get(),c);} private long cid(){return caseId.get();} private int tenant(){return state.getShaleClientId();} private int actor(){Integer i=state.getUserId();return i==null?0:i;}
 
 }
 
