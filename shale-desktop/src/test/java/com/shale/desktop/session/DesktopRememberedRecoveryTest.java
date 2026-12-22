@@ -97,7 +97,7 @@ class DesktopRememberedRecoveryTest {
     }
 
     @Test void sleepAndOutagePreserveJournalAndBlockBearerUntilRecovered() throws Exception {
-        for(int status:new int[]{500,502,503,504}){
+        for(int status:new int[]{200,401,403,404,408,429,500,501,502,503,504}){
             try(var f=new Fixture()){
                 f.requests.incrementAndGet();
                 f.lifecycle.restore();
@@ -178,13 +178,59 @@ class DesktopRememberedRecoveryTest {
                 try{resume.await();}catch(InterruptedException e){Thread.currentThread().interrupt();}
             };
             var renewal=java.util.concurrent.CompletableFuture.runAsync(
-                    ()->f.lifecycle.check(old,11,1,()->fail(),old.expiresAt()));
+                    ()->f.lifecycle.check(old,11,1,()->fail(),old.expiresAt().minusSeconds(90)));
             assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(f.lifecycle.session().bearerToken().isPresent(),"proactive renewal must keep valid access available");
             try{f.lifecycle.logout();}finally{resume.countDown();}
             renewal.get(5,java.util.concurrent.TimeUnit.SECONDS);
             assertNull(f.store.value);
             assertTrue(f.lifecycle.session().current().isEmpty());
         }
+    }
+
+    @Test void confirmedRevocationBypassesRecoveryBackoff() throws Exception {
+        try(var f=new Fixture()){
+            f.requests.incrementAndGet();
+            f.lifecycle.restore();
+            f.lifecycle.commitRemembered();
+            var old=f.lifecycle.session().current().orElseThrow();
+            var now=old.expiresAt().minusSeconds(90);
+            f.forced=503;
+            f.lifecycle.check(old,11,1,()->fail(),now);
+            f.server.createContext("/api/sessions",x->{
+                x.getResponseHeaders().add("X-Shale-Session-State","security-revoked");
+                x.sendResponseHeaders(401,-1);x.close();
+            });
+            var ended=new AtomicInteger();
+            f.lifecycle.check(old,11,1,ended::incrementAndGet,now,true);
+            assertEquals(1,ended.get());
+            assertNull(f.store.value);
+            assertTrue(f.lifecycle.session().current().isEmpty());
+        }
+    }
+
+    @Test void queuedApiRequestUsesReplacementAndNeverReplaysMutation() throws Exception {
+        var session=new DesktopServerSession();
+        var sid=UUID.randomUUID();
+        session.install(new DesktopServerSession.Credential("old",sid,UUID.randomUUID(),Instant.now().plusSeconds(60)));
+        var calls=new AtomicInteger();
+        var result=new java.util.concurrent.CompletableFuture<String>();
+        session.rotate(()->{
+            var started=new java.util.concurrent.CountDownLatch(1);
+            Thread.ofVirtual().start(()->{
+                started.countDown();
+                result.complete(session.request(()->{
+                    calls.incrementAndGet();
+                    return session.bearerToken().orElseThrow();
+                }));
+            });
+            try{assertTrue(started.await(5,java.util.concurrent.TimeUnit.SECONDS));}
+            catch(InterruptedException e){throw new AssertionError(e);}
+            assertEquals(0,calls.get());
+            session.install(new DesktopServerSession.Credential("new",sid,UUID.randomUUID(),Instant.now().plusSeconds(60)));
+        });
+        assertEquals("new",result.get(5,java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(1,calls.get());
     }
 
     private static final class Store extends DesktopSessionEnrollmentLifecycleTest.Store {
@@ -225,6 +271,7 @@ class DesktopRememberedRecoveryTest {
                         + "\",\"userId\":1,\"shaleClientId\":11,\"email\":\"synthetic@test\"}")
                         .getBytes(StandardCharsets.UTF_8);
                 if(status==401 && forced==0) body="{\"error\":\"remembered_sign_in_invalid\"}".getBytes(StandardCharsets.UTF_8);
+                if(forced==200)body="{}".getBytes(StandardCharsets.UTF_8);
                 beforeResponse.run();
                 exchange.sendResponseHeaders(status, body.length);
                 try (var out = exchange.getResponseBody()) { out.write(body); }

@@ -100,7 +100,7 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 				@Override public void revokeOthers(){client.revokeOthers();}
 				@Override public void revokeCurrent(){long generation=sessionGeneration.get();var current=serverSessions.session().current();
                     client.revokeCurrent();
-                    if(generation==sessionGeneration.get())current.ifPresent(c->serverSessions.confirmedRevocation(c.sessionId()));
+                    if(generation==sessionGeneration.get())current.ifPresent(c->serverSessions.revokedByUser(c.sessionId()));
                     invalidateConfirmedSession(generation);}
 			};
 		}
@@ -144,7 +144,7 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 			Long instanceId=currentInstance.get().map(v->v.id()).orElse(null);
 			serverSessions.enroll(instanceId);
             if(serverSessions.state()==DesktopSessionEnrollmentLifecycle.State.ENROLLED)
-                dbProvider.guard(()->serverSessions.session().bearerToken().isPresent());
+                dbProvider.guard(()->serverSessions.session().bearerToken().isPresent(),serverSessions.session()::interruptionCount);
 			if(generation==sessionGeneration.get())serverSessions.startAcceleration(dispatcher,shaleClientId,userId,generation,sessionGeneration::get,applicationPolicyRefreshHandler,()->invalidateConfirmedSession(generation),paused->{if(generation==sessionGeneration.get())pausedHandler.accept(paused);});
 		}
 

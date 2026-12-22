@@ -34,6 +34,10 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
     }
 
     private <T> T call(String path,Object body,Class<T> type){
+        return session.request(()->callAuthorized(path,body,type));
+    }
+
+    private <T> T callAuthorized(String path,Object body,Class<T> type){
         var request=HttpRequest.newBuilder(URI.create(base+path)).timeout(Duration.ofSeconds(30))
             .header("Authorization","Bearer "+session.bearerToken().orElseThrow());
         if(body!=null) request.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(body)));

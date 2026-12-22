@@ -37,6 +37,9 @@ public final class BearerTokenServerSessionResolver implements ServerSessionReso
         VerifiedAuthToken verifiedToken = tokenService.verifyToken(token)
                 .orElseThrow(BearerTokenServerSessionResolver::invalidToken);
         if (authSessions != null ? !authSessions.validate(verifiedToken) : revocationStore.isRevoked(verifiedToken.tokenId())) {
+            if(authSessions!=null && "GET".equals(request.getMethod())
+                    && "/api/sessions".equals(request.getRequestURI()) && authSessions.securityRevoked(verifiedToken))
+                throw new SecurityRevocation();
             throw invalidToken();
         }
         return ServerSessionContext.authenticated(verifiedToken.principal());
@@ -51,6 +54,10 @@ public final class BearerTokenServerSessionResolver implements ServerSessionReso
             throw invalidToken();
         }
         return authorization.substring(BEARER_PREFIX.length()).trim();
+    }
+
+    public static final class SecurityRevocation extends ResponseStatusException {
+        private SecurityRevocation(){super(HttpStatus.UNAUTHORIZED,"Session revoked.");}
     }
 
     private static ResponseStatusException invalidToken() {

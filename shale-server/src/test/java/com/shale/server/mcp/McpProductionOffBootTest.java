@@ -27,7 +27,7 @@ class McpProductionOffBootTest {
                 "SHALE_RT_DB_USER","SHALE_RT_USER","SHALE_RT_DB_PASSWORD","SHALE_RT_PASS",
                 "SHALE_AI_DATA_JDBC_URL","SHALE_AI_DATA_USERNAME","SHALE_AI_DATA_PASSWORD",
                 "SHALE_AUTH_TOKEN_SECRET","SHALE_AUTH_SESSION_BINDING_CUTOVER_AT"))
-            assertNull(System.getenv(key),"Isolated Boot verification must not inherit "+key);
+            assertTrue(System.getenv(key)==null,"Isolated Boot verification must not inherit "+key);
         Map<String,String> settings=Map.of(
                 "SHALE_APP_DB_URL","jdbc:sqlserver://127.0.0.1:9;databaseName=BootApp;loginTimeout=1",
                 "SHALE_APP_DB_USER","synthetic-app","SHALE_APP_DB_PASSWORD","synthetic-not-a-real-secret",

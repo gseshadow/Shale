@@ -48,7 +48,11 @@ public class DesktopSessionEnrollmentClient {
             if(status==401||status==403)throw new EnrollmentException(Failure.SECURITY_REJECTED);
             if(status<200||status>=300)throw new EnrollmentException(status>=500?Failure.TRANSIENT:
                     target.getPath().endsWith("/restore")?Failure.ENDPOINT_UNAVAILABLE:Failure.SECURITY_REJECTED);
-            try{Response value=gson.fromJson(response.body(),Response.class);var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),effectiveExpiry(value));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
+            try{Response value=gson.fromJson(response.body(),Response.class);
+                if(target.getPath().endsWith("/restore") && (value.userId==null || value.shaleClientId==null ||
+                        value.rememberCredential==null || value.rememberCredential.isBlank()))
+                    throw new EnrollmentException(Failure.MALFORMED_RESPONSE);
+                var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),effectiveExpiry(value));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
             catch(RuntimeException bad){throw new EnrollmentException(Failure.MALFORMED_RESPONSE,bad);}
         }catch(EnrollmentException e){throw e;}catch(IOException e){logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}catch(InterruptedException e){Thread.currentThread().interrupt();logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}
     }
@@ -62,7 +66,8 @@ public class DesktopSessionEnrollmentClient {
         catch(InterruptedException e){Thread.currentThread().interrupt();logLogoutTransportFailure(e,started);}
     }
 	public Validation validate(String token){if(token==null||token.isBlank())return Validation.UNAUTHENTICATED;try{var response=http.send(HttpRequest.newBuilder(endpoint.resolve("/api/sessions")).timeout(Duration.ofSeconds(6)).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.discarding());if(response.statusCode()!=200)log.warn("session validation status={}",response.statusCode());
-        if(response.statusCode()==401)return Validation.UNAUTHENTICATED;
+        if(response.statusCode()==401)return response.headers().firstValue("X-Shale-Session-State")
+                .filter("security-revoked"::equals).isPresent()?Validation.REVOKED:Validation.UNAUTHENTICATED;
         if(response.statusCode()==403)return Validation.DENIED;
         return response.statusCode()/100==2?Validation.VALID:Validation.UNKNOWN;}catch(IOException e){return Validation.UNKNOWN;}catch(InterruptedException e){Thread.currentThread().interrupt();return Validation.UNKNOWN;}}
     private static String trim(String value){if(value==null||value.isBlank())throw new IllegalArgumentException("apiBaseUrl");return value.trim().replaceAll("/+$","");}

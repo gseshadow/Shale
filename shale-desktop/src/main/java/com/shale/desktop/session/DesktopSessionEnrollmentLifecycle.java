@@ -26,8 +26,11 @@ public final class DesktopSessionEnrollmentLifecycle {
         return true;
     }
     void check(DesktopServerSession.Credential old,int tenant,int user,Runnable ended,java.time.Instant now){
-        if(!matches(old)||now.isBefore(retryAt))return;
-        if(!renewIfDue(old,tenant,user,now)){
+        check(old,tenant,user,ended,now,false);
+    }
+    void check(DesktopServerSession.Credential old,int tenant,int user,Runnable ended,java.time.Instant now,boolean forced){
+        if(!matches(old)||(!forced && now.isBefore(retryAt)))return;
+        if(forced || !renewIfDue(old,tenant,user,now)){
             var result=client.validate(old.accessToken());
             synchronized(this){
                 if(!matches(old))return;
@@ -55,12 +58,17 @@ public final class DesktopSessionEnrollmentLifecycle {
         ended.run();
     }
     private void recover(DesktopServerSession.Credential old,int tenant,int user,java.time.Instant now){
+        session.rotate(()->exchangeActive(old,tenant,user,now));
+    }
+
+    private void exchangeActive(DesktopServerSession.Credential old,int tenant,int user,java.time.Instant now){
         String secret,next;
         boolean uncertain;
         try{
             synchronized(this){
                 if(!matches(old)||activeSecret==null)return;
-                session.pause();
+                // Keep the valid lease usable while the protected exchange is pending.
+                if(!old.expiresAt().isAfter(now))session.pause();
                 secret=activeSecret;
                 uncertain=proposed!=null;
                 next=uncertain?proposed:ServerAuthSessionServiceSecret.newSecret();
@@ -92,6 +100,7 @@ public final class DesktopSessionEnrollmentLifecycle {
                 if(!old.sessionId().equals(fresh.sessionId())||!Integer.valueOf(user).equals(result.userId())
                         ||!Integer.valueOf(tenant).equals(result.shaleClientId())||!next.equals(result.rememberCredential())
                         ||!fresh.expiresAt().isAfter(java.time.Instant.now())){
+                    session.pause();
                     endReason="Saved sign-in could not be verified. Please sign in again.";return;
                 }
                 protectedStore.write(next);
@@ -102,10 +111,10 @@ public final class DesktopSessionEnrollmentLifecycle {
         }catch(Exception e){
             synchronized(this){
                 if(!matches(old))return;
+                session.pause();
                 if(e instanceof DesktopSessionEnrollmentClient.EnrollmentException ex &&
-                        (ex.failure()==DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED ||
-                        ex.failure()==DesktopSessionEnrollmentClient.Failure.ENDPOINT_UNAVAILABLE)){
-                    if(ex.failure()==DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED)deleteRemembered("SAVED_SIGN_IN_INVALID");
+                        ex.failure()==DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED){
+                    deleteRemembered("SAVED_SIGN_IN_INVALID");
                     endReason="Saved sign-in has expired or could not be verified. Please sign in again.";return;
                 }
                 retryAt=now.plusSeconds(30L<<Math.min(3,failures++));
@@ -186,11 +195,16 @@ public final class DesktopSessionEnrollmentLifecycle {
         if(old!=null && client!=null)client.logout(old.accessToken());
     }
     private volatile java.util.UUID loggedOut;
-	public synchronized void startAcceleration(com.shale.desktop.live.LiveEventDispatcher dispatcher,int tenant,int user,long loginGeneration,java.util.function.LongSupplier currentGeneration,Runnable policyRefresh,Runnable confirmedRevocation,java.util.function.Consumer<Boolean> interrupted){stopAcceleration();if(client!=null&&state==State.ENROLLED){var sid=session.current().orElseThrow().sessionId();acceleration=new SessionPolicyInvalidationCoordinator(dispatcher,client,session,tenant,loginGeneration,currentGeneration,java.util.concurrent.ForkJoinPool.commonPool(),policyRefresh,()->{confirmedRevocation(sid);confirmedRevocation.run();});acceleration.check=c->{if(loginGeneration!=currentGeneration.getAsLong())return;
-            check(c,tenant,user,confirmedRevocation,java.time.Instant.now());
+	public synchronized void startAcceleration(com.shale.desktop.live.LiveEventDispatcher dispatcher,int tenant,int user,long loginGeneration,java.util.function.LongSupplier currentGeneration,Runnable policyRefresh,Runnable confirmedRevocation,java.util.function.Consumer<Boolean> interrupted){stopAcceleration();if(client!=null&&state==State.ENROLLED){var sid=session.current().orElseThrow().sessionId();acceleration=new SessionPolicyInvalidationCoordinator(dispatcher,client,session,tenant,loginGeneration,currentGeneration,java.util.concurrent.ForkJoinPool.commonPool(),policyRefresh,()->{confirmedRevocation(sid);confirmedRevocation.run();});acceleration.check=(c,forced)->{if(loginGeneration!=currentGeneration.getAsLong())return;
+            check(c,tenant,user,confirmedRevocation,java.time.Instant.now(),forced);
             if(state==State.ENROLLED)interrupted.accept(session.bearerToken().isEmpty());
         };}}
 	public synchronized void stopAcceleration(){if(acceleration!=null){acceleration.close();acceleration=null;}}
+    public synchronized void revokedByUser(java.util.UUID sessionId){
+        if(session.current().filter(c->c.sessionId().equals(sessionId)).isEmpty())return;
+        endReason="You ended this session. Please sign in again.";
+        confirmedRevocation(sessionId);
+    }
     public synchronized void confirmedRevocation(java.util.UUID sessionId){if(session.current().filter(c->c.sessionId().equals(sessionId)).isEmpty())return;activeSecret=null;generation.incrementAndGet();pending=null;pendingRememberCredential=null;rememberEnrollmentFailure=null;rememberRequested=false;localRememberUnavailable=false;deleteRemembered("AUTHORITATIVE_REVOCATION");stopAcceleration();session.clearIf(sessionId);state=State.SECURITY_REJECTED;}
     public synchronized void shutdown(){activeSecret=null;state=State.COMPATIBILITY;generation.incrementAndGet();pending=null;pendingRememberCredential=null;rememberEnrollmentFailure=null;rememberRequested=false;localRememberUnavailable=false;stopAcceleration();session.clear();log.info("Desktop session ordinary shutdown; remembered credential preserved and server logout skipped.");}
     public State state(){return state;} public DesktopServerSession session(){return session;}

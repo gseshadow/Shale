@@ -14,7 +14,21 @@ class SessionPolicyInvalidationCoordinatorTest {
 	@Test void staleValidationCannotInvalidateReplacementUser(){QueueExecutor queue=new QueueExecutor();Fixture f=new Fixture(queue);f.client.result=DesktopSessionEnrollmentClient.Validation.REVOKED;f.sessionEvent(7,f.sid);f.generation.incrementAndGet();UUID replacement=UUID.randomUUID();f.session.install(new DesktopServerSession.Credential("replacement",replacement,UUID.randomUUID(),Instant.now().plusSeconds(60)));queue.run();assertEquals(replacement,f.session.current().orElseThrow().sessionId());assertEquals(0,f.revocations.get());f.close();}
 	@Test void reconnectRevalidatesSessionAndRefreshesGlobalProductionPolicy(){Fixture f=new Fixture();f.dispatcher.dispatchConnectivity(true,"Reconnected");assertEquals(1,f.client.validations);assertEquals(1,f.policyRefreshes.get());f.close();}
 	@Test void unknownEventsRemainIgnoredForOlderClientCompatibility(){Fixture f=new Fixture();f.dispatcher.dispatch(event("FUTURE_EVENT",7,null,null));assertEquals(0,f.client.validations);f.close();}
-	private static LiveBus.Event event(String type,int tenant,UUID sid,String channel){return new LiveBus.Event(1,UUID.randomUUID().toString(),Instant.now().toString(),type,null,null,0,tenant,null,"","{}",sid==null?null:sid.toString(),channel);}
+	@Test void invalidationDuringOrdinaryCheckSchedulesOneUrgentFollowup(){
+        QueueExecutor queue=new QueueExecutor();
+        Fixture f=new Fixture(queue);
+        var checks=new ArrayList<Boolean>();
+        f.coordinator.check=(credential,forced)->{
+            checks.add(forced);
+            if(!forced){f.sessionEvent(7,f.sid);f.sessionEvent(7,f.sid);}
+        };
+        f.coordinator.revalidateSession();
+        queue.run();
+        if(!queue.tasks.isEmpty())queue.run();
+        assertEquals(List.of(false,true),checks);
+        f.close();
+    }
+    private static LiveBus.Event event(String type,int tenant,UUID sid,String channel){return new LiveBus.Event(1,UUID.randomUUID().toString(),Instant.now().toString(),type,null,null,0,tenant,null,"","{}",sid==null?null:sid.toString(),channel);}
 	static final class Fixture{final UUID sid=UUID.randomUUID();final DesktopServerSession session=new DesktopServerSession();final Client client=new Client();final LiveEventDispatcher dispatcher=new LiveEventDispatcher();final AtomicLong generation=new AtomicLong(1);final AtomicInteger policyRefreshes=new AtomicInteger(),revocations=new AtomicInteger();final SessionPolicyInvalidationCoordinator coordinator;Fixture(){this(Runnable::run);}Fixture(Executor executor){session.install(new DesktopServerSession.Credential("token",sid,UUID.randomUUID(),Instant.now().plusSeconds(60)));coordinator=new SessionPolicyInvalidationCoordinator(dispatcher,client,session,7,1,generation::get,executor,policyRefreshes::incrementAndGet,()->{session.clearIf(sid);revocations.incrementAndGet();});}void sessionEvent(int tenant,UUID sessionId){dispatcher.dispatch(event("SESSION_INVALIDATED",tenant,sessionId,null));}void close(){coordinator.close();}}
 	static final class Client extends DesktopSessionEnrollmentClient{Validation result=Validation.UNKNOWN;int validations;Client(){super("https://example.test");}@Override public Validation validate(String token){validations++;return result;}}
 	static final class QueueExecutor implements Executor{final List<Runnable> tasks=new ArrayList<>();public void execute(Runnable r){tasks.add(r);}void run(){tasks.remove(0).run();}}
