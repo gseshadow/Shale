@@ -992,7 +992,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	@Override
 	public CaseDetailDto updateCaseAssignment(UpdateCaseAssignmentCommand command) {
 		Objects.requireNonNull(command, "command");
-		caseGateway.updateCaseAssignment(command.caseId(), command.shaleClientId(), command.practiceAreaId(), command.responsibleAttorneyUserId());
+		caseGateway.updateCaseAssignment(command.caseId(), command.shaleClientId(), command.actorUserId(), command.practiceAreaId(), command.responsibleAttorneyUserId());
 		return caseGateway.getDetail(command.caseId());
 	}
 
@@ -1251,7 +1251,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 
 		void reorderCaseStatuses(int shaleClientId, int firstStatusId, int secondStatusId);
 
-		void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId);
+		void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId);
 
 
 		default void updateExistingCaseAggregate(UpdateCaseCoreDetailsCommand command) {
@@ -1400,8 +1400,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 		}
 
 		@Override
-		public void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId) {
-			caseDao.updateCaseAssignment(caseId, shaleClientId, practiceAreaId, responsibleAttorneyUserId);
+		public void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId) {
+			caseDao.updateCaseAssignment(caseId, shaleClientId, actorUserId, practiceAreaId, responsibleAttorneyUserId);
 		}
 
 		@Override

@@ -94,6 +94,30 @@ public final class CaseTeamMembershipDao {
         tx(change.tenantId(), c -> { changePrimary(c, change); return null; });
     }
 
+    void changePracticeAndAttorney(long id,int tenant,int actor,int practice,int user) {
+        tx(tenant,c->{
+            requireActor(c,tenant,actor);
+            requireCase(c,tenant,id);
+            Integer expected=seats(c,tenant,id).stream()
+                    .filter(s->s.primary && "attorney".equals(requiredKey(s.role)))
+                    .map(Seat::user).findFirst().orElse(null);
+            try(var p=c.prepareStatement("""
+                UPDATE dbo.Cases SET PracticeAreaId=?,UpdatedAt=SYSUTCDATETIME()
+                WHERE Id=? AND ShaleClientId=? AND ISNULL(IsDeleted,0)=0 AND EXISTS(
+                    SELECT 1 FROM dbo.PracticeAreas WHERE Id=? AND (ShaleClientId=? OR ShaleClientId IS NULL)
+                    AND IsActive=1 AND IsDeleted=0)""")) {
+                p.setInt(1,practice);
+                p.setLong(2,id);
+                p.setInt(3,tenant);
+                p.setInt(4,practice);
+                p.setInt(5,tenant);
+                if(p.executeUpdate()!=1) throw new IllegalArgumentException("Case or practice area unavailable.");
+            }
+            changePrimary(c,new PrimaryChange(tenant,actor,id,PrimaryResponsibility.RESPONSIBLE_ATTORNEY,user,expected));
+            return null;
+        });
+    }
+
     private static void protect(Connection c,int tenant,long caseId,long member,String key) throws SQLException {
         if (RESPONSIBLE_ATTORNEY.equals(key)) throw new IllegalArgumentException("Change Responsible Attorney in Overview.");
         for (Seat seat:seats(c,tenant,caseId)) {
