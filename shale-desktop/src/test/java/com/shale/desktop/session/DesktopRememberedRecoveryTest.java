@@ -80,6 +80,74 @@ class DesktopRememberedRecoveryTest {
         }
     }
 
+    @Test void overnightRenewalKeepsIdentityAndRotatesProtectedSecret() throws Exception {
+        try(var f=new Fixture()){
+            f.requests.incrementAndGet();
+            f.lifecycle.restore();
+            f.lifecycle.commitRemembered();
+            var old=f.lifecycle.session().current().orElseThrow();
+            var now=old.expiresAt().minusSeconds(90);
+            assertTrue(f.lifecycle.renewIfDue(old,11,1,now));
+            var fresh=f.lifecycle.session().current().orElseThrow();
+            assertNotEquals(old.currentJti(), fresh.currentJti());
+            assertEquals(f.accepted,f.store.value);
+            assertFalse(f.lifecycle.renewIfDue(old,11,1,now));
+            assertEquals(3,f.requests.get());
+        }
+    }
+
+    @Test void sleepAndOutagePreserveJournalAndBlockBearerUntilRecovered() throws Exception {
+        for(int status:new int[]{500,502,503,504}){
+            try(var f=new Fixture()){
+                f.requests.incrementAndGet();
+                f.lifecycle.restore();
+                f.lifecycle.commitRemembered();
+                var old=f.lifecycle.session().current().orElseThrow();
+                var wake=old.expiresAt().plusSeconds(8*3600);
+                f.forced=status;
+                f.lifecycle.check(old,11,1,()->fail("temporary failure ended session"),wake);
+                assertTrue(f.store.value.startsWith("v1\\n"));
+                assertTrue(f.lifecycle.session().bearerToken().isEmpty());
+                f.lifecycle.check(old,11,1,()->fail(),wake.plusSeconds(1));
+                assertEquals(3,f.requests.get(),"backoff must suppress reconnect bursts");
+                f.forced=0;
+                f.lifecycle.check(old,11,1,()->fail(),wake.plusSeconds(60));
+                assertTrue(f.lifecycle.session().bearerToken().isPresent());
+                assertEquals(f.accepted,f.store.value);
+            }
+        }
+    }
+
+    @Test void wrongUserOrTenantCannotResumeAndOnlyOneWarningIsIssued() throws Exception {
+        for(int[] ids:new int[][]{{11,2},{12,1}}){
+            try(var f=new Fixture()){
+                f.requests.incrementAndGet();
+                f.lifecycle.restore();
+                f.lifecycle.commitRemembered();
+                var old=f.lifecycle.session().current().orElseThrow();
+                var ended=new AtomicInteger();
+                for(int i=0;i<2;i++)f.lifecycle.check(old,ids[0],ids[1],ended::incrementAndGet,old.expiresAt());
+                assertEquals(1,ended.get());
+                assertTrue(f.lifecycle.session().current().isEmpty());
+            }
+        }
+    }
+
+    @Test void genericHttpFailuresNeverProveRevocation() throws Exception {
+        try(var f=new Fixture()){
+            var client=new DesktopSessionEnrollmentClient("http://127.0.0.1:"+f.server.getAddress().getPort());
+            f.server.createContext("/api/sessions",x->{x.sendResponseHeaders(f.forced,-1);x.close();});
+            for(int status:new int[]{401,403,500,502,503,504}){
+                f.forced=status;
+                var expected=status==401?DesktopSessionEnrollmentClient.Validation.UNAUTHENTICATED:
+                        status==403?DesktopSessionEnrollmentClient.Validation.DENIED:DesktopSessionEnrollmentClient.Validation.UNKNOWN;
+                assertEquals(expected,client.validate("synthetic"));
+                assertThrows(DesktopSessionEnrollmentClient.EnrollmentException.class,f.lifecycle::restore);
+                assertNotNull(f.store.value);
+            }
+        }
+    }
+
     private static final class Store extends DesktopSessionEnrollmentLifecycleTest.Store {
         boolean readFailure, writeFailure;
         @Override public java.util.Optional<String> read() {
@@ -97,7 +165,9 @@ class DesktopRememberedRecoveryTest {
         final Store store = new Store();
         final AtomicInteger requests = new AtomicInteger();
         final DesktopSessionEnrollmentLifecycle lifecycle;
+        final UUID sid=UUID.randomUUID();
         volatile String accepted = "synthetic-initial-credential";
+        volatile int forced;
         volatile boolean rotateBeforeFailure, reject;
         Fixture() throws Exception {
             store.value = accepted;
@@ -106,14 +176,15 @@ class DesktopRememberedRecoveryTest {
                 var request = new Gson().fromJson(new String(exchange.getRequestBody().readAllBytes(),
                         StandardCharsets.UTF_8), JsonObject.class);
                 boolean valid = accepted.equals(request.get("credential").getAsString());
-                int status = reject || !valid ? 401 : attempt == 1 ? 503 : 200;
+                int status = forced!=0 ? forced : reject || !valid ? 401 : attempt == 1 ? 503 : 200;
                 if (valid && !reject && (status == 200 || rotateBeforeFailure))
                     accepted = request.get("replacementCredential").getAsString();
-                byte[] body = ("{\"accessToken\":\"synthetic-bearer\",\"sessionId\":\"" + UUID.randomUUID()
+                byte[] body = ("{\"accessToken\":\"synthetic-bearer\",\"sessionId\":\"" + sid
                         + "\",\"currentJti\":\"" + UUID.randomUUID() + "\",\"expiresAt\":\""
                         + Instant.now().plusSeconds(3600) + "\",\"rememberCredential\":\"" + accepted
                         + "\",\"userId\":1,\"shaleClientId\":11,\"email\":\"synthetic@test\"}")
                         .getBytes(StandardCharsets.UTF_8);
+                if(status==401 && forced==0) body="{\"error\":\"remembered_sign_in_invalid\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(status, body.length);
                 try (var out = exchange.getResponseBody()) { out.write(body); }
                 exchange.close();

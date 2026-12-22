@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 /** Narrow HTTP client for enrollment/logout; response bodies and bearer values are never logged. */
 public class DesktopSessionEnrollmentClient {
 	private static final Logger log=LoggerFactory.getLogger(DesktopSessionEnrollmentClient.class);
-	public enum Validation { VALID, REVOKED, UNKNOWN }
+	public enum Validation { VALID, REVOKED, UNKNOWN, UNAUTHENTICATED, DENIED }
     public enum Failure { ENDPOINT_UNAVAILABLE, TRANSIENT, SECURITY_REJECTED, MALFORMED_RESPONSE }
     public static final class EnrollmentException extends Exception {private final Failure failure;public EnrollmentException(Failure f){super(f.name());failure=f;}public EnrollmentException(Failure f,Throwable cause){super(f.name(),cause);failure=f;}public Failure failure(){return failure;}}
     private final URI endpoint;private final HttpClient http;private final Gson gson=new Gson();
@@ -35,10 +35,19 @@ public class DesktopSessionEnrollmentClient {
         try{
             HttpResponse<String> response=http.send(request,HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));int status=response.statusCode();
             log.info("Desktop durable session enrollment response status={} elapsedMs={}.",status,elapsedMillis(started));
+            if((status==401||status==403) && request.uri().getPath().endsWith("/restore")){
+                try {
+                    var error=gson.fromJson(response.body(),com.google.gson.JsonObject.class);
+                    if(status==401 && error!=null && error.has("error") && "remembered_sign_in_invalid".equals(error.get("error").getAsString()))
+                        throw new EnrollmentException(Failure.SECURITY_REJECTED);
+                } catch(RuntimeException ignored) {}
+                throw new EnrollmentException(Failure.ENDPOINT_UNAVAILABLE);
+            }
+            if(status==408||status==429)throw new EnrollmentException(Failure.TRANSIENT);
             if(status==404||status==501)throw new EnrollmentException(Failure.ENDPOINT_UNAVAILABLE);
             if(status==401||status==403)throw new EnrollmentException(Failure.SECURITY_REJECTED);
             if(status<200||status>=300)throw new EnrollmentException(status>=500?Failure.TRANSIENT:Failure.SECURITY_REJECTED);
-            try{Response value=gson.fromJson(response.body(),Response.class);var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),java.time.Instant.parse(value.expiresAt));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
+            try{Response value=gson.fromJson(response.body(),Response.class);var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),effectiveExpiry(value));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
             catch(RuntimeException bad){throw new EnrollmentException(Failure.MALFORMED_RESPONSE,bad);}
         }catch(EnrollmentException e){throw e;}catch(IOException e){logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}catch(InterruptedException e){Thread.currentThread().interrupt();logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}
     }
@@ -51,7 +60,10 @@ public class DesktopSessionEnrollmentClient {
         }catch(IOException e){logLogoutTransportFailure(e,started);}
         catch(InterruptedException e){Thread.currentThread().interrupt();logLogoutTransportFailure(e,started);}
     }
-	public Validation validate(String token){if(token==null||token.isBlank())return Validation.REVOKED;try{var response=http.send(HttpRequest.newBuilder(endpoint.resolve("/api/sessions")).timeout(Duration.ofSeconds(6)).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.discarding());if(response.statusCode()==401||response.statusCode()==403)return Validation.REVOKED;return response.statusCode()/100==2?Validation.VALID:Validation.UNKNOWN;}catch(IOException e){return Validation.UNKNOWN;}catch(InterruptedException e){Thread.currentThread().interrupt();return Validation.UNKNOWN;}}
+	public Validation validate(String token){if(token==null||token.isBlank())return Validation.UNAUTHENTICATED;try{var response=http.send(HttpRequest.newBuilder(endpoint.resolve("/api/sessions")).timeout(Duration.ofSeconds(6)).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.discarding());if(response.statusCode()!=200)log.warn("session validation status={}",response.statusCode());
+        if(response.statusCode()==401)return Validation.UNAUTHENTICATED;
+        if(response.statusCode()==403)return Validation.DENIED;
+        return response.statusCode()/100==2?Validation.VALID:Validation.UNKNOWN;}catch(IOException e){return Validation.UNKNOWN;}catch(InterruptedException e){Thread.currentThread().interrupt();return Validation.UNKNOWN;}}
     private static String trim(String value){if(value==null||value.isBlank())throw new IllegalArgumentException("apiBaseUrl");return value.trim().replaceAll("/+$","");}
     static String transportFailureKind(Throwable failure){if(hasCause(failure,HttpTimeoutException.class))return "REQUEST_TIMEOUT";if(hasCause(failure,SSLException.class))return "TLS_FAILURE";if(hasCause(failure,ConnectException.class))return "CONNECTION_FAILURE";return "TRANSPORT_FAILURE";}
     private static void logTransportFailure(Throwable failure,long started){log.warn("Desktop durable session enrollment transport failure kind={} exceptionClass={} elapsedMs={}.",transportFailureKind(failure),failure.getClass().getSimpleName(),elapsedMillis(started));}
@@ -61,5 +73,11 @@ public class DesktopSessionEnrollmentClient {
     public record EnrollmentResult(DesktopServerSession.Credential credential,String rememberCredential,Integer userId,Integer shaleClientId,String email,boolean admin,boolean attorney){}
     private record Request(String email,String password,Long applicationInstanceId,Boolean remember,java.util.UUID installationId){}
     private record RestoreRequest(String credential,String replacementCredential,java.util.UUID installationId){}
-    private record Response(String accessToken,String sessionId,String currentJti,String expiresAt,String rememberCredential,Integer userId,Integer shaleClientId,String email,Boolean admin,Boolean attorney){}
+    private static java.time.Instant effectiveExpiry(Response value){
+        var expiry=java.time.Instant.parse(value.expiresAt);
+        if(value.rememberExpiresAt==null)return expiry;
+        var deadline=java.time.Instant.parse(value.rememberExpiresAt);
+        return deadline.isBefore(expiry)?deadline:expiry;
+    }
+    private record Response(String accessToken,String sessionId,String currentJti,String expiresAt,String rememberExpiresAt,String rememberCredential,Integer userId,Integer shaleClientId,String email,Boolean admin,Boolean attorney){}
 }

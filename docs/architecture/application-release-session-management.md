@@ -2928,3 +2928,13 @@ Executed on Linux against the latest fetched `origin/codex/latest` (30193e18):
 The first offline focused run was blocked by uncached ICU/libphonenumber dependencies; online reruns succeeded
 using the configured execution network access. No MSI was built or installed on this Linux runner. Native WiX/MSI
 transaction behavior, legacy removal, signatures, Defender, and all Windows matrix rows remain unverified/PENDING.
+
+### Desktop idle and resume acceptance
+
+Use an isolated test account and a server with remembered desktop restore enabled.
+Check a minimized window across bearer expiry and suspend a second time across expiry while
+offline. Reconnect and verify the same case and unsaved text remain open, the session ID
+is unchanged, the JTI changed and the absolute deadline did not move. Repeat with saved
+sign-in disabled, with a revoked session, and beyond the absolute deadline. Verify database
+access stops and sign-in is required. Close normally and reopen to check protected restore.
+Sign out explicitly and verify reopening requires credentials. Check Light and Dark themes.
