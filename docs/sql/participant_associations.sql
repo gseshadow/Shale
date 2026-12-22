@@ -1,0 +1,69 @@
+-- Additive schema only. Requires participant_catalog.sql and team tenant keys.
+-- Run in a restored clone for review. Existing rows remain unmanaged until reconciliation.
+SET XACT_ABORT ON;
+SET NOCOUNT ON;
+IF SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR ISNULL(IS_MEMBER('db_owner'),0)<>1
+ THROW 51300,'Approved migration principal required.',1;
+BEGIN TRY
+ BEGIN TRANSACTION;
+ DECLARE @policy nvarchar(517)=(SELECT QUOTENAME(SCHEMA_NAME(schema_id))+N'.'+QUOTENAME(name)
+   FROM sys.security_policies WHERE name=N'TenantFilter' AND is_enabled=1);
+ IF @policy IS NULL OR OBJECT_ID(N'sec.fn_FilterByTenant',N'IF') IS NULL
+  THROW 51301,'Strict tenant policy unavailable.',1;
+ DECLARE @partyType sysname=(SELECT TYPE_NAME(system_type_id) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CaseParties') AND name='Id'),
+         @roleType sysname=(SELECT TYPE_NAME(system_type_id) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.PartyRoles') AND name='Id'),
+         @sideType sysname=(SELECT TYPE_NAME(system_type_id) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.PartySides') AND name='Id');
+ IF ISNULL(@partyType,'') NOT IN ('int','bigint') OR ISNULL(@roleType,'') NOT IN ('int','bigint') OR ISNULL(@sideType,'') NOT IN ('int','bigint')
+  THROW 51302,'Review unexpected lookup or association identity type.',1;
+ IF COL_LENGTH('dbo.CaseParties','ParticipantTenant') IS NULL
+ BEGIN
+  EXEC(N'ALTER TABLE dbo.CaseParties ADD ParticipantTenant int NULL,DefaultSideId '+@sideType+N' NULL,
+    DefaultSideScope int NULL,RemovedAtUtc datetime2(7) NULL,RemovedByUserId int NULL,
+    ParticipationVersion bigint NOT NULL DEFAULT(0);');
+  EXEC(N'ALTER TABLE dbo.CaseParties WITH CHECK ADD
+   CONSTRAINT FK_Participation_Case FOREIGN KEY(CaseId,ParticipantTenant) REFERENCES dbo.Cases(Id,ShaleClientId),
+   CONSTRAINT FK_Participation_Default FOREIGN KEY(DefaultSideId,DefaultSideScope) REFERENCES dbo.PartySides(Id,ParticipantScope),
+   CONSTRAINT CK_Participation_Default CHECK(ParticipantTenant IS NULL OR
+    (DefaultSideId IS NOT NULL AND DefaultSideScope IS NOT NULL AND DefaultSideScope IN(0,ParticipantTenant)
+     AND ((ContactId IS NULL AND OrganizationId IS NOT NULL) OR (ContactId IS NOT NULL AND OrganizationId IS NULL)))),
+   CONSTRAINT CK_Participation_Removal CHECK((RemovedAtUtc IS NULL AND RemovedByUserId IS NULL)
+      OR (RemovedAtUtc IS NOT NULL AND RemovedByUserId IS NOT NULL));
+   CREATE UNIQUE INDEX UX_Participation_Identity ON dbo.CaseParties(Id,ParticipantTenant,CaseId);
+   CREATE UNIQUE INDEX UX_Participation_Contact ON dbo.CaseParties(ParticipantTenant,CaseId,ContactId)
+      WHERE ParticipantTenant IS NOT NULL AND ContactId IS NOT NULL AND RemovedAtUtc IS NULL;
+   CREATE UNIQUE INDEX UX_Participation_Organization ON dbo.CaseParties(ParticipantTenant,CaseId,OrganizationId)
+      WHERE ParticipantTenant IS NOT NULL AND OrganizationId IS NOT NULL AND RemovedAtUtc IS NULL;');
+ END;
+ IF OBJECT_ID('dbo.CasePartyAssignments','U') IS NULL
+ BEGIN
+  EXEC(N'CREATE TABLE dbo.CasePartyAssignments(
+    Id bigint IDENTITY PRIMARY KEY, ShaleClientId int NOT NULL, CaseId int NOT NULL,
+    CasePartyId '+@partyType+N' NOT NULL, PartyRoleId '+@roleType+N' NOT NULL, RoleScope int NOT NULL,
+    OverrideSideId '+@sideType+N' NULL, OverrideScope int NULL, AssignedLabel nvarchar(512) NOT NULL,
+    CreatedAtUtc datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME(), CreatedByUserId int NULL REFERENCES dbo.Users(id),
+    RemovedAtUtc datetime2(7) NULL, RemovedByUserId int NULL REFERENCES dbo.Users(id), RowVer rowversion,
+    CONSTRAINT FK_PartyAssignment_Parent FOREIGN KEY(CasePartyId,ShaleClientId,CaseId)
+      REFERENCES dbo.CaseParties(Id,ParticipantTenant,CaseId),
+    CONSTRAINT FK_PartyAssignment_Role FOREIGN KEY(PartyRoleId,RoleScope) REFERENCES dbo.PartyRoles(Id,ParticipantScope),
+    CONSTRAINT FK_PartyAssignment_Override FOREIGN KEY(OverrideSideId,OverrideScope) REFERENCES dbo.PartySides(Id,ParticipantScope),
+    CONSTRAINT CK_PartyAssignment_Scope CHECK(RoleScope IN(0,ShaleClientId) AND
+      ((OverrideSideId IS NULL AND OverrideScope IS NULL) OR
+       (OverrideSideId IS NOT NULL AND OverrideScope IS NOT NULL AND OverrideScope IN(0,ShaleClientId)))),
+    CONSTRAINT CK_PartyAssignment_Removed CHECK((RemovedAtUtc IS NULL AND RemovedByUserId IS NULL)
+      OR (RemovedAtUtc IS NOT NULL AND RemovedByUserId IS NOT NULL)));
+    CREATE UNIQUE INDEX UX_PartyAssignment_Active ON dbo.CasePartyAssignments(ShaleClientId,CasePartyId,PartyRoleId)
+      WHERE RemovedAtUtc IS NULL;');
+  EXEC(N'ALTER SECURITY POLICY '+@policy+N'
+    ADD FILTER PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyAssignments,
+    ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyAssignments AFTER INSERT,
+    ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyAssignments AFTER UPDATE;');
+ END;
+ IF (SELECT COUNT(*) FROM sys.security_predicates WHERE target_object_id=OBJECT_ID('dbo.CasePartyAssignments')
+    AND object_id=OBJECT_ID(@policy) AND predicate_definition LIKE '%fn_FilterByTenant%')<>3
+  THROW 51303,'Check role assignment tenant predicates.',1;
+ COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+ IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+ THROW;
+END CATCH;
