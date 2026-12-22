@@ -180,9 +180,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.ScrollBar;
+import com.shale.ui.component.HorizontalOverflow;
 import javafx.scene.Node;
-import javafx.beans.binding.Bindings;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
@@ -258,7 +257,7 @@ public class CaseController {
 	@FXML
 	private HBox sectionTabsBar;
 	@FXML
-	private ScrollPane caseSectionNavigationScrollPane;
+	private HorizontalOverflow caseSectionNavigation;
 	@FXML
 	private BorderPane caseRootPane;
 	@FXML
@@ -1071,7 +1070,6 @@ public class CaseController {
 		refreshHeader();
 		refreshOverviewPlaceholders();
 		setupSections();
-		setupCaseSectionNavigationHeight();
 		setupRelatedEntitiesLayout();
 		wireEditButtons();
 		wireDetailsEditButtons();
@@ -1594,32 +1592,8 @@ public class CaseController {
 						.toList(),
 				section -> onSectionSelected(section, true)));
 
+		if(caseSectionNavigation!=null)sectionTabs.values().forEach(caseSectionNavigation::followFocus);
 		onSectionSelected(initialSectionName, false);
-	}
-
-	private void setupCaseSectionNavigationHeight() {
-		if (caseSectionNavigationScrollPane == null || sectionTabsBar == null)
-			return;
-
-		Runnable installSizing = () -> {
-			Node horizontalBarNode = caseSectionNavigationScrollPane.lookup(".scroll-bar:horizontal");
-			if (!(horizontalBarNode instanceof ScrollBar horizontalBar)
-					|| caseSectionNavigationScrollPane.prefHeightProperty().isBound())
-				return;
-
-			caseSectionNavigationScrollPane.prefHeightProperty().bind(Bindings.createDoubleBinding(
-					() -> sectionTabsBar.prefHeight(-1)
-							+ caseSectionNavigationScrollPane.getInsets().getTop()
-							+ caseSectionNavigationScrollPane.getInsets().getBottom()
-							+ (horizontalBar.isVisible() ? horizontalBar.prefHeight(-1) : 0),
-					sectionTabsBar.layoutBoundsProperty(),
-					caseSectionNavigationScrollPane.insetsProperty(),
-					horizontalBar.visibleProperty()));
-		};
-
-		caseSectionNavigationScrollPane.skinProperty().addListener((observable, oldSkin, newSkin) -> installSizing.run());
-		if (caseSectionNavigationScrollPane.getSkin() != null)
-			installSizing.run();
 	}
 
 	private void refreshHeader() {
@@ -1781,6 +1755,7 @@ public class CaseController {
 		}
 
 		AppSectionTabs.setActive(activeButton, sectionTabs.values());
+		if(caseSectionNavigation!=null)caseSectionNavigation.reveal(activeButton);
 	}
 
 	private void loadStatusTimelineAsync() {
@@ -1800,7 +1775,7 @@ public class CaseController {
 					}
 				});
 			} catch (Exception ex) {
-				runOnFx(() -> renderStatusTimeline(List.of()));
+				runOnFx(() -> {if(caseId!=null&&caseId.longValue()==activeCaseId)renderStatusTimeline(List.of());});
 			}
 		}, "case-status-timeline-" + activeCaseId).start();
 	}
@@ -1819,7 +1794,7 @@ public class CaseController {
 		}
 
 		List<StatusTimeline.Item> items = toStatusTimelineItems(safeHistory);
-		statusTimelineHost.getChildren().add(StatusTimeline.create(items, StatusTimeline.Variant.OVERVIEW));
+		statusTimelineHost.getChildren().add(StatusTimeline.overview(items));
 	}
 
 	static List<StatusTimeline.Item> toStatusTimelineItems(List<CaseStatusHistoryDto> history) {
@@ -2503,9 +2478,10 @@ public class CaseController {
             return;
         }
         configureInventory(api);
+        var current=inventory;
         inventory.openRequest=id->{
-            onSectionSelected("Requests",true);
-            caseMaterialRequestsTabController.openLinkedRequest(id);
+            if(current.live()&&materialRequestService!=null)
+                caseMaterialRequestsTabController.openLinkedRequest(id,current);
         };
         caseMaterialsContentHost.getChildren().setAll(inventory.view());
         loadCaseUpdatesAsync();

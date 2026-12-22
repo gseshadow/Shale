@@ -43,7 +43,7 @@ class MaterialInventoryUiTest {
         int n=index%7;
         var card=new MaterialItemSummaryDto.Card("#4575B9","Example Clinic",n==0?"Digital archive":"Records room",
             n==0?"Case folder":n==6?"Long shelf name ".repeat(12):"Shelf B",n==3?"Dr. Sample":n==4?"Jordan Lee":null,
-            n==4?LocalDate.of(2020,1,1):null,n==0?"April records":null,n==6?"A long description ".repeat(10):"Intake copy","#24886B",5,null,8);
+            n==4?LocalDate.of(2020,1,1):null,n==0?"April records":null,n==6?"First set of records.\nImaging notes and supporting correspondence.\nSupplemental index and visit summaries.\nReview the enclosed archive for the original reports.":"Intake copy","#24886B",5,null,8);
         return new MaterialItemSummaryDto(1842+index,new UUID(0,index),1,3,null,4,"Medical records",null,
             formats[n],names[n],2,"Alex Morgan",LocalDateTime.of(2026,4,23,10,0),"COMPLETE",1,null,null,states[n],null,new byte[8],card);
     }
@@ -317,6 +317,90 @@ class MaterialInventoryUiTest {
             JavaFxTestSupport.runAndWait(()->assertTrue(s.stage.isShowing()));
             assertEquals(2,calls.get());
         }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
+    @Test void progressClearsOnSuccessFailureAndDisposal() throws Exception {
+        var done=new java.util.concurrent.CountDownLatch(1);
+        var failed=new java.util.concurrent.CountDownLatch(1);
+        var ref=new java.util.concurrent.atomic.AtomicReference<CaseMaterialItemsTabController>();
+        JavaFxTestSupport.runAndWait(()->{
+            var ui=new CaseMaterialItemsTabController(null,null,null,null,null,3,1,2,false);
+            ref.set(ui);
+            ui.message.textProperty().addListener((o,a,b)->{if("Unavailable".equals(b))failed.countDown();});
+            ui.load(()->1,value->done.countDown(),"Unavailable","Refreshing materials...");
+            assertEquals("Refreshing materials...",ui.message.getText());
+        });
+        var ui=ref.get();
+        try{
+            assertTrue(done.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->{
+                assertFalse(ui.message.isManaged());
+                ui.load(()->{throw new IllegalStateException();},v->fail(),"Unavailable","");
+                assertFalse(ui.message.isManaged());
+            });
+            assertTrue(failed.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->{
+                ui.load(()->1,v->fail(),"Unavailable");
+                assertTrue(ui.message.isManaged());
+                ui.dispose();
+                assertFalse(ui.message.isManaged());
+            });
+        }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
+    static List<MaterialItemSummaryDto> inventory(){
+        String[] colors={"#148779","#F1B837","#8048CD","#DA4778"};
+        String[] types={"Medical records","Imaging","Correspondence","Review packet"};
+        String[] states={"CHECKED_OUT","IN_FIRM_CUSTODY","RETURNED","WITH_REVIEWER"};
+        var rows=new ArrayList<MaterialItemSummaryDto>();
+        for(int k=0;k<4;k++){
+            var m=example(k);
+            var card=new MaterialItemSummaryDto.Card(colors[k],"Example Regional Health Services and Outpatient Rehabilitation Center",
+                "Records room","Secure archive / North wing / Shelf B",k==0?"Jordan Lee":null,
+                k==0?LocalDate.of(2027,5,4):null,k==0?"April treatment records":null,"Intake copy","#24886B",5,null,8);
+            rows.add(new MaterialItemSummaryDto(m.id(),m.publicId(),1,3,k==0?17L:null,k+4,types[k],null,m.format(),
+                m.name(),2,"Alex Morgan",m.receivedAt(),"COMPLETE",1,null,null,states[k],null,new byte[8],card));
+        }
+        return rows;
+    }
+    static void render(Scene scene,String kind)throws Exception{
+        var themes=new ThemeManager();themes.register(scene);
+        for(var theme:Theme.values()){
+            themes.setActiveTheme(theme);
+            for(int i=0;i<4;i++){scene.getRoot().applyCss();scene.getRoot().layout();}
+            if(Boolean.getBoolean("materials.previews"))write(scene.snapshot(null),kind+"-"+theme);
+        }
+    }
+    @Test void fullAndMinimalCardsSupportRequestKeysAndDescriptionToggle(){
+        JavaFxTestSupport.runAndWait(()->{
+            var ui=new CaseMaterialItemsTabController(null,null,null,null,null,3,1,2,true);
+            try{
+                var request=new java.util.concurrent.atomic.AtomicLong();
+                ui.openRequest=request::set;
+                ui.buildView();ui.rows=inventory();ui.renderItems();
+                render(new Scene(ui.root,1024,1730),"inventory");
+                var first=ui.rows.get(0);
+                var full=new VBox(ui.itemCard(first));
+                render(new Scene(full,940,395),"full");
+                assertTrue(button(full,"Delete").isVisible());
+                assertFalse(button(full,"Show more").isManaged());
+                full.lookup(".inventory-request").fireEvent(key(javafx.scene.input.KeyCode.ENTER));
+                assertEquals(17,request.get());
+                var mini=new VBox(ui.itemCard(new MaterialItemSummaryDto(1849,new UUID(0,7),1,3,null,4,
+                    "Medical records",null,"PAPER","Intake folder",2,"Alex Morgan",first.receivedAt(),
+                    "COMPLETE",1,null,null,"UNKNOWN",null,new byte[8],null)));
+                render(new Scene(mini,760,310),"minimal");
+                assertFalse(has(mini,"Storage location"));assertFalse(has(mini,"Associated request"));
+                render(new Scene(new VBox(ui.itemCard(first)),425,640),"narrow");
+                var longCard=new VBox(ui.itemCard(example(6)));
+                var scene=new Scene(longCard,700,645);
+                render(scene,"collapsed");
+                button(longCard,"Show more").fire();
+                render(scene,"expanded");
+                button(longCard,"Show less").fire();
+                assertTrue(button(longCard,"Show more").isManaged());
+            }finally{ui.dispose();}
+        });
     }
 
     static void write(WritableImage image,String theme)throws Exception{

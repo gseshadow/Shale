@@ -92,9 +92,15 @@ final class CaseMaterialRequestsTabController {
     private CaseMaterialItemsTabController receipts;
     Map<Long,Integer> counts=Map.of();
     void integrate(CaseMaterialItemsTabController controller){
-        receipts=controller;countActions.clear();counts=Map.of();updateDetailActions=null;
+        inventoryOwner=null;receipts=controller;countActions.clear();counts=Map.of();updateDetailActions=null;
     }
-    void openLinkedRequest(long id){openDetail(id);}
+    private CaseMaterialItemsTabController inventoryOwner;
+    void openLinkedRequest(long id,CaseMaterialItemsTabController owner){
+        integrate(owner);
+        inventoryOwner=owner;
+        openDetail(id);
+        refreshCounts();
+    }
 
     private static boolean terminal(String s){return Set.of("CLOSED","CANCELLED","FULLY_RECEIVED").contains(nvl(s,"").toUpperCase(Locale.ROOT));}
 
@@ -154,16 +160,22 @@ final class CaseMaterialRequestsTabController {
                 });
             }catch(RuntimeException unavailable){
                 Platform.runLater(()->{
-                    if(controller==receipts&&controller.live()&&!stale(ticket,id))show(status,"Linked material counts unavailable. Refresh to retry.");
+                    if(controller!=receipts||!controller.live()||stale(ticket,id))return;
+                    String error="Linked material counts unavailable. Refresh to retry.";
+                    if(inventoryOwner==null)show(status,error);
+                    else controller.message.setText(error);
                 });
             }
         });
     }
     record RequestListData(List<MaterialRequestSummaryDto> requests, List<RequestStatusDto> statuses,List<RequestMethodDto> methods,List<MaterialRequestStatusHistoryDto> statusHistory) {}
+    void refreshOpenRequestCounts(CaseMaterialItemsTabController source){
+        if(source==inventoryOwner&&updateDetailActions!=null)refreshCounts();
+    }
     void refreshCounts(){
         loadCounts(cid(),tenant(),gen.get());
     }
-    void load(){ if(!loaded) refresh(); } void refresh(){ long cid=cid(); int tid=tenant(); boolean include=showDeleted!=null&&showDeleted.isSelected(); int g=gen.incrementAndGet(); show(status,"Loading material requests…"); list.getChildren().clear(); runRead("list-material-requests",()->loadRequestListData(cid,tid,include), data->{ if(stale(g,cid)||(showDeleted!=null&&showDeleted.isSelected())!=include)return; loaded=true;currentData=data==null?new RequestListData(List.of(),List.of(),List.of(),List.of()):data;render(currentData);loadCounts(cid,tid,g);}, "Material requests could not be loaded."); }
+    void load(){ if(!loaded) refresh(); } void refresh(){ if(inventoryOwner!=null){if(inventoryOwner.live())inventoryOwner.refreshItems();return;} long cid=cid(); int tid=tenant(); boolean include=showDeleted!=null&&showDeleted.isSelected(); int g=gen.incrementAndGet(); show(status,"Loading material requests…"); list.getChildren().clear(); runRead("list-material-requests",()->loadRequestListData(cid,tid,include), data->{ if(stale(g,cid)||(showDeleted!=null&&showDeleted.isSelected())!=include)return; loaded=true;currentData=data==null?new RequestListData(List.of(),List.of(),List.of(),List.of()):data;render(currentData);loadCounts(cid,tid,g);}, "Material requests could not be loaded."); }
     private RequestListData loadRequestListData(long cid,int tid,boolean include){List<MaterialRequestSummaryDto> requests=svc.listMaterialRequests(cid,tid,include);List<Long> ids=requests.stream().map(MaterialRequestSummaryDto::id).toList();return new RequestListData(requests,svc.listEffectiveRequestStatuses(tid),svc.listEffectiveRequestMethods(tid),svc.listStatusHistory(cid,ids,tid));}
     void render(RequestListData data){ countActions.clear();List<MaterialRequestSummaryDto> all=data.requests()==null?List.of():data.requests();List<RequestStatusDto> statuses=data.statuses()==null?List.of():data.statuses();List<RequestMethodDto> methods=data.methods()==null?List.of():data.methods();Map<Long,List<MaterialRequestStatusHistoryDto>> histories=(data.statusHistory()==null?List.<MaterialRequestStatusHistoryDto>of():data.statusHistory()).stream().collect(java.util.stream.Collectors.groupingBy(MaterialRequestStatusHistoryDto::materialRequestId,LinkedHashMap::new,java.util.stream.Collectors.toList()));String query=normalizeSearch(search==null?null:search.getText());var sorted=all.stream().filter(r->matchesSearch(r,query,statuses,methods)).sorted(Comparator.comparing((MaterialRequestSummaryDto r)->terminal(r.status())).thenComparing(r->Optional.ofNullable(r.nextFollowUpAt()).orElse(Optional.ofNullable(r.expectedResponseDate()).orElse(LocalDateTime.MAX))).thenComparingLong(MaterialRequestSummaryDto::id)).toList();title.setText("Material Requests ("+sorted.size()+")");list.getChildren().clear();if(sorted.isEmpty())show(status,all.isEmpty()?"No material requests yet.":"No requests match your search");else{hide(status);sorted.forEach(r->{RequestStatusPresentation presentation=resolveRequestStatusPresentation(statuses,r.status());Node requestCard=requestCardFactory.create(r,MaterialRequestCardFactory.Variant.LIST,presentation.name(),presentation.color(),histories.getOrDefault(r.id(),List.of()),statuses);
             var bar=inventoryActions(r,null);
@@ -241,7 +253,7 @@ final class CaseMaterialRequestsTabController {
         if(list!=null)list.getChildren().clear();
     }
     void deactivate(){gen.incrementAndGet();loaded=false;}
-    private void openDetail(long id){ if(!Platform.isFxApplicationThread())throw new IllegalStateException("Material request details must open on the JavaFX application thread."); long capturedCase=cid(); int capturedTenant=tenant(), capturedActor=actor(), capturedGeneration=gen.get(); Stage stage=AppDialogs.createModalStage(owner.get(),"Material Request"); stage.setResizable(true); VBox body=editRequestBody(stage,id,capturedCase,capturedTenant,capturedActor,capturedGeneration); VBox shell=AppDialogs.createSecondaryWindowShell(stage,"Material Request",stage::close,body); shell.getStyleClass().add("request-window-shell"); VBox.setVgrow(body,Priority.ALWAYS); shell.setPrefSize(REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT); shell.setMinSize(REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT); AppDialogs.installSecondaryWindowResizeHandlers(stage,shell); Scene scene=new Scene(shell); com.shale.ui.theme.ThemeManager.application().register(scene); stage.setScene(scene); stage.setMinWidth(REQUEST_DETAIL_MIN_WIDTH); stage.setMinHeight(REQUEST_DETAIL_MIN_HEIGHT); applyStageSize(stage,shell,REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT,REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT); stage.show(); }
+    private void openDetail(long id){ if(!Platform.isFxApplicationThread())throw new IllegalStateException("Material request details must open on the JavaFX application thread."); long capturedCase=cid(); int capturedTenant=tenant(), capturedActor=actor(), capturedGeneration=gen.get(); Stage stage=AppDialogs.createModalStage(owner.get(),"Material Request"); if(inventoryOwner!=null)inventoryOwner.track(stage); stage.setResizable(true); VBox body=editRequestBody(stage,id,capturedCase,capturedTenant,capturedActor,capturedGeneration); VBox shell=AppDialogs.createSecondaryWindowShell(stage,"Material Request",stage::close,body); shell.getStyleClass().add("request-window-shell"); VBox.setVgrow(body,Priority.ALWAYS); shell.setPrefSize(REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT); shell.setMinSize(REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT); AppDialogs.installSecondaryWindowResizeHandlers(stage,shell); Scene scene=new Scene(shell); com.shale.ui.theme.ThemeManager.application().register(scene); stage.setScene(scene); stage.setMinWidth(REQUEST_DETAIL_MIN_WIDTH); stage.setMinHeight(REQUEST_DETAIL_MIN_HEIGHT); applyStageSize(stage,shell,REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT,REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT); stage.show(); }
     VBox editRequestBody(Stage stage,long requestId,long capturedCase,int capturedTenant,int capturedActor,int capturedGeneration){ TextField titleField=new TextField(); titleField.setPromptText("New Request"); titleField.setAccessibleText("Request title, required"); titleField.setMaxWidth(Double.MAX_VALUE); AtomicReference<MaterialRequestDetailDto> detailRef=new AtomicReference<>(); AtomicReference<Runnable> detailLoaded=new AtomicReference<>(()->{}); AtomicReference<RequestedFromSelection> requestedFrom=new AtomicReference<>(); AtomicReference<Runnable> requestedFromValidation=new AtomicReference<>(()->{}); VBox requestedFromDisplay=new VBox(6); Button requestedFromAction=semanticButton(ControlStyles.Purpose.SECONDARY, ControlStyles.Size.STANDARD, "Add",null); Button removeRequestedFrom=semanticButton(ControlStyles.Purpose.GHOST, ControlStyles.Size.SMALL, "Remove",null); removeRequestedFrom.getStyleClass().add("app-dialog-small-action"); ContactCardFactory contactCards=new ContactCardFactory(id->{}); OrganizationCardFactory organizationCards=new OrganizationCardFactory(id->{}); HBox requestedFromActions=new HBox(8,requestedFromAction,removeRequestedFrom); requestedFromActions.setAlignment(Pos.CENTER_LEFT); Runnable renderRequestedFrom=()->{requestedFromDisplay.getChildren().clear(); RequestedFromSelection v=requestedFrom.get(); requestedFromAction.setText(v==null?"Add":"Change"); removeRequestedFrom.setVisible(v!=null); removeRequestedFrom.setManaged(v!=null); if(v!=null){Node card=v.contact()?contactCards.create(v.contactModel(),ContactCardFactory.Variant.MINI):organizationCards.create(v.organizationModel(),OrganizationCardFactory.Variant.MINI); card.getStyleClass().add("requested-from-selected-card"); requestedFromDisplay.getChildren().addAll(card,requestedFromActions);}else requestedFromDisplay.getChildren().add(requestedFromActions);}; requestedFromAction.setOnAction(e->{ RequestedFromSelection selected=showRequestedFromChooser(stage); if(selected!=null){requestedFrom.set(selected); renderRequestedFrom.run(); requestedFromValidation.get().run(); applyStageSize(stage,(Region)stage.getScene().getRoot(),REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT,REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT);}}); removeRequestedFrom.setOnAction(e->{requestedFrom.set(null); renderRequestedFrom.run(); requestedFromValidation.get().run(); applyStageSize(stage,(Region)stage.getScene().getRoot(),REQUEST_DETAIL_WIDTH,REQUEST_DETAIL_HEIGHT,REQUEST_DETAIL_MIN_WIDTH,REQUEST_DETAIL_MIN_HEIGHT);}); VBox requestedFromBox=new VBox(6,requestedFromDisplay); renderRequestedFrom.run(); ColorCodedComboBox<MaterialTypeDto> materialType=newLookupSelector(MaterialTypeDto::name,MaterialTypeDto::color,MaterialTypeDto::description); materialType.setPromptText("Select material type"); materialType.setAccessibleText("Material Type, required"); ColorCodedComboBox<RequestMethodDto> requestMethod=newLookupSelector(RequestMethodDto::name,RequestMethodDto::color,item->null); requestMethod.setPromptText("Select request method"); requestMethod.setAccessibleText("Request Method, required"); ColorCodedComboBox<RequestStatusDto> requestStatus=newLookupSelector(RequestStatusDto::name,RequestStatusDto::color,item->null); requestStatus.setPromptText("Select status"); requestStatus.setAccessibleText("Request Status, required"); UserSelectionField<CaseTaskService.AssignableUserOption> requestedBy=newUserSelectionField(stage,true); requestedBy.setAccessibleText("Requested By"); UserSelectionField<CaseTaskService.AssignableUserOption> assignedTo=newUserSelectionField(stage,true); assignedTo.setAccessibleText("Assigned To"); ChoiceBox<String> followUpInterval=new ChoiceBox<>(); configureFollowUpInterval(followUpInterval); DatePicker requestDate=new DatePicker(LocalDate.now()), dueDate=new DatePicker(), requestedRangeStart=new DatePicker(), requestedRangeEnd=new DatePicker(); Label nextFollowUpDisplay=muted("No recurring follow-up scheduled"); followUpInterval.valueProperty().addListener((o,a,b)->nextFollowUpDisplay.setText(calculatedFollowUpText(intervalDays(b),null))); TextArea description=new TextArea(); description.setPromptText("Description"); description.setPrefRowCount(3); description.setMinHeight(72); description.setPrefHeight(88); description.setMaxHeight(96); description.setWrapText(true); description.setMaxWidth(Double.MAX_VALUE); styleRequestControls(titleField,materialType,requestMethod,requestStatus,followUpInterval,requestDate,dueDate,requestedRangeStart,requestedRangeEnd,description); AtomicInteger loading=new AtomicInteger(1); Label formError=muted("Loading material request…"); formError.getStyleClass().addAll("app-dialog-error","request-window-validation"); AtomicBoolean saving=new AtomicBoolean(false); Button save=semanticButton(ControlStyles.Purpose.PRIMARY, ControlStyles.Size.STANDARD, "Save",null); save.setDefaultButton(true); Runnable validate=()->{String err=validateRequest(requestedFrom.get(),titleField,materialType,requestMethod,requestStatus); if(err==null)err=validateRequestedRange(requestedRangeStart.getValue(),requestedRangeEnd.getValue()); updateInvalidStates(titleField,materialType,requestMethod,requestStatus,requestedRangeStart,requestedRangeEnd); boolean disabled=!saveEligible(loading.get(),saving.get(),err); save.setDisable(disabled); save.setDefaultButton(!disabled); if(loading.get()>0){formError.setText("Loading material request…");show(formError,formError.getText());}else if(err!=null&&!saving.get()){formError.setText(err);show(formError,err);}else hide(formError);}; requestedFromValidation.set(validate); loadEditRequestData(requestId,capturedCase,capturedTenant,capturedActor,capturedGeneration,stage,titleField,description,detailRef,detailLoaded,requestedFrom,renderRequestedFrom,materialType,requestMethod,requestStatus,requestedBy,assignedTo,followUpInterval,requestDate,dueDate,requestedRangeStart,requestedRangeEnd,nextFollowUpDisplay,loading,validate); titleField.textProperty().addListener((o,a,b)->validate.run()); materialType.valueProperty().addListener((o,a,b)->validate.run()); requestMethod.valueProperty().addListener((o,a,b)->validate.run()); requestStatus.valueProperty().addListener((o,a,b)->validate.run()); requestedRangeStart.valueProperty().addListener((o,a,b)->validate.run()); requestedRangeEnd.valueProperty().addListener((o,a,b)->validate.run()); GridPane fields=grid(); fields.getStyleClass().add("request-window-field-grid"); add(fields,0,"Title:",titleField); add(fields,1,"Requested From *:",requestedFromBox); add(fields,2,"Material Type:",materialType); add(fields,3,"Request Method:",requestMethod); add(fields,4,"Status:",requestStatus); add(fields,5,"Requested By:",requestedBy); add(fields,6,"Assigned To:",assignedTo); Label createdBy=muted("Loading…"); createdBy.setAccessibleText("Created By: Loading"); add(fields,7,"Created By:",createdBy); add(fields,8,"Request Date:",requestDate); add(fields,9,"Due Date:",dueDate); add(fields,10,"Next Follow-up:",nextFollowUpDisplay); add(fields,11,"Follow-up Interval:",followUpInterval); add(fields,12,"Requested Date Start:",requestedRangeStart); add(fields,13,"Requested Date End:",requestedRangeEnd); add(fields,14,"Description:",description); for(Node n:List.of(titleField,requestedFromBox,materialType,requestMethod,requestStatus,requestedBy,assignedTo,followUpInterval,description))GridPane.setHgrow(n,Priority.ALWAYS); save.setOnAction(e->{ if(save.isDisable()||!saving.compareAndSet(false,true))return; String err=validateRequest(requestedFrom.get(),titleField,materialType,requestMethod,requestStatus); MaterialRequestDetailDto d=detailRef.get(); if(err!=null||d==null){saving.set(false); if(err!=null)show(formError,err); return;} saveEditRequest(stage,toUpdateCommand(d,requestedFrom.get(),materialType.getValue(),titleField.getText(),description.getText(),requestMethod.getValue(),requestStatus.getValue(),requestedBy.getSelectedUser(),assignedTo.getSelectedUser(),followUpInterval.getValue(),requestDate.getValue(),dueDate.getValue(),requestedRangeStart.getValue(),requestedRangeEnd.getValue()),saving,validate,capturedGeneration); }); Button cancel=semanticButton(ControlStyles.Purpose.SECONDARY, ControlStyles.Size.STANDARD, "Cancel",e->stage.close());Button delete=semanticButton(ControlStyles.Purpose.DANGER, ControlStyles.Size.STANDARD, "Delete",null);delete.setVisible(false);delete.setManaged(false);AtomicBoolean deleting=new AtomicBoolean();delete.setOnAction(e->{MaterialRequestDetailDto d=detailRef.get();if(d==null||d.deleted()||!deleting.compareAndSet(false,true))return;if(!AppDialogs.showConfirmation(stage,"Delete Material Request","Delete “"+nvl(d.title(),"Untitled request")+"”?","This request will be removed from the normal Requests view but retained as a deleted record.","Delete",AppDialogs.DialogActionKind.DANGER)){deleting.set(false);return;}save.setDisable(true);delete.setDisable(true);svcDelete(stage,d,capturedActor,deleting,save,delete,validate,capturedGeneration);});detailLoaded.set(()->{MaterialRequestDetailDto d=detailRef.get();
         if(updateDetailActions!=null)updateDetailActions.run();
         createdBy.setText(d==null?"Unknown":nvl(d.createdByDisplayName(),"Unknown"));createdBy.setAccessibleText("Created By: "+createdBy.getText());boolean historical=d!=null&&d.deleted();delete.setVisible(!historical);delete.setManaged(!historical);if(historical){for(Node n:List.of(titleField,requestedFromAction,removeRequestedFrom,materialType,requestMethod,requestStatus,requestedBy,assignedTo,followUpInterval,description))n.setDisable(true);save.setDisable(true);save.setVisible(false);save.setManaged(false);show(formError,"Deleted record — historical review only.");}});detailLoaded.get().run();Region footerSpacer=new Region();HBox.setHgrow(footerSpacer,Priority.ALWAYS);HBox footer=new HBox(10,delete,footerSpacer,cancel,save); footer.getStyleClass().addAll("app-dialog-actions","request-window-footer"); footer.setAlignment(Pos.CENTER_RIGHT); footer.setMinHeight(Region.USE_PREF_SIZE); VBox updatesSection=requestUpdatesSection(stage,requestId,capturedCase,capturedTenant,capturedActor,capturedGeneration,detailRef); VBox fieldsColumn=new VBox(18,fields,formError); fieldsColumn.getStyleClass().addAll("material-request-detail-fields","request-window-form-surface","request-window-section"); fieldsColumn.setPadding(new Insets(18)); fieldsColumn.setMaxWidth(Double.MAX_VALUE); ScrollPane fieldsScroll=new ScrollPane(fieldsColumn); fieldsScroll.getStyleClass().addAll("new-request-form-scroll","material-request-detail-fields-scroll","request-window-scroll"); fieldsScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); fieldsScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED); fieldsScroll.setFitToWidth(true); fieldsScroll.setPannable(false); fieldsColumn.prefWidthProperty().bind(fieldsScroll.viewportBoundsProperty().map(b->b.getWidth())); GridPane detailBody=materialRequestDetailColumns(fieldsScroll,updatesSection); VBox.setVgrow(detailBody,Priority.ALWAYS); VBox body=new VBox(12,detailBody,footer);
@@ -253,7 +265,8 @@ final class CaseMaterialRequestsTabController {
             var current=detailRef.get();
             if(edited.get()||current==null||current.caseId()!=capturedCase||current.shaleClientId()!=capturedTenant||receipts==null)return;
             var actions=inventoryActions(origin(current),stage);
-            if(!actions.getChildren().isEmpty())actionsHost.getChildren().setAll(actions);
+            if(actions.getChildren().isEmpty())actionsHost.getChildren().clear();
+            else actionsHost.getChildren().setAll(actions);
         };
         updateDetailActions=syncActions;
         stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->{if(updateDetailActions==syncActions)updateDetailActions=null;});
@@ -353,6 +366,7 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     Consumer<Integer> openUser,openContact,openOrganization;
     Consumer<Long> openRequest;
     Runnable afterReceipt,afterLink;
+    private boolean updatingFilters;
     private Long requestFilter;
     private final Button clearRequest=btn("Show all materials",()->filterRequest(null));
     final long cid;
@@ -386,7 +400,9 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     }
     Node view(){Node node=buildView();refreshItems();return node;}
     Node buildView(){
-        list.setPadding(new Insets(10));
+        list.setPadding(new Insets(8));list.setSpacing(14);
+        var inventoryScroll=scroll(list);
+        inventoryScroll.getStyleClass().add("material-inventory-scroll");
         query.setPromptText("Search title, number or source");query.setPrefColumnCount(22);
         status.setPromptText("Custody");medium.setPromptText("Physical / digital");
         type.setPromptText("Material type");location.setPromptText("Storage location");
@@ -395,13 +411,13 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
         }));
         for(var b:List.of(status,type,medium,location)){
             b.setPrefWidth(165);
-            b.valueProperty().addListener((o,a,v)->{page=0;renderItems();});
+            b.valueProperty().addListener((o,a,v)->{if(!updatingFilters){page=0;renderItems();}});
         }
         visible(filters,false);
         query.textProperty().addListener((o,a,v)->{page=0;renderItems();});
         visible(clearRequest,false);
         root.getChildren().setAll(row(main("Add Material",()->prepare(null,null)),query,btn("Filters",()->visible(filters,!filters.isVisible())),
-            btn("Refresh",this::refreshItems),clearRequest),filters,message,scroll(list),row(count,previous,next));
+            btn("Refresh",this::refreshItems),clearRequest),filters,message,inventoryScroll,row(count,previous,next));
         return root;
     }
     void page(int delta){page+=delta;renderItems();}
@@ -442,20 +458,24 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
     }
     void refreshItems(){
         if(afterReceipt!=null){afterReceipt.run();if(refreshLinked!=null)refreshLinked.run();return;}
+        if(refreshLinked!=null)refreshLinked.run();
+        if(chooser!=null)chooser.refreshOpenRequestCounts(this);
         Long selected=requestFilter;
         load(()->selected==null?api.listMaterialItems(cid,tenant):linkedItems(selected),items->{
             rows=items;renderItems();
             load(()->new Lookups(requests.listEffectiveMaterialTypes(tenant),activeLocations()),data->{
                 var selectedType=type.getValue();
                 var selectedLocation=location.getValue();
-                int currentPage=page;
-                locations=data.locations();type.getItems().setAll(data.types());location.getItems().setAll(locations);
-                if(selectedType!=null)select(type,t->t.id()==selectedType.id());
-                if(selectedLocation!=null)select(location,l->l.id()==selectedLocation.id());
-                page=currentPage;
-                renderItems();
-            },"Material filters unavailable. Refresh to retry.");
-        },"Case materials could not be loaded.");
+                updatingFilters=true;
+                try{
+                    locations=data.locations();type.getItems().setAll(data.types());location.getItems().setAll(locations);
+                    if(selectedType!=null)select(type,t->t.id()==selectedType.id());
+                    if(selectedLocation!=null)select(location,l->l.id()==selectedLocation.id());
+                }finally{updatingFilters=false;}
+                if((selectedType!=null&&type.getValue()==null)||(selectedLocation!=null&&location.getValue()==null))
+                    renderItems();
+            },"Material filters unavailable. Refresh to retry.","");
+        },"Case materials could not be loaded.",rows.isEmpty()?"Loading materials...":"Refreshing materials...");
     }
     record Lookups(List<MaterialTypeDto> types,List<Location> locations){}
     void renderItems(){
@@ -489,9 +509,29 @@ final class CaseMaterialItemsTabController extends MaterialWindows {
             MenuItem entry=new MenuItem(name);entry.setOnAction(e->action(i.id(),name));menu.getItems().add(entry);
         }
         footer.getChildren().add(menu);
-        if(admin)footer.getChildren().add(danger("Delete",()->remove(i.id())));
-        footer.setPadding(new Insets(5,0,0,0));
-        return cards().create(i,MaterialItemCardFactory.Variant.FULL,footer,null,null);
+        footer.setMinWidth(0);
+        HBox.setHgrow(footer,Priority.ALWAYS);
+        var actions=new HBox(10,footer);
+        actions.setMinWidth(0);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        if(admin){
+            var remove=danger("Delete",()->remove(i.id()));
+            remove.setMinWidth(Region.USE_PREF_SIZE);
+            actions.getChildren().add(remove);
+        }
+        return cards().create(i,MaterialItemCardFactory.Variant.FULL,actions,null,null,openRequest,this::expandDescription);
+    }
+    // Search returns at most 180 characters. Only a deliberate expansion reads the full record.
+    void expandDescription(long id,Consumer<String> display){
+        if(!live())return;
+        worker.submit(()->{
+            try{
+                String text=fetch(id).description();
+                Platform.runLater(()->{if(live())display.accept(text);});
+            }catch(RuntimeException failure){
+                Platform.runLater(()->{if(live())display.accept(null);});
+            }
+        });
     }
     static String join(String... values){return Stream.of(values).filter(v->v!=null&&!v.isBlank()).collect(java.util.stream.Collectors.joining(" · "));}
     MaterialItemDetailDto fetch(long id){

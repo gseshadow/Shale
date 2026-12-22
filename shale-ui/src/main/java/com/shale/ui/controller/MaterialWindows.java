@@ -65,7 +65,12 @@ class MaterialWindows {
         root.setPadding(new javafx.geometry.Insets(10));
         root.setMinSize(0,0);
     }
+    void track(Stage stage){
+        windows.add(stage);
+        stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->windows.remove(stage));
+    }
     void dispose(){
+        message.setText("");
         if(disposed)return;
         disposed=true;
         detach.run();
@@ -76,16 +81,20 @@ class MaterialWindows {
     }
     static boolean current(boolean disposed,int generation,int ticket){return !disposed && generation==ticket;}
     <T> void load(Supplier<T> work,Consumer<T> success,String error){
+        load(work,success,error,"Loading...");
+    }
+    <T> void load(Supplier<T> work,Consumer<T> success,String error,String progress){
         if(!live())return;
         if(read!=null) read.cancel(true);
         int ticket=++generation;
-        message.setText("Loading…");
+        message.setText(progress);
         read=worker.submit(()->{
             try{
                 T result=work.get();
                 Platform.runLater(()->{if(live()&&current(disposed,generation,ticket)){message.setText("");success.accept(result);}});
             }catch(RuntimeException ex){
                 Platform.runLater(()->{if(live()&&current(disposed,generation,ticket)){
+                    message.setText("");
                     if(ownerOverride!=null)AppDialogs.showError(ownerOverride.get(),"Materials",error);
                     else message.setText(error);
                 }});

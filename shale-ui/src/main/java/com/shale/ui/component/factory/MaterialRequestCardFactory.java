@@ -187,6 +187,23 @@ public final class MaterialRequestCardFactory {
         return card;
     }
 
+    /** Inventory summaries supply only the authorized request ID and title. */
+    public static Node reference(long id,String title,Consumer<Long> open){
+        if(!has(title))return new Label("Request #"+id+" unavailable");
+        var caption=new Label("#"+id+"  "+title);
+        caption.setWrapText(true);caption.setMinWidth(0);caption.setMinHeight(Region.USE_PREF_SIZE);
+        var card=new VBox(caption);card.setMinWidth(0);
+        card.getStyleClass().addAll("material-request-choice","inventory-request");
+        if(open!=null){
+            card.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
+            card.setAccessibleText("Open request "+title);
+            card.setFocusTraversable(true);card.setCursor(Cursor.HAND);
+            card.setOnMouseClicked(e->{if(e.getButton()==MouseButton.PRIMARY&&e.isStillSincePress()){e.consume();open.accept(id);}});
+            card.setOnKeyPressed(e->{if(e.getCode()==KeyCode.ENTER||e.getCode()==KeyCode.SPACE){e.consume();open.accept(id);}});
+        }
+        return card;
+    }
+
     private void activateRequest(Node card, long requestId) {
         // Keep one queue boundary so the accepted input dispatch completes before window
         // creation, and reject the activation if an intervening list rebuild detached it.

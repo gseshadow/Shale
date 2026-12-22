@@ -7,7 +7,8 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.ScrollPane;
+import com.shale.ui.component.HorizontalOverflow;
+import com.shale.ui.component.StatusTimeline;
 import javafx.scene.paint.Color;
 import javafx.scene.layout.HBox;
 import org.junit.jupiter.api.Test;
@@ -70,9 +71,7 @@ final class CaseSectionNavigationSelectionTest {
         String css = Files.readString(Path.of("src/main/resources/css/foundation/content-components.css"));
         assertTrue(source.contains("AppSectionTabs.buildTabs("));
         assertTrue(source.contains("AppSectionTabs.setActive("));
-        assertTrue(fxml.contains("fx:id=\"caseSectionNavigationScrollPane\""));
-        assertTrue(fxml.matches("(?s).*fitToWidth=\"false\"\\s+hbarPolicy=\"AS_NEEDED\".*"));
-        assertTrue(fxml.contains("vbarPolicy=\"NEVER\" pannable=\"true\""));
+        assertTrue(fxml.contains("<HorizontalOverflow fx:id=\"caseSectionNavigation\""));
         assertTrue(fxml.contains("fx:id=\"sectionTabsBar\""));
         assertTrue(fxml.contains("styleClass=\"app-section-tabs-row\""),
                 "Case navigation must use the shared semantic tab-row layout.");
@@ -87,16 +86,52 @@ final class CaseSectionNavigationSelectionTest {
     void everyCaseTabRemainsKeyboardActivatableWithinTheSharedScrollHost() {
         JavaFxTestSupport.runAndWait(() -> {
             LoadedCase loaded = load(null);
-            ScrollPane scroll = (ScrollPane) field(loaded.controller(), "caseSectionNavigationScrollPane");
-            assertEquals(ScrollPane.ScrollBarPolicy.AS_NEEDED, scroll.getHbarPolicy());
-            assertEquals(ScrollPane.ScrollBarPolicy.NEVER, scroll.getVbarPolicy());
-            assertTrue(scroll.isPannable());
+            HorizontalOverflow scroll = (HorizontalOverflow) field(loaded.controller(), "caseSectionNavigation");
             assertSame(field(loaded.controller(), "sectionTabsBar"), scroll.getContent());
             for (String section : ORDER) {
                 Button tab = loaded.tabs().get(section);
                 assertTrue(tab.isFocusTraversable(), "Case tabs must remain keyboard reachable");
                 tab.fire();
                 assertSelectionAndContent(loaded, section);
+            }
+        });
+    }
+
+    @Test void navigationAndCurrentHistorySurviveOverflowAndResize(){
+        JavaFxTestSupport.runAndWait(()->{
+            for(int width:new int[]{1600,1366,1024,850}){
+                var loaded=load(null);
+                var c=loaded.controller();
+                ((javafx.scene.control.Label)field(c,"caseTitleLabel")).setText("Morgan v. Example Transit");
+                var items=new java.util.ArrayList<StatusTimeline.Item>();
+                for(String name:List.of("New inquiry","Intake","Conflict review","Engagement","Investigation","Records requested",
+                        "Review","Demand","Negotiation","Litigation","Discovery","Expert review","Trial preparation","Mediation")){
+                    boolean current=name.equals("Mediation");
+                    items.add(new StatusTimeline.Item(name,name,current?"#168462":"#4575B9",
+                        current?StatusTimeline.State.CURRENT:StatusTimeline.State.HISTORICAL,name));
+                }
+                var history=StatusTimeline.overview(items);
+                ((javafx.scene.layout.StackPane)field(c,"statusTimelineHost")).getChildren().setAll(history);
+                var tabs=(HorizontalOverflow)field(c,"caseSectionNavigation");
+                loaded.tabs().get("Materials").fire();
+                var ui=new CaseMaterialItemsTabController(null,null,null,null,null,3,1,2,true);
+                try{
+                    ui.buildView();ui.rows=MaterialInventoryUiTest.inventory();ui.renderItems();
+                    ((javafx.scene.layout.StackPane)field(c,"caseMaterialsContentHost")).getChildren().setAll(ui.root);
+                    MaterialInventoryUiTest.render(new Scene(loaded.root(),width,width==1600?900:768),"case-"+width);
+                    if(width==850){
+                        assertTrue(history.overflowing());assertTrue(history.canGoBack());
+                        assertTrue(tabs.overflowing());
+                        loaded.tabs().get("Timeline").fire();loaded.root().layout();
+                        assertTrue(tabs.canGoBack());
+                        var back=(Button)tabs.lookupAll(".overflow-chevron").stream()
+                            .filter(b->"Scroll left".equals(b.getAccessibleText())).findFirst().orElseThrow();
+                        assertTrue(back.isVisible());back.fire();assertTrue(tabs.canGoForward());
+                        loaded.root().resize(2400,900);loaded.root().layout();
+                        assertFalse(tabs.overflowing());assertFalse(back.isVisible());
+                        loaded.root().resize(850,768);loaded.root().layout();assertTrue(tabs.canGoBack());
+                    }
+                }finally{ui.dispose();}
             }
         });
     }

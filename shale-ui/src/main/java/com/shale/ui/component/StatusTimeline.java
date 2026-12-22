@@ -27,14 +27,7 @@ public final class StatusTimeline {
 
     public static ScrollPane create(List<Item> source, Variant variant) {
         List<Item> items = source == null ? List.of() : source;
-        HBox row = new HBox(0);
-        row.getStyleClass().addAll("status-timeline__row", "shale-stage-tracker");
-        row.setAlignment(Pos.CENTER_LEFT);
-        for (int i = 0; i < items.size(); i++) {
-            row.getChildren().add(pill(items.get(i), variant));
-            if (i + 1 < items.size()) row.getChildren().add(connector(items.get(i), variant));
-        }
-
+        HBox row = row(items,variant);
         ScrollPane scroll = new ScrollPane(row);
         scroll.getStyleClass().addAll("status-timeline", variant == Variant.COMPACT_CARD
                 ? "status-timeline--compact" : "status-timeline--overview");
@@ -55,6 +48,28 @@ public final class StatusTimeline {
         // The timeline is read-only. Leave ordinary clicks unconsumed so an enclosing
         // selectable card receives them; ScrollPane still owns genuine pan gestures.
         return scroll;
+    }
+
+    public static HorizontalOverflow overview(List<Item> items) {
+        var strip=new HorizontalOverflow();
+        strip.getStyleClass().addAll("status-timeline","status-timeline--overview");
+        var content=row(items,Variant.OVERVIEW);
+        strip.setContent(content);
+        content.getChildren().stream().filter(n->n.getUserData() instanceof Item item&&item.state()==State.CURRENT)
+            .findFirst().or(()->content.getChildren().stream().reduce((a,b)->b)).ifPresent(strip::reveal);
+        return strip;
+    }
+
+    private static HBox row(List<Item> items,Variant variant){
+        HBox row = new HBox(0);
+        row.getStyleClass().addAll("status-timeline__row", "shale-stage-tracker");
+        row.setAlignment(Pos.CENTER_LEFT);
+        for (int i = 0; i < items.size(); i++) {
+            row.getChildren().add(pill(items.get(i), variant));
+            if (i + 1 < items.size()) row.getChildren().add(connector(items.get(i), variant));
+        }
+
+        return row;
     }
 
     private static Node pill(Item item, Variant variant) {
