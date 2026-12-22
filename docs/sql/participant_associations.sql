@@ -15,6 +15,8 @@ BEGIN TRY
          @sideType sysname=(SELECT TYPE_NAME(system_type_id) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.PartySides') AND name='Id');
  IF ISNULL(@partyType,'') NOT IN ('int','bigint') OR ISNULL(@roleType,'') NOT IN ('int','bigint') OR ISNULL(@sideType,'') NOT IN ('int','bigint')
   THROW 51302,'Review unexpected lookup or association identity type.',1;
+ IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CaseParties') AND name='PartyRoleId' AND is_nullable=0)
+  EXEC(N'ALTER TABLE dbo.CaseParties ALTER COLUMN PartyRoleId '+@roleType+N' NULL;');
  IF COL_LENGTH('dbo.CaseParties','ParticipantTenant') IS NULL
  BEGIN
   EXEC(N'ALTER TABLE dbo.CaseParties ADD ParticipantTenant int NULL,DefaultSideId '+@sideType+N' NULL,
@@ -58,6 +60,23 @@ BEGIN TRY
     ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyAssignments AFTER INSERT,
     ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyAssignments AFTER UPDATE;');
  END;
+ IF OBJECT_ID('dbo.CasePartyHistory','U') IS NULL
+ BEGIN
+  EXEC(N'CREATE TABLE dbo.CasePartyHistory(
+    ShaleClientId int NOT NULL,CaseId int NOT NULL,CasePartyId '+@partyType+N' NOT NULL,
+    ParticipationVersion bigint NOT NULL,DefaultSideId '+@sideType+N' NOT NULL,
+    Notes nvarchar(max) NULL,RemovedAtUtc datetime2(7) NULL,RemovedByUserId int NULL,
+    ArchivedAtUtc datetime2(7) NOT NULL DEFAULT SYSUTCDATETIME(),ArchivedByUserId int NOT NULL REFERENCES dbo.Users(id),
+    PRIMARY KEY(ShaleClientId,CasePartyId,ParticipationVersion),
+    FOREIGN KEY(CasePartyId,ShaleClientId,CaseId) REFERENCES dbo.CaseParties(Id,ParticipantTenant,CaseId));');
+  EXEC(N'ALTER SECURITY POLICY '+@policy+N'
+    ADD FILTER PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyHistory,
+    ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyHistory AFTER INSERT,
+    ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.CasePartyHistory AFTER UPDATE;');
+ END;
+ IF (SELECT COUNT(*) FROM sys.security_predicates WHERE target_object_id=OBJECT_ID('dbo.CasePartyHistory')
+    AND object_id=OBJECT_ID(@policy) AND predicate_definition LIKE '%fn_FilterByTenant%')<>3
+  THROW 51304,'Check history tenant predicates.',1;
  IF (SELECT COUNT(*) FROM sys.security_predicates WHERE target_object_id=OBJECT_ID('dbo.CasePartyAssignments')
     AND object_id=OBJECT_ID(@policy) AND predicate_definition LIKE '%fn_FilterByTenant%')<>3
   THROW 51303,'Check role assignment tenant predicates.',1;

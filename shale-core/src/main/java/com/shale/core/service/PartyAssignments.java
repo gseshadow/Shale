@@ -6,6 +6,22 @@ import java.util.*;
 public final class PartyAssignments {
     private PartyAssignments() {}
 
+    public record Context(int tenant,int actor,long caseId) {
+        public Context {
+            if (tenant<=0 || actor<=0 || caseId<=0) throw new IllegalArgumentException("Invalid case context.");
+        }
+    }
+    public record Entry(long id,long version,Participation value,boolean removed) {}
+    public enum Operation { ADD, EDIT, REMOVE, RESTORE }
+    public record Change(Context context,Operation operation,long id,long expectedVersion,Participation value) {
+        public Change {
+            Objects.requireNonNull(context);
+            Objects.requireNonNull(operation);
+            if (operation==Operation.ADD ? id!=0 : id<=0) throw new IllegalArgumentException("Invalid association.");
+            if(operation==Operation.ADD || operation==Operation.EDIT) Objects.requireNonNull(value);
+        }
+    }
+
     public enum Kind { CONTACT, ORGANIZATION }
 
     public record Entity(Kind kind,long id) {

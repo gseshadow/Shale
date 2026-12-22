@@ -22,6 +22,7 @@ CREATE FUNCTION sec.fn_FilterByTenant(@t int) RETURNS TABLE WITH SCHEMABINDING
 AS RETURN SELECT 1 AS permitted WHERE @t=CONVERT(int,SESSION_CONTEXT(N'ShaleClientId'));
 "@
     Invoke-ParticipantFixture @"
+CREATE TABLE dbo.EntityActionAuditLog(EntityType nvarchar(80) CONSTRAINT CK_EntityActionAuditLog_EntityType CHECK(EntityType='CASE_TEAM_MEMBER_ROLE'));
 CREATE TABLE dbo.Cases(Id int PRIMARY KEY,ShaleClientId int NOT NULL,IsDeleted bit,UNIQUE(Id,ShaleClientId));
 CREATE TABLE dbo.Users(Id int PRIMARY KEY);
 CREATE TABLE dbo.Contacts(Id int PRIMARY KEY,ShaleClientId int);
@@ -29,7 +30,7 @@ CREATE TABLE dbo.Organizations(Id int PRIMARY KEY,ShaleClientId int);
 CREATE TABLE dbo.PartyRoles(Id int IDENTITY PRIMARY KEY,ShaleClientId int,Name nvarchar(128),SystemKey nvarchar(64));
 CREATE TABLE dbo.PartySides(Id bigint IDENTITY PRIMARY KEY,ShaleClientId int,Name nvarchar(128),SystemKey nvarchar(64));
 CREATE TABLE dbo.CaseParties(Id bigint IDENTITY PRIMARY KEY,CaseId int,ContactId int,OrganizationId int,
- PartyRoleId int,Side nvarchar(64),IsPrimary bit,Notes nvarchar(128));
+ PartyRoleId int NOT NULL,Side nvarchar(64),IsPrimary bit,Notes nvarchar(128));
 CREATE TABLE dbo.CaseUsers(Id int PRIMARY KEY,ShaleClientId int,CaseId int,UserId int,RoleId int,IsPrimary bit);
 CREATE TABLE dbo.CaseTeamRoleDefinitions(Id int PRIMARY KEY,ShaleClientId int,SystemKey nvarchar(64),IsActive bit,IsDeleted bit);
 CREATE TABLE dbo.CaseTeamMemberRoles(ShaleClientId int,CaseId int,CaseUserId int,CaseTeamRoleDefinitionId int,RoleDefinitionTenantKey int,IsDeleted bit DEFAULT 0);
@@ -45,7 +46,7 @@ INSERT dbo.CaseParties VALUES(1,1,NULL,2,'represented',1,'retain'),(1,NULL,1,1,N
 INSERT dbo.CaseUsers VALUES(1,7,1,1,4,1),(2,7,1,2,11,1),(3,8,2,3,4,1);
 INSERT dbo.CaseTeamRoleDefinitions VALUES(1,NULL,'attorney',1,0),(2,7,'legal_assistant',1,0),(3,NULL,'responsible_attorney',1,0);
 "@
-    foreach ($name in 'participant_catalog','participant_associations') {
+    foreach ($name in 'participant_catalog','participant_associations','participant_audit') {
         1..2 | ForEach-Object {Invoke-ParticipantFixture (Read-ParticipantMigration $name)}
     }
     Invoke-ParticipantFixture "EXEC sys.sp_set_session_context N'ShaleClientId',7;"
@@ -55,6 +56,9 @@ INSERT dbo.CaseTeamRoleDefinitions VALUES(1,NULL,'attorney',1,0),(2,7,'legal_ass
         1..2 | ForEach-Object { Invoke-ParticipantFixture ($migration.Replace('@apply bit=0','@apply bit=1')) }
     }
     Invoke-ParticipantFixture @"
+INSERT dbo.EntityActionAuditLog VALUES('CASE_PARTY'),('CASE_AFFILIATION'),('CASE_PARTY_ROLE'),('CASE_PARTY_ASSIGNMENT');
+IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CaseParties') AND name='PartyRoleId' AND is_nullable=0)
+ THROW 51508,'Roleless association blocked.',1;
 IF (SELECT COUNT(*) FROM dbo.CasePartyAssignments)<>2 THROW 51501,'Incorrect converted count.',1;
 IF (SELECT COUNT(*) FROM dbo.CaseTeamMemberRoles)<>3 THROW 51502,'Unexpected primary roles.',1;
 IF EXISTS(SELECT 1 FROM dbo.CaseParties WHERE Id>=3 AND ParticipantTenant IS NOT NULL) THROW 51503,'Unsafe conversion.',1;

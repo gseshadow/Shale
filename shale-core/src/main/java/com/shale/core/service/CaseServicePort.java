@@ -370,7 +370,11 @@ public interface CaseServicePort {
 		public CaseTeamUpdateMember { membershipRowVer=copyRowVer(membershipRowVer); roleDefinitionIds=roleDefinitionIds==null?List.of():List.copyOf(roleDefinitionIds); }
 		@Override public byte[] membershipRowVer(){return copyRowVer(membershipRowVer);}
 	}
-	enum PrimaryResponsibility { RESPONSIBLE_ATTORNEY, LEGAL_ASSISTANT }
+	default PartyAssignments.Catalog partyCatalog(int tenant,int actor) { throw unsupportedCaseLinkOperation("partyCatalog"); }
+    default List<PartyAssignments.Entry> participants(PartyAssignments.Context context) { throw unsupportedCaseLinkOperation("participants"); }
+    default void changeParticipant(PartyAssignments.Change change) { throw unsupportedCaseLinkOperation("changeParticipant"); }
+
+    enum PrimaryResponsibility { RESPONSIBLE_ATTORNEY, LEGAL_ASSISTANT }
     record PrimaryChange(int tenantId, int actorUserId, long caseId, PrimaryResponsibility responsibility,
                          Integer userId, Integer expectedUserId) {
         public PrimaryChange {

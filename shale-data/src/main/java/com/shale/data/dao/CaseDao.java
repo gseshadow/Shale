@@ -4269,13 +4269,13 @@ public final class CaseDao {
 					FROM dbo.CaseParties cp
 					INNER JOIN dbo.Cases c
 					  ON c.Id = cp.CaseId
-					INNER JOIN dbo.PartyRoles pr
-					  ON pr.Id = cp.PartyRoleId
+					LEFT JOIN dbo.PartyRoles pr
+					  ON pr.Id = cp.PartyRoleId AND (pr.ShaleClientId IS NULL OR pr.ShaleClientId=c.ShaleClientId)
 					LEFT JOIN dbo.Contacts ct
 					  ON ct.Id = cp.ContactId AND ct.ShaleClientId = c.ShaleClientId
 					LEFT JOIN dbo.Organizations o
 					  ON o.Id = cp.OrganizationId AND o.ShaleClientId = c.ShaleClientId
-					WHERE cp.CaseId = ?
+					WHERE cp.CaseId = ? AND cp.RemovedAtUtc IS NULL
 					  AND c.ShaleClientId = ?
 					  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
 					ORDER BY
