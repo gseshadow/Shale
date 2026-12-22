@@ -98,6 +98,7 @@ public final class MaterialRequestCardFactory {
             compact.setMinWidth(0);
             Node from=requestedFromNode(request);
             if(from!=null){
+                from.setFocusTraversable(false);
                 HBox party=new HBox(6,new Label("From"),from);
                 party.setAlignment(Pos.CENTER_LEFT);party.setMinWidth(0);
                 if(from instanceof Region r)r.setMinWidth(0);

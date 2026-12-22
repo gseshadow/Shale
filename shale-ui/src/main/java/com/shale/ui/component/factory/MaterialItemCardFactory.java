@@ -30,7 +30,7 @@ public final class MaterialItemCardFactory {
         return label(name);
     }
     public static Node person(Integer id,String name,String color,Consumer<Integer> open){
-        if(name==null||name.isBlank())return null;
+        if(name==null||name.isBlank())return id==null?null:label("User #"+id);
         if(id==null)return label(name);
         var card=new UserCardFactory(open).create(new UserCardFactory.UserCardModel(id,name,color,null),UserCardFactory.Variant.MINI);
         card.usePickerPresentation();

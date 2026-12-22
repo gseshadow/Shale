@@ -5,7 +5,6 @@ import com.shale.core.service.*;
 import com.shale.ui.component.factory.MaterialItemCardFactory;
 import com.shale.ui.theme.*;
 import javafx.scene.Scene;
-import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
 import javafx.stage.*;
@@ -97,6 +96,36 @@ class MaterialItemWindowsTest {
             write(scene.snapshot(null),name+"-"+theme);
         }
     }
+    @Test void variantsKeepManagementActionsOutOfEmbeddedCards(){
+        runAndWait(()->{
+            var factory=new MaterialItemCardFactory(null,null,null);
+            var item=sample(1,17L);
+            var footer=new VBox();
+            var full=factory.create(item,MaterialItemCardFactory.Variant.FULL,footer,null,null);
+            assertTrue(full.getChildren().contains(footer));
+            var compact=factory.create(item,MaterialItemCardFactory.Variant.COMPACT,null,17L,()->{});
+            assertTrue(compact.lookupAll(".button").isEmpty());
+            var selection=factory.create(item,MaterialItemCardFactory.Variant.SELECTABLE,null,17L,null);
+            assertTrue(has(selection,"Already linked"));
+            assertTrue(selection.lookupAll(".button").isEmpty());
+        });
+    }
+
+    @Test void leavingCaseDisposesParentAndChildAndRejectsAnotherOpen(){
+        runAndWait(()->{
+            var ui=setup();
+            var linked=ui.open("Linked Materials");
+            linked.show();
+            var child=ui.open("Material details",linked.stage);
+            child.show();
+            assertNull(ui.open("Material details",linked.stage));
+            ui.dispose();
+            assertFalse(child.stage.isShowing());
+            assertFalse(linked.stage.isShowing());
+            assertNull(ui.open("Linked Materials"));
+        });
+    }
+
     @Test void editFromFullCardShowsAndChangesAssociation()throws Exception{
         var ui=runAndWait(this::setup);
         try{
@@ -110,6 +139,7 @@ class MaterialItemWindowsTest {
                 button(root,"Change request").fire();
                 var list=(ListView<?>)root.lookup("#request-options");
                 assertEquals(0,list.getSelectionModel().getSelectedIndex());
+                assertTrue(button(root,"Save").isDisabled());
                 preview(scene,"edit-selector");
                 list.getSelectionModel().selectLast();
                 button(root,"Use request").fire();
@@ -137,6 +167,13 @@ class MaterialItemWindowsTest {
                 var manual=ui.new Party(edit,null,null,null,"Records desk");
                 assertTrue(manual.manual.isVisible());
                 assertEquals("Records desk",manual.text());
+                button(edit.getScene().getRoot(),"Link request").fire();
+                var list=(ListView<?>)edit.getScene().lookup("#request-options");
+                list.getSelectionModel().selectFirst();
+                button(edit.getScene().getRoot(),"Use request").fire();
+                assertTrue(has(edit.getScene().getRoot(),"April treatment records"));
+                button(edit.getScene().getRoot(),"Unlink request").fire();
+                assertTrue(has(edit.getScene().getRoot(),"No request linked"));
             });
         }finally{runAndWait(ui::dispose);}
     }
