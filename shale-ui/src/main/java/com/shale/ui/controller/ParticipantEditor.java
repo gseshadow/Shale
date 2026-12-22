@@ -68,11 +68,13 @@ final class ParticipantEditor {
     private CaseTeamEditorState team;
     private CaseTeamEditorState.Member member;
     private Type type;
+    private ParticipantGroups.Key initial;
 
     ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,CaseDao cases,ContactDao contacts,
             OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
-            CaseTeamRoleManagementLauncher manager,CasePartyDto existing,Runnable refresh) {
+            CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh) {
         this.app=app;
+        this.initial=initial;
         this.ctx=new Context(app.getShaleClientId(),app.getUserId(),caseId);
         this.service=service;
         this.cases=cases;
@@ -146,7 +148,7 @@ final class ParticipantEditor {
                 service.listAssignableTeamRoles(ctx.tenant(),ctx.actor())),loaded->{
             data=loaded;
             if(hit==null) browse();
-            else if(id!=0 && loaded.entries.stream().noneMatch(e->e.id()==id && !e.removed())) {
+            else if(id!=0 && loaded.entries.stream().noneMatch(e->e.id()==id)) {
                 status.setText("This legacy association needs review before editing.");
                 save.setDisable(true);
                 another.setDisable(true);
@@ -161,7 +163,7 @@ final class ParticipantEditor {
         save.setDisable(true);
         another.setDisable(true);
         search.clear();
-        type=null;
+        type=ParticipantGroups.TEAM.equals(initial)?Type.TEAM:null;
         var tabs=new FlowPane(6,6);
         ToggleGroup group=new ToggleGroup();
         String[] names={"All","Team Members","Contacts","Organizations"};
@@ -170,7 +172,7 @@ final class ParticipantEditor {
             ToggleButton b=new ToggleButton(names[i]);
             ControlStyles.apply(b,SECONDARY,ControlStyles.Size.SMALL);
             b.setToggleGroup(group);
-            b.setSelected(i==0);
+            b.setSelected(choice==type);
             b.setOnAction(e->{b.setSelected(true);type=choice;schedule();});
             tabs.getChildren().add(b);
         }
@@ -252,6 +254,10 @@ final class ParticipantEditor {
         assigned.clear();
         notes.clear();
         side=null;
+        if(previous==null && initial!=null) {
+            side=data.catalog.effectiveSides().stream().map(data.catalog.sides()::get).filter(Side::active)
+                    .filter(d->initial.id().equals("side:"+Objects.requireNonNullElse(d.key(),"#"+d.id()))).findFirst().orElse(null);
+        }
         if(previous!=null) {
             assigned.addAll(previous.value().roles());
             notes.setText(previous.value().notes());
@@ -387,7 +393,7 @@ final class ParticipantEditor {
         work(()->{write.run();return true;},ok->{
             dirty=false;
             refresh.run();
-            if(more) {save.setDisable(true);another.setDisable(true);reload(null,0);}
+            if(more) {initial=null;save.setDisable(true);another.setDisable(true);reload(null,0);}
             else stage.close();
         });
     }

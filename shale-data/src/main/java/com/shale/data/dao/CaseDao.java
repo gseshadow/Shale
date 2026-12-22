@@ -4195,6 +4195,10 @@ public final class CaseDao {
 	}
 
 	public List<CasePartyDto> listCaseParties(long caseId) {
+        return listCaseParties(caseId,false);
+    }
+
+    public List<CasePartyDto> listCaseParties(long caseId,boolean history) {
 		if (caseId <= 0) {
 			throw new IllegalArgumentException("caseId must be > 0");
 		}
@@ -4275,7 +4279,7 @@ public final class CaseDao {
 					  ON ct.Id = cp.ContactId AND ct.ShaleClientId = c.ShaleClientId
 					LEFT JOIN dbo.Organizations o
 					  ON o.Id = cp.OrganizationId AND o.ShaleClientId = c.ShaleClientId
-					WHERE cp.CaseId = ? AND cp.RemovedAtUtc IS NULL
+					WHERE cp.CaseId = ? %s
 					  AND c.ShaleClientId = ?
 					  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
 					ORDER BY
@@ -4310,7 +4314,7 @@ public final class CaseDao {
 					  ) ASC,
 					  cp.Id ASC;
 					""".formatted(
-					partyRoleSystemKeySelect,
+					partyRoleSystemKeySelect, history ? "" : "AND cp.RemovedAtUtc IS NULL",
 					PARTY_SIDE_KEY_REPRESENTED,
 					PARTY_SIDE_KEY_OPPOSING,
 					PARTY_SIDE_KEY_NEUTRAL);

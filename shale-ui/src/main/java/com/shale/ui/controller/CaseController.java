@@ -3557,29 +3557,36 @@ public class CaseController {
 		return Character.toUpperCase(normalized.charAt(0)) + normalized.substring(1);
 	}
 
-	private void renderPartiesSection() {
-		if (timelineListBox == null)
-			return;
+	private int participationLoad;
 
-		if (!isSectionActive("Parties")) {
-			return;
-		}
+    private void renderPartiesSection() {
+        if(timelineListBox==null || !isSectionActive("Parties") || caseId==null || caseService==null || appState==null)return;
+        int ticket=++participationLoad;
+        var ctx=new com.shale.core.service.PartyAssignments.Context(appState.getShaleClientId(),appState.getUserId(),caseId);
+        setVisibleManaged(timelineEmptyLabel,false);
+        timelineListBox.getChildren().setAll(new Label("Loading participants..."));
+        java.util.concurrent.CompletableFuture.supplyAsync(()->new ParticipantGroups(
+                caseService.partyCatalog(ctx.tenant(),ctx.actor()),caseService.participants(ctx),
+                caseDao.listCaseParties(ctx.caseId(),true),caseService.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
+                caseService.listAssignableTeamRoles(ctx.tenant(),ctx.actor())),caseDateExecutor).whenComplete((data,error)->runOnFx(()->{
+            if(ticket!=participationLoad || caseId==null || caseId.longValue()!=ctx.caseId() || !isSectionActive("Parties"))return;
+            if(error!=null){
+                timelineListBox.getChildren().setAll(new Label("Participants could not be loaded. Refresh and try again."));
+                return;
+            }
+            timelineListBox.getChildren().setAll(new ParticipantsPane(data,person->{
+                if(person.member()==null)return createPartyEntityCard(person.party(),260,PartyRenderMode.READ_ONLY_MINI);
+                var user=tenantUserById==null?null:tenantUserById.get(person.member().userId());
+                return userCardFactory.create(new UserCardModel(person.member().userId(),person.name(),
+                        user==null?null:user.color(),null),Variant.MINI);
+            },person->{
+                if(person.member()!=null)onEditTeam();
+                else openParticipant(person.party());
+            },person->onRemoveParty(person.party(),person.entry().version()),key->openParticipant(null,key)));
+        }));
+    }
 
-		timelineListBox.getChildren().clear();
-		List<CasePartyDto> safeParties = caseParties == null ? List.of() : caseParties;
-		if (safeParties.isEmpty()) {
-			if (timelineEmptyLabel != null)
-				timelineEmptyLabel.setText("No parties yet.");
-			setVisibleManaged(timelineEmptyLabel, true);
-			return;
-		}
-
-		setVisibleManaged(timelineEmptyLabel, false);
-
-		renderPartyGroups(timelineListBox, safeParties, PartyRenderMode.MANAGE, 300, false);
-	}
-
-	private void renderOverviewPartiesSection() {
+    private void renderOverviewPartiesSection() {
 		if (ovPartiesBox == null)
 			return;
 		ovPartiesBox.getChildren().clear();
@@ -3642,95 +3649,6 @@ public class CaseController {
 		row.getStyleClass().add("case-overview-party-row");
 		HBox.setHgrow(valueNode, Priority.ALWAYS);
 		return row;
-	}
-
-	private void renderPartyGroups(VBox target, List<CasePartyDto> parties, PartyRenderMode mode, double entityCardWidth, boolean compactHeadings) {
-		Map<String, List<CasePartyDto>> grouped = parties.stream()
-				.filter(Objects::nonNull)
-				.collect(Collectors.groupingBy(
-						p -> normalizedPartySideKey(p.getSide()),
-						LinkedHashMap::new,
-						Collectors.toList()));
-		Map<String, String> sideLabelsByKey = loadPartySideLabelMap();
-		target.setSpacing(mode == PartyRenderMode.MANAGE ? 6 : 8);
-		List<String> sideOrder = List.of("represented", "opposing", "neutral", "unclassified");
-		for (String sideKey : sideOrder) {
-			List<CasePartyDto> group = grouped.get(sideKey);
-			if (group == null || group.isEmpty()) {
-				continue;
-			}
-			Label heading = new Label(toPartySideLabel(sideLabelsByKey, sideKey));
-			heading.setStyle(compactHeadings
-					? "-fx-font-size: 13px; -fx-font-weight: bold; -fx-opacity: 0.9;"
-					: "-fx-font-size: 14px; -fx-font-weight: bold; -fx-opacity: 0.92;");
-			target.getChildren().add(heading);
-
-			List<CasePartyDto> sorted = group.stream()
-					.sorted((a, b) ->
-					{
-						int primaryCompare = Boolean.compare(b.isPrimary(), a.isPrimary());
-						if (primaryCompare != 0)
-							return primaryCompare;
-						return safeText(a.getDisplayName()).compareToIgnoreCase(safeText(b.getDisplayName()));
-					})
-					.toList();
-
-			for (CasePartyDto party : sorted) {
-				target.getChildren().add(createPartyCard(party, sideLabelsByKey, mode, entityCardWidth));
-			}
-		}
-	}
-
-	private Node createPartyCard(CasePartyDto party, Map<String, String> sideLabelsByKey, PartyRenderMode mode, double entityCardWidth) {
-		String roleLabel = toPartyRoleLabel(party.getPartyRoleName(), party.getPartyRoleId());
-		String sideLabel = toPartySideLabel(sideLabelsByKey, normalizedPartySideKey(party.getSide()));
-		String notes = safeText(party.getNotes()).trim();
-		Node summaryCard = createPartyEntityCard(party, entityCardWidth, mode);
-
-		String metadata = (mode == PartyRenderMode.READ_ONLY_MINI)
-				? formatOverviewPartyRelationshipMeta(roleLabel, party.isPrimary())
-				: formatPartyRelationshipMeta(roleLabel, sideLabel, party.isPrimary());
-		Label metaLabel = new Label(metadata);
-		metaLabel.setStyle(mode == PartyRenderMode.READ_ONLY_MINI
-				? "-fx-opacity: 0.72; -fx-font-size: 11px;"
-				: "-fx-opacity: 0.86;");
-		metaLabel.setWrapText(true);
-
-		VBox content = new VBox(mode == PartyRenderMode.READ_ONLY_MINI ? 2 : 4, summaryCard, metaLabel);
-		content.setAlignment(Pos.TOP_LEFT);
-		if (!notes.isBlank()) {
-			Label notesLabel = new Label(notes);
-			notesLabel.setWrapText(true);
-			notesLabel.setStyle(mode == PartyRenderMode.READ_ONLY_MINI
-					? "-fx-opacity: 0.68; -fx-font-size: 11px;"
-					: "-fx-opacity: 0.9;");
-			content.getChildren().add(notesLabel);
-		}
-
-		VBox card = new VBox(mode == PartyRenderMode.READ_ONLY_MINI ? 2 : 4, content);
-		if (mode == PartyRenderMode.MANAGE) {
-			Button editButton = new Button("Edit");
-			editButton.getStyleClass().addAll("app-toolbar-button", "app-toolbar-button-neutral", "app-toolbar-button-compact");
-			editButton.setOnAction(e -> onEditParty(party));
-
-			Button removeButton = new Button("Remove");
-			removeButton.getStyleClass().addAll("app-toolbar-button", "app-toolbar-button-danger", "app-toolbar-button-compact");
-			removeButton.setOnAction(e -> onRemoveParty(party));
-
-			VBox actions = new VBox(6, editButton, removeButton);
-			actions.setAlignment(Pos.TOP_RIGHT);
-
-			HBox row = new HBox(10, content, actions);
-			row.setAlignment(Pos.TOP_LEFT);
-			HBox.setHgrow(content, Priority.ALWAYS);
-
-			card.getChildren().setAll(row);
-			card.setPadding(new Insets(8, 10, 8, 10));
-			card.getStyleClass().addAll("secondary-panel", "shale-entity-card", "shale-entity-card-embedded");
-		} else {
-			card.setPadding(new Insets(1, 0, 1, 0));
-		}
-		return card;
 	}
 
 	private Node createPartyEntityCard(CasePartyDto party, double partiesCardWidth, PartyRenderMode mode) {
@@ -3938,11 +3856,13 @@ public class CaseController {
 
     private void onEditParty(CasePartyDto party) { openParticipant(party); }
 
-    private void openParticipant(CasePartyDto party) {
+    private void openParticipant(CasePartyDto party) { openParticipant(party,null); }
+
+    private void openParticipant(CasePartyDto party,ParticipantGroups.Key initial) {
         if(caseId==null || appState==null || caseService==null) return;
         long captured=caseId;
         new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,caseDao,contactDao,organizationDao,
-                participantOrganizations,caseDateExecutor,caseTeamRoleManagementLauncher,party,()->{
+                participantOrganizations,caseDateExecutor,caseTeamRoleManagementLauncher,party,initial,()->{
             if(caseId!=null && caseId.longValue()==captured) {
                 refreshPartiesSectionAsync();
                 loadTeamSectionAsync();
@@ -3950,7 +3870,7 @@ public class CaseController {
         });
     }
 
-    private void onRemoveParty(CasePartyDto party) {
+    private void onRemoveParty(CasePartyDto party,long expectedVersion) {
 		if (party == null || caseDao == null || caseId == null)
 			return;
 		boolean confirmed = AppDialogs.showConfirmation(
@@ -3968,10 +3888,8 @@ public class CaseController {
 		{
 			try {
 				var context=new com.shale.core.service.PartyAssignments.Context(appState.getShaleClientId(),appState.getUserId(),activeCaseId);
-                var entry=caseService.participants(context).stream().filter(row->row.id()==party.getId() && !row.removed())
-                        .findFirst().orElseThrow(()->new IllegalStateException("Review the migrated association before removal."));
                 caseService.changeParticipant(new com.shale.core.service.PartyAssignments.Change(context,
-                        com.shale.core.service.PartyAssignments.Operation.REMOVE,entry.id(),entry.version(),null));
+                        com.shale.core.service.PartyAssignments.Operation.REMOVE,party.getId(),expectedVersion,null));
 				runOnFx(this::refreshPartiesSectionAsync);
 			} catch (Exception ex) {
 				runOnFx(() -> showError("Failed to remove party. " + ex.getMessage()));
