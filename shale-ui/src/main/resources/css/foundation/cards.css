@@ -641,6 +641,46 @@
     -fx-font-weight: 700;
 }
 
+.material-inventory-scroll, .material-inventory-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.material-item-card {
+    -material-base: -shale-color-card-surface;
+    -fx-background-color: -material-base,
+        linear-gradient(to right, -material-wash 0%, transparent 72%),
+        linear-gradient(from 0px 0px to 7px 0px, -material-rail 0%, -material-rail 99%, transparent 100%);
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
+    -fx-border-color: -shale-color-border-subtle;
+    -fx-border-width: 1;
+}
+.material-item-card:hover { -material-base: -shale-color-card-hover-surface; }
+.material-item-card .organization-card-name-mini,
+.material-item-card .contact-card-name-mini {
+    -fx-wrap-text: true;
+    -fx-min-width: 0;
+}
+.material-item-card .material-heading { -fx-font-size: 16px; -fx-font-weight: 800; }
+.material-item-card .material-storage { -fx-font-weight: bold; }
+.material-item-card .material-secondary { -fx-text-fill: -shale-color-text-secondary; }
+.material-item-card .material-field-label { -fx-font-size: 12px; -fx-font-weight: 600; }
+.material-item-card .inventory-request {
+    -fx-padding: 7 11;
+    -fx-background-color: -shale-color-section-surface;
+    -fx-background-radius: 9;
+    -fx-border-width: 1 1 1 3;
+    -fx-border-color: -shale-color-border-subtle -shale-color-border-subtle -shale-color-border-subtle -shale-color-primary-accent;
+    -fx-border-radius: 8;
+}
+.material-item-card .inventory-request-title { -fx-font-weight: bold; }
+.material-item-card .inventory-request:hover, .material-item-card .inventory-request:focused {
+    -fx-border-color: -shale-color-border-focus;
+    -fx-background-color: -shale-color-selection;
+}
+
 /* Inventory pickers own selection. Keep the virtual cell itself neutral. */
 .material-card-list, .material-card-list .list-cell,
 .material-card-list .list-cell:filled:selected,
@@ -651,7 +691,7 @@
 }
 .material-card-list .list-cell:filled:hover .material-item-card,
 .material-item-card.shale-entity-card-clickable:hover {
-    -fx-background-color: -shale-color-card-hover-surface;
+    -material-base: -shale-color-card-hover-surface;
     -fx-cursor: hand;
 }
 .material-card-list:focused .list-cell:focused .material-item-card,
@@ -660,7 +700,7 @@
 }
 .material-card-list .list-cell:filled:selected .material-item-card,
 .material-card-list .list-cell:filled:selected:hover .material-item-card {
-    -fx-background-color: -shale-color-selection;
+    -material-base: -shale-color-selection;
     -fx-border-color: -shale-color-primary-accent;
     -fx-border-width: 2;
 }
@@ -668,7 +708,7 @@
     -fx-opacity: 0.86;
     -fx-cursor: default;
     -fx-effect: null;
-    -fx-background-color: -shale-color-section-surface;
+    -material-base: -shale-color-section-surface;
 }
 .material-card-list .material-item-card:disabled { -fx-opacity: 0.78; }
 .material-request-choice {

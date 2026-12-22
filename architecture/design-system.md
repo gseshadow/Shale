@@ -736,3 +736,7 @@ The existing read-only viewer, rich-text editor, destructive confirmation, and s
 remain authoritative.
 Audit compatibility: picker staging, searching and cancellation mutate no domain data and
 add no audit records; Case Updates retains its section PHI read audit and DAO write audit.
+
+## Case View horizontal navigation
+
+HorizontalOverflow measures the preferred height of one natural-width row. It reserves independent chevron lanes only on overflow and clips the moving center lane. This replaces the fixed viewport and horizontal scrollbar height adjustment that could underallocate space for padded tabs. Selection, focus and size changes reveal the relevant child. Wheel events propagate at boundaries. StatusTimeline.overview reuses this control for case history and targets the current status. Compact request timelines keep their existing behavior.

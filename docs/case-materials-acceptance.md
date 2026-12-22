@@ -54,3 +54,14 @@ Use synthetic records in Light and Dark, including a small window and high DPI.
 - [ ] From a request card and its details open View Materials. Check Requests stays selected and the search, filters, scroll and request editor remain intact. Open a compact card with mouse or Enter. Close Details then Linked Materials and confirm focus returns in order.
 - [ ] In Link existing material, search and filter, move with arrow keys, skip Already linked, clear selection, cancel and confirm reassignment. Check the previous and new counts, returned materials and selection contrast. Check empty inventory, no matches, no unlinked items and all-linked states.
 - [ ] Add from Linked Materials, then unlink the last item in Details. Verify the linked window refreshes to an empty state. Delay and fail a load, retry, double-click, close while loading, change case and sign out. Check no duplicate, stale or orphaned windows.
+
+## Responsive inventory and Case View
+
+- [ ] Check both themes at default and increased Windows scaling. Resize across the column transition with long titles, sources, storage, missing associations and pale or saturated type colors. Verify all fields, two-line collapse, full expansion beyond 180 characters and Delete only for administrators.
+- [ ] Open an associated request by keyboard and mouse. Close and verify Materials, filters, page and scroll position. Check unavailable and deleted records and switch cases during a slow read.
+- [ ] Delay item reads and filter options independently. Refresh, retry failures and leave during loading. Check populated rows stay usable, progress clears and expansion survives option completion.
+- [ ] Exercise picker selection, duplicate prevention, reassignment confirmation and linked detail return by keyboard.
+- [ ] Resize through 1600, 1366, 1024 and 850 logical pixels where supported. Restore a late tab, switch cases and check tab height, active selection, focus, history order, current status, both chevrons, Home/End, arrow keys, horizontal trackpad and wheel handoff at limits.
+
+- [ ] In both themes, confirm short Received From contact and organization cards hug their names and long names wrap on narrow cards. Check the associated request number, title and configured status against Requests. Delay or fail the status lookup and open the reference using click, Space and Enter.
+- [ ] Check Linked Materials shows its parent once. Verify the picker still shows other request links and duplicate markers. Open a linked card and return to the same window.

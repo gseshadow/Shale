@@ -187,6 +187,33 @@ public final class MaterialRequestCardFactory {
         return card;
     }
 
+    public record ReferenceStatus(String name,String color) {}
+
+    /** Title and activation are available before the optional inventory-wide status read. */
+    public static Node reference(long id,String title,Consumer<Long> open,
+                                 javafx.beans.value.ObservableValue<ReferenceStatus> status){
+        if(!has(title))return new Label("Request #"+id+" unavailable");
+        var number=new Label("Request #"+id);
+        number.getStyleClass().add("material-field-label");
+        number.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
+        number.setGraphicTextGap(8);
+        if(status!=null)number.graphicProperty().bind(status.map(value->statusPill(value.name(),value.color())));
+        var caption=new Label(title);
+        caption.getStyleClass().add("inventory-request-title");
+        caption.setWrapText(true);caption.setMinWidth(0);caption.setMinHeight(Region.USE_PREF_SIZE);
+        var card=new VBox(3,number,caption);
+        card.setMinWidth(0);card.setMaxWidth(Region.USE_PREF_SIZE);
+        card.getStyleClass().addAll("material-request-choice","inventory-request");
+        if(open!=null){
+            card.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
+            card.setAccessibleText("Open request #"+id+" "+title);
+            card.setFocusTraversable(true);card.setCursor(Cursor.HAND);
+            card.setOnMouseClicked(e->{if(e.getButton()==MouseButton.PRIMARY&&e.isStillSincePress()){e.consume();open.accept(id);}});
+            card.setOnKeyPressed(e->{if(e.getCode()==KeyCode.ENTER||e.getCode()==KeyCode.SPACE){e.consume();open.accept(id);}});
+        }
+        return card;
+    }
+
     private void activateRequest(Node card, long requestId) {
         // Keep one queue boundary so the accepted input dispatch completes before window
         // creation, and reject the activation if an intervening list rebuild detached it.

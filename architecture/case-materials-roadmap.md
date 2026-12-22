@@ -82,3 +82,21 @@ Off-screen renders with synthetic data. These show the JavaFX components without
 QR generation and scanning, labels, mobile scanning, firm-wide inventory, bulk verification, overdue reminders, printable custody reports, signed releases and AI chronology.
 
 File uploads, binary storage, automated reminders and unrelated browser changes are also deferred.
+
+## Responsive cards and Case View gallery
+
+Synthetic JavaFX scenes from MaterialInventoryUiTest, MaterialItemWindowsTest and CaseSectionNavigationSelectionTest with -Dmaterials.previews=true. Widths describe scene content, including the Updates panel in Case View.
+
+Scene | Light | Dark
+---|---|---
+Four material types | [light](../docs/previews/materials-inventory-LIGHT.png) | [dark](../docs/previews/materials-inventory-DARK.png)
+Full card | [light](../docs/previews/materials-full-LIGHT.png) | [dark](../docs/previews/materials-full-DARK.png)
+Minimal card | [light](../docs/previews/materials-minimal-LIGHT.png) | [dark](../docs/previews/materials-minimal-DARK.png)
+Long text expanded | [light](../docs/previews/materials-expanded-LIGHT.png) | [dark](../docs/previews/materials-expanded-DARK.png)
+Narrow card | [light](../docs/previews/materials-narrow-LIGHT.png) | [dark](../docs/previews/materials-narrow-DARK.png)
+Selected material | [light](../docs/previews/materials-picker-LIGHT.png) | [dark](../docs/previews/materials-picker-DARK.png)
+Linked Materials | [light](../docs/previews/materials-linked-LIGHT.png) | [dark](../docs/previews/materials-linked-DARK.png)
+Tabs and history at 1600 x 900 | [light](../docs/previews/materials-case-1600-LIGHT.png) | [dark](../docs/previews/materials-case-1600-DARK.png)
+Case View at 1366 x 768 | [light](../docs/previews/materials-case-1366-LIGHT.png) | [dark](../docs/previews/materials-case-1366-DARK.png)
+Case View at 1024 x 768 | [light](../docs/previews/materials-case-1024-LIGHT.png) | [dark](../docs/previews/materials-case-1024-DARK.png)
+Both strips overflowing at 850 x 768 | [light](../docs/previews/materials-case-850-LIGHT.png) | [dark](../docs/previews/materials-case-850-DARK.png)
