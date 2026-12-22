@@ -140,6 +140,82 @@ public final class PartyAssignmentDao {
         }
     }
 
+    public void configure(DefinitionChange change) {
+        transact(change.tenant(),change.actor(),c->{
+            try(var p=c.prepareStatement("SELECT 1 FROM dbo.Users WITH(HOLDLOCK) WHERE id=? AND ShaleClientId=? AND is_admin=1 AND ISNULL(is_deleted,0)=0")) {
+                p.setInt(1,change.actor());
+                p.setInt(2,change.tenant());
+                try(var r=p.executeQuery()) {
+                    if(!r.next()) throw new SecurityException("Administrator authorization required.");
+                }
+            }
+            try(var p=c.prepareStatement("""
+                    DECLARE @result int;
+                    EXEC @result=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=10000;
+                    IF @result<0 THROW 51600,'Catalog busy.',1;""")) {
+                p.setString(1,"PARTY_CATALOG:"+change.tenant());
+                p.executeUpdate();
+            }
+            var lookup=lookups(c,change.tenant());
+            Catalog catalog=lookup.catalog;
+            boolean role=change.type()==Lookup.ROLE;
+            Role beforeRole=change.previousRole();
+            Side beforeSide=change.previousSide();
+            long id=beforeRole!=null ? beforeRole.id() : beforeSide!=null ? beforeSide.id() : 0;
+            if(beforeRole!=null && (!catalog.effectiveRoles().contains(id) || !beforeRole.equals(catalog.roles().get(id)))) throw stale();
+            if(beforeSide!=null && (!catalog.effectiveSides().contains(id) || !beforeSide.equals(catalog.sides().get(id)))) throw stale();
+            String key=beforeRole!=null ? beforeRole.key() : beforeSide!=null ? beforeSide.key() : null;
+            boolean insert=id==0 || (role ? lookup.roleScopes : lookup.sideScopes).get(id)==0;
+            if(insert && id!=0 && (key==null || key.isBlank()))
+                throw new IllegalArgumentException("Review this unkeyed global definition first.");
+            if(id==0) key="custom_"+UUID.randomUUID().toString().replace("-","");
+            for(long other:(role ? catalog.effectiveRoles() : catalog.effectiveSides())) {
+                String name=role ? catalog.roles().get(other).name() : catalog.sides().get(other).name();
+                if(other!=id && name.strip().equalsIgnoreCase(change.name()))
+                    throw new IllegalArgumentException("A definition already has that name.");
+            }
+            if(!role && !change.active() && ("unspecified".equals(key) || catalog.effectiveSides().stream()
+                    .noneMatch(other->other!=id && catalog.sides().get(other).active())))
+                throw new IllegalArgumentException("Keep Unspecified and at least one affiliation available.");
+            String suggestion=null;
+            if(change.suggestion()!=null) {
+                Side suggested=catalog.sides().get(change.suggestion());
+                if(suggested==null || !suggested.active() || !catalog.effectiveSides().contains(suggested.id()) || suggested.key()==null)
+                    throw new IllegalArgumentException("Select an active affiliation.");
+                suggestion=suggested.key();
+            }
+            String table=role ? "dbo.PartyRoles" : "dbo.PartySides";
+            String sql=insert ? "INSERT "+table+"(Name,ParticipantDescription,ParticipantColor,ParticipantOrder,ParticipantActive,"
+                    +(role ? "AllowsContact,AllowsOrganization,SuggestedSideKey," : "")+"ShaleClientId,SystemKey) OUTPUT inserted.Id VALUES(?,?,?,?,?,"
+                    +(role ? "?,?,?," : "")+"?,?)"
+                    : "UPDATE "+table+" SET Name=?,ParticipantDescription=?,ParticipantColor=?,ParticipantOrder=?,ParticipantActive=?"
+                    +(role ? ",AllowsContact=?,AllowsOrganization=?,SuggestedSideKey=?" : "")+" OUTPUT inserted.Id WHERE ShaleClientId=? AND Id=?";
+            long saved;
+            try(var p=c.prepareStatement(sql)) {
+                int i=1;
+                p.setString(i++,change.name());
+                p.setString(i++,change.description());
+                p.setString(i++,change.color());
+                p.setInt(i++,change.order());
+                p.setBoolean(i++,change.active());
+                if(role) {
+                    p.setBoolean(i++,change.contacts());
+                    p.setBoolean(i++,change.organizations());
+                    p.setString(i++,suggestion);
+                }
+                p.setInt(i++,change.tenant());
+                if(insert) p.setString(i,key); else p.setLong(i,id);
+                try(var r=p.executeQuery()) {
+                    if(!r.next()) throw stale();
+                    saved=r.getLong(1);
+                }
+            }
+            audit.append(c,EntityActionAuditEvent.now(change.tenant(),change.actor(),role ? CASE_PARTY_ROLE : CASE_AFFILIATION,
+                    saved,insert ? (id==0 ? CREATED : OVERRIDE_CREATED) : UPDATED,null,null,Map.of()));
+            return null;
+        });
+    }
+
     public void change(Change change) {
         Context x=change.context();
         transact(x.tenant(),x.actor(),c->{

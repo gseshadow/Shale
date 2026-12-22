@@ -125,6 +125,9 @@ public final class SettingsController {
 	@FXML
 	private SettingsManagementRow contactClassificationsRow;
 	@FXML private SettingsManagementRow caseTeamRolesRow;
+    @FXML private SettingsManagementRow partyRolesRow;
+    @FXML private SettingsManagementRow affiliationsRow;
+    private Button managePartyRoles,manageAffiliations;
 	private Button manageCaseTeamRolesButton;
 	private Button manageContactClassificationsButton;
 	@FXML private SettingsManagementRow organizationTypesRow;
@@ -216,6 +219,8 @@ public final class SettingsController {
 		managePracticeAreasButton = bind(practiceAreasRow, this::onManagePracticeAreas);
 		manageLinkTypesButton = bind(linkTypesRow, this::onManageLinkTypes);
 		manageCaseTeamRolesButton = bind(caseTeamRolesRow, this::onManageCaseTeamRoles);
+        managePartyRoles=bind(partyRolesRow,e->manageParties(e,true));
+        manageAffiliations=bind(affiliationsRow,e->manageParties(e,false));
 		manageCaseDateTypesButton = bind(caseDatesRow, this::onManageCaseDateTypes);
 		storageLocationsButton = bind(storageLocationsRow, this::onStorageLocations);
         manageRequestFieldsButton = bind(requestFieldsRow, this::onManageRequestFields);
@@ -448,7 +453,12 @@ public final class SettingsController {
 		if(fxmlReady)configureOrganizationTypes();
 	}
 
-	private void configureCaseTeamRoles() {
+	private void manageParties(ActionEvent event,boolean roles) {
+        if(!requireAdminLookupManagement(roles ? "Case Party Roles" : "Case Affiliations") || caseService==null) return;
+        PartyCatalogEditor.open(settingsWindow(event),caseService,requireTenantId(),requireActorUserId(),roles,settingsLoadExecutor,()->{});
+    }
+
+    private void configureCaseTeamRoles() {
 		if(manageCaseTeamRolesButton!=null){ControlStyles.apply(manageCaseTeamRolesButton,ControlStyles.Purpose.SECONDARY,ControlStyles.Size.STANDARD);manageCaseTeamRolesButton.setDisable(caseService==null||appState==null||!appState.isAdmin());}
 	}
 
@@ -1024,7 +1034,9 @@ public final class SettingsController {
 				context && caseService != null, this::onManageCaseStatuses);
 		ControlAvailability.apply(manageLinkTypesButton, linkTypesRow,
 				context && caseService != null, this::onManageLinkTypes);
-		ControlAvailability.apply(manageCaseTeamRolesButton, caseTeamRolesRow,
+		ControlAvailability.apply(managePartyRoles,partyRolesRow,context && caseService!=null,e->manageParties(e,true));
+        ControlAvailability.apply(manageAffiliations,affiliationsRow,context && caseService!=null,e->manageParties(e,false));
+        ControlAvailability.apply(manageCaseTeamRolesButton, caseTeamRolesRow,
 				context && caseService != null, this::onManageCaseTeamRoles);
 		ControlAvailability.apply(manageCaseDateTypesButton, caseDatesRow,
 				context && caseService != null, this::onManageCaseDateTypes);

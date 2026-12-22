@@ -140,6 +140,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
         if(parties==null) throw new UnsupportedOperationException("Case participation requires a database gateway.");
         return parties;
     }
+    @Override public void configurePartyLookup(PartyAssignments.DefinitionChange change) { partyWriter().configure(change); }
     @Override public PartyAssignments.Catalog partyCatalog(int tenant,int actor) { return partyWriter().catalog(tenant,actor); }
     @Override public List<PartyAssignments.Entry> participants(PartyAssignments.Context context) { return partyWriter().list(context); }
     @Override public void changeParticipant(PartyAssignments.Change change) { partyWriter().change(change); }

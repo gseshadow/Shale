@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class PartyAssignmentContractTest {
     @Test void adapterReachesTenantWriter() throws Exception {
         String source=Files.readString(Path.of("src/main/java/com/shale/data/service/adapter/CaseServiceAdapter.java"));
-        for(String method:new String[]{"catalog(tenant,actor)","list(context)","change(change)"})
+        for(String method:new String[]{"configure(change)","catalog(tenant,actor)","list(context)","change(change)"})
             assertTrue(source.contains("partyWriter()."+method),"Missing production delegation for "+method);
     }
 

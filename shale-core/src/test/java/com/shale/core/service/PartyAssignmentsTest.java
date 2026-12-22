@@ -44,4 +44,11 @@ class PartyAssignmentsTest {
         assertThrows(IllegalArgumentException.class,()->new Participation(doctor,0,List.of(),null));
         assertThrows(IllegalArgumentException.class,()->new Participation(doctor,1,List.of(new Assignment(1,null),new Assignment(1,1L)),null));
     }
+
+    @Test void activeRoleMustHaveAnEntityType() {
+        assertThrows(IllegalArgumentException.class,()->new DefinitionChange(7,1,Lookup.ROLE,null,null,
+                "Caller","","#2563EB",5,true,false,false,null));
+        assertThrows(IllegalArgumentException.class,()->new DefinitionChange(7,1,Lookup.AFFILIATION,null,null,
+                "Neutral","","malformed",5,true,false,false,null));
+    }
 }

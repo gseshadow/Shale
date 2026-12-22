@@ -22,6 +22,23 @@ public final class PartyAssignments {
         }
     }
 
+    public enum Lookup { ROLE, AFFILIATION }
+    public record DefinitionChange(int tenant,int actor,Lookup type,Role previousRole,Side previousSide,
+            String name,String description,String color,int order,boolean active,boolean contacts,
+            boolean organizations,Long suggestion) {
+        public DefinitionChange {
+            Objects.requireNonNull(type);
+            name=Objects.requireNonNull(name).strip();
+            if(name.isEmpty() || name.length()>100 || description!=null && description.length()>1000)
+                throw new IllegalArgumentException("Enter a name of up to 100 characters and a description of up to 1000.");
+            if(color==null || !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Select a color.");
+            if(type==Lookup.ROLE && (previousSide!=null || active && !contacts && !organizations))
+                throw new IllegalArgumentException("Choose contacts or organizations.");
+            if(type==Lookup.AFFILIATION && (previousRole!=null || suggestion!=null))
+                throw new IllegalArgumentException("Invalid affiliation.");
+        }
+    }
+
     public enum Kind { CONTACT, ORGANIZATION }
 
     public record Entity(Kind kind,long id) {

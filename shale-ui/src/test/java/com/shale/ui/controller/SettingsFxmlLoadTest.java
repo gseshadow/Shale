@@ -116,7 +116,7 @@ final class SettingsFxmlLoadTest {
             assertNotNull(manageDictionary.getOnAction(), "The dictionary manager must be created only from the Manage action.");
 
             for (String rowId : List.of("customDictionaryRow", "caseStatusesRow", "practiceAreasRow",
-                    "linkTypesRow", "caseTeamRolesRow", "caseDatesRow", "requestFieldsRow",
+                    "linkTypesRow", "caseTeamRolesRow", "partyRolesRow", "affiliationsRow", "caseDatesRow", "requestFieldsRow",
                     "contactClassificationsRow", "organizationTypesRow", "userManagementRow")) {
                 SettingsManagementRow row = (SettingsManagementRow) loader.getNamespace().get(rowId);
                 assertEquals("Manage", row.getActionText(), rowId + " must visibly identify its popup action.");

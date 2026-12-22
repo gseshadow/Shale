@@ -370,7 +370,8 @@ public interface CaseServicePort {
 		public CaseTeamUpdateMember { membershipRowVer=copyRowVer(membershipRowVer); roleDefinitionIds=roleDefinitionIds==null?List.of():List.copyOf(roleDefinitionIds); }
 		@Override public byte[] membershipRowVer(){return copyRowVer(membershipRowVer);}
 	}
-	default PartyAssignments.Catalog partyCatalog(int tenant,int actor) { throw unsupportedCaseLinkOperation("partyCatalog"); }
+	default void configurePartyLookup(PartyAssignments.DefinitionChange change) { throw unsupportedCaseLinkOperation("configurePartyLookup"); }
+    default PartyAssignments.Catalog partyCatalog(int tenant,int actor) { throw unsupportedCaseLinkOperation("partyCatalog"); }
     default List<PartyAssignments.Entry> participants(PartyAssignments.Context context) { throw unsupportedCaseLinkOperation("participants"); }
     default void changeParticipant(PartyAssignments.Change change) { throw unsupportedCaseLinkOperation("changeParticipant"); }
 
