@@ -19,7 +19,7 @@ All boxes are pending. Use only an isolated full-stack environment with syntheti
 
 ## Navigation, storage and custody
 
-- [ ] Verify counts exclude deleted items and support several materials per request. Navigate both ways, clear the request filter and link/unlink. Confirm other case data never appears after rapid navigation or cancelling slow loads.
+- [ ] Verify counts exclude deleted items and support several materials per request. Open Linked Materials from Requests and link/unlink without leaving the tab. Confirm other case data never appears after rapid navigation or cancelling slow loads.
 - [ ] Check search by title, source, UUID and material number. Combine status, type, medium and location filters. Verify empty, retry, recent-first, large result pagination and long descriptions.
 - [ ] Create, edit, reorder and deactivate locations. Check duplicate active names, colors, classification, cross-tenant denial and historical display. Preserve unchanged inactive assignments without offering them as new choices.
 - [ ] Move, check out, send to reviewer, receive back, return, release, destroy and correct with reason. Check overdue indicator, immutable identifiers, recipient, tracking, notes, before/after snapshots and correction references across more than 100 events.
@@ -38,8 +38,19 @@ Use synthetic records and the updated API on an isolated system. Repeat in light
 - [ ] Add an independent material. Later create requests of other types in open, completed, cancelled and custom states. Find each by title, party, status or date. Exclude deleted, cross-case and cross-tenant records.
 - [ ] From a card and request detail choose Add / Link to material. Verify suggested fields. Change type, try an unavailable suggestion, switch requests and clear the selector. Save & Add Another must retain the actual selection. Verify unchanged status, completion date, follow-up and request type.
 - [ ] Edit the independent item and link it while changing the title. Reopen to check preselection. Edit only notes, replace, then clear. Verify source, receipt, location, type and custody history remain intact. Test an older client omitting association.
-- [ ] From Details use Link request, View request, Change request and Unlink request. Verify refreshed details, cards, both counts, filtered navigation and return paths without reopening Case View.
+- [ ] From Details use Link request, View request, Change request and Unlink request. Verify refreshed details, cards, both counts, linked windows and return paths without reopening Case View.
 - [ ] From a completed request search existing materials by number. Include returned items. Filter to unlinked only. Cancel replacement then confirm. Reject duplicate selection. Verify one inventory row, no fulfillment change and correct link audits.
 - [ ] Race a second editor and delete a target before save. Verify conflict or rejection without partial metadata. Inject audit failure on an isolated fixture and verify full rollback, including PHI entries. Confirm no false custody events.
 - [ ] Delay services. Open Add, Edit, Details, request-side Add, existing item picker, change request and Move. Check one immediately visible shell, progress, Close, disabled or absent Save, responsive UI and stable placement. Repeat rapid clicks. Cancel, switch case and log out with reads outstanding. Check no stale callbacks or orphan windows.
 - [ ] Fail one lookup, retry in place, and independently fail history. Confirm no automatic write retry on expired session or dropped response. Reconcile inventory before retrying an uncertain save.
+
+## Desktop card refinement
+
+Use synthetic records in Light and Dark, including a small window and high DPI.
+
+- [ ] Open Materials and check long titles, permanent numbers, type and custody indicators, source, receiver initials, storage, overdue date and permission-aware actions. Check keyboard operation and non-admin permissions.
+- [ ] Click Edit on linked and independent materials. Verify the title and Associated Request appear at the top. Link a different type or completed request, cancel a change, confirm another and explicitly unlink. Reopen after each save. Verify lookup failure or a stale version never clears a saved association.
+- [ ] Check existing contact and organization mini cards in Add, Edit, Details and transfer or return workflows. Check free text and historical snapshots retain their original meaning.
+- [ ] From a request card and its details open View Materials. Check Requests stays selected and the search, filters, scroll and request editor remain intact. Open a compact card with mouse or Enter. Close Details then Linked Materials and confirm focus returns in order.
+- [ ] In Link existing material, search and filter, move with arrow keys, skip Already linked, clear selection, cancel and confirm reassignment. Check the previous and new counts, returned materials and selection contrast. Check empty inventory, no matches, no unlinked items and all-linked states.
+- [ ] Add from Linked Materials, then unlink the last item in Details. Verify the linked window refreshes to an empty state. Delay and fail a load, retry, double-click, close while loading, change case and sign out. Check no duplicate, stale or orphaned windows.

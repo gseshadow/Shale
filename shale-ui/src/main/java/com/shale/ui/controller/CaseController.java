@@ -2488,7 +2488,7 @@ public class CaseController {
     private void clearInventory() {
         if (inventory != null) inventory.dispose();
         inventory = null;
-        caseMaterialRequestsTabController.integrate(null,null);
+        caseMaterialRequestsTabController.integrate(null);
         if (caseMaterialsContentHost != null) caseMaterialsContentHost.getChildren().clear();
     }
 
@@ -2537,10 +2537,8 @@ public class CaseController {
                 configureInventory(api);
                 inventory.ownerOverride=this::caseRequestsOwner;
                 inventory.afterReceipt=caseMaterialRequestsTabController::refresh;
-                caseMaterialRequestsTabController.integrate(inventory,id->{
-                    onSectionSelected("Materials",true);
-                    if(inventory!=null)inventory.filterRequest(id);
-                });
+                inventory.afterLink=caseMaterialRequestsTabController::refreshCounts;
+                caseMaterialRequestsTabController.integrate(inventory);
             });
         }
 		showRequestsSurface();

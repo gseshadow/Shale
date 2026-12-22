@@ -40,12 +40,19 @@ class MaterialWindows {
     boolean live(){return !disposed && active.getAsBoolean();}
 
     Sheet open(String heading){
-        if(!live())return null;
-        for(Stage existing:windows)if(existing.isShowing()){
+        return live()?open(heading,owner()):null;
+    }
+    Window owner(){
+        if(ownerOverride!=null)return ownerOverride.get();
+        return root.getScene()==null?null:root.getScene().getWindow();
+    }
+    Sheet open(String heading,Window parent){
+        if(!live()||(parent!=null&&!parent.isShowing()))return null;
+        for(Stage existing:windows)if(existing.isShowing()&&existing.getOwner()==parent){
             existing.toFront();
             return null;
         }
-        return new Sheet(heading);
+        return new Sheet(heading,parent);
     }
     record Lookup<T>(Supplier<T> read,Consumer<T> accept) {}
     private int generation;
@@ -146,15 +153,20 @@ class MaterialWindows {
         final VBox pinned=new VBox(4);
         final Label feedback=muted("");
         boolean busy;
-        Sheet(String heading){
-            stage=AppDialogs.createModalStage(ownerOverride==null?root.getScene().getWindow():ownerOverride.get(),heading);
+        final ScrollPane viewport=scroll(body);
+        Sheet(String heading){this(heading,owner());}
+        Sheet(String heading,Window parent){
+            stage=AppDialogs.createModalStage(parent,heading);
             windows.add(stage);
-            stage.setOnHidden(e->{cancelReads();windows.remove(stage);});
+            stage.setOnHidden(e->{
+                cancelReads();windows.remove(stage);
+                if(parent!=null&&parent.isShowing()&&live())parent.requestFocus();
+            });
             stage.setOnCloseRequest(e->{if(busy)e.consume();});
             body.setPadding(new javafx.geometry.Insets(12));body.setMinWidth(0);
             feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
             pinned.managedProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(pinned.getChildren()));
-            VBox layout=new VBox(6,scroll(body),feedback,pinned,footer);
+            VBox layout=new VBox(6,viewport,feedback,pinned,footer);
             footer.setPadding(new javafx.geometry.Insets(8));
             VBox.setVgrow(layout,Priority.ALWAYS);
             VBox shell=AppDialogs.createSecondaryWindowShell(stage,heading,()->{if(!busy)stage.close();},layout);
@@ -175,6 +187,7 @@ class MaterialWindows {
             pending.clear();
         }
         void loading(String text){
+            viewport.setVvalue(0);
             body.getChildren().setAll(new ProgressIndicator(),muted(text));
             pinned.getChildren().clear();
             feedback.setText("");

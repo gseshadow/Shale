@@ -640,3 +640,44 @@
     -fx-font-size: 11px;
     -fx-font-weight: 700;
 }
+
+/* Inventory pickers own selection. Keep the virtual cell itself neutral. */
+.material-card-list, .material-card-list .list-cell,
+.material-card-list .list-cell:filled:selected,
+.material-card-list:focused .list-cell:filled:selected {
+    -fx-background-color: transparent;
+    -fx-padding: 2 0 4 0;
+    -fx-text-fill: -shale-color-text-primary;
+}
+.material-card-list .list-cell:filled:hover .material-item-card,
+.material-item-card.shale-entity-card-clickable:hover {
+    -fx-background-color: -shale-color-card-hover-surface;
+    -fx-cursor: hand;
+}
+.material-card-list:focused .list-cell:focused .material-item-card,
+.material-item-card.shale-entity-card-clickable:focused {
+    -fx-border-color: -shale-color-primary-accent;
+}
+.material-card-list .list-cell:filled:selected .material-item-card,
+.material-card-list .list-cell:filled:selected:hover .material-item-card {
+    -fx-background-color: -shale-color-selection;
+    -fx-border-color: -shale-color-primary-accent;
+    -fx-border-width: 2;
+}
+.material-card-list .list-cell:filled .material-item-card.material-already-linked {
+    -fx-opacity: 0.86;
+    -fx-cursor: default;
+    -fx-effect: null;
+    -fx-background-color: -shale-color-section-surface;
+}
+.material-card-list .material-item-card:disabled { -fx-opacity: 0.78; }
+.material-request-choice {
+    -fx-background-color: -shale-color-section-surface;
+    -fx-background-radius: 8;
+    -fx-padding: 10;
+}
+.material-card-list .list-cell:filled:selected .material-request-choice {
+    -fx-background-color: -shale-color-selection;
+    -fx-border-color: -shale-color-primary-accent;
+    -fx-border-radius: 8;
+}

@@ -37,7 +37,7 @@ Stacked on [#2031](https://github.com/gseshadow/Shale/pull/2031), which depends 
 - [x] Add / Link to material from non-deleted request cards and details, including title, type, source and relevant date prefill.
 - [x] Optional explicit fulfillment, version checks, retry token, transactional request history, timeline and audits.
 - [x] Save & Add Another retains request context. Full fulfillment requires a final Save.
-- [x] Grouped counts, linked search, clear filter and return navigation.
+- [x] Grouped counts and request-owned Linked Materials with nested details.
 - [x] Synthetic JavaFX renders and automated regression coverage.
 - [ ] Isolated SQL Server verification including application-level access, RLS inventory and rollback evidence.
 - [ ] Manual acceptance with enrolled desktops and synthetic fixtures.
@@ -65,12 +65,17 @@ Off-screen renders with synthetic data. These show the JavaFX components without
 
 | Surface | Light | Dark |
 |---|---|---|
-| Requests | [Light](../docs/previews/materials-requests-LIGHT.png) | [Dark](../docs/previews/materials-requests-DARK.png) |
-| Edit Material | [Light](../docs/previews/materials-edit-LIGHT.png) | [Dark](../docs/previews/materials-edit-DARK.png) |
-| Link existing material | [Light](../docs/previews/materials-picker-LIGHT.png) | [Dark](../docs/previews/materials-picker-DARK.png) |
+| Full cards | [Light](../docs/previews/materials-integrated-LIGHT.png) | [Dark](../docs/previews/materials-integrated-DARK.png) |
+| Linked Materials and compact cards | [Light](../docs/previews/materials-linked-LIGHT.png) | [Dark](../docs/previews/materials-linked-DARK.png) |
+| Nested material details | [Light](../docs/previews/materials-linked-detail-LIGHT.png) | [Dark](../docs/previews/materials-linked-detail-DARK.png) |
+| Existing picker with selected and already-linked cards | [Light](../docs/previews/materials-picker-LIGHT.png) | [Dark](../docs/previews/materials-picker-DARK.png) |
+| Edit with no request | [Light](../docs/previews/materials-edit-unlinked-LIGHT.png) | [Dark](../docs/previews/materials-edit-unlinked-DARK.png) |
+| Edit with linked request and organization | [Light](../docs/previews/materials-edit-linked-LIGHT.png) | [Dark](../docs/previews/materials-edit-linked-DARK.png) |
+| Search and select a request | [Light](../docs/previews/materials-edit-selector-LIGHT.png) | [Dark](../docs/previews/materials-edit-selector-DARK.png) |
+| Edit after changing request | [Light](../docs/previews/materials-edit-changed-LIGHT.png) | [Dark](../docs/previews/materials-edit-changed-DARK.png) |
+| Add Material | [Light](../docs/previews/materials-receipt-LIGHT.png) | [Dark](../docs/previews/materials-receipt-DARK.png) |
+| Request actions | [Light](../docs/previews/materials-requests-LIGHT.png) | [Dark](../docs/previews/materials-requests-DARK.png) |
 | Loading | [Light](../docs/previews/materials-loading-LIGHT.png) | [Dark](../docs/previews/materials-loading-DARK.png) |
-| Receipt | [Light](../docs/previews/materials-receipt-LIGHT.png) | [Dark](../docs/previews/materials-receipt-DARK.png) |
-| Narrow Materials list | [Light](../docs/previews/materials-integrated-LIGHT.png) | [Dark](../docs/previews/materials-integrated-DARK.png) |
 
 ## Deferred
 

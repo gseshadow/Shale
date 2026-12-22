@@ -17,6 +17,24 @@ import static com.shale.ui.controller.CaseMaterialItemsTabController.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaterialInventoryUiTest {
+    static javafx.scene.input.KeyEvent key(javafx.scene.input.KeyCode code){
+        return new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED,"","",code,false,false,false,false);
+    }
+    static Button button(javafx.scene.Node node,String name){
+        return node.lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .filter(b->name.equals(b.getText())).findFirst().orElseThrow();
+    }
+    static boolean has(javafx.scene.Node node,String text){
+        return node.lookupAll(".label").stream().anyMatch(l->l instanceof Label label&&label.getText()!=null&&label.getText().contains(text));
+    }
+    static MaterialItemSummaryDto sample(int n,Long request){
+        var m=example(n);
+        var card=new MaterialItemSummaryDto.Card(n==1?"#24886B":"#4575B9","Example Regional Health Services and Outpatient Rehabilitation Center",
+            "Records room","Shelf B",null,null,request==null?null:request==17?"April treatment records":"Prior treatment",null,"#24886B",5,null,8);
+        return new MaterialItemSummaryDto(m.id(),m.publicId(),1,3,request,n==1?5:4,n==1?"Imaging":"Medical records",null,
+            m.format(),n==3?"Expert review packet with supplemental laboratory reports and specialist correspondence":m.name(),
+            2,"Alex Morgan",m.receivedAt(),"COMPLETE",1,null,null,m.custodyStatus(),null,new byte[8],card);
+    }
     static MaterialItemSummaryDto example(int index){
         String[] names={"Medical records • April visit.pdf","Diagnostic imaging CD","Original records — archive box",
             "Expert review packet","Signed records","Returned imaging films","Long specimen description ".repeat(16)};
@@ -49,7 +67,7 @@ class MaterialInventoryUiTest {
             var title=value("Example");var quantity=value(3);var pages=value(40);var files=value(2);
             var description=notes("Example");var request=new ComboBox<String>();request.setValue("Old request");
             var copy=new ComboBox<String>();copy.setValue("ORIGINAL");
-            clearItemFields(title,description,value("Box"),value("Good"),pages,files,quantity,request,new ComboBox<>(),
+            clearItemFields(title,description,value("Box"),value("Good"),pages,files,quantity,request.valueProperty(),new ComboBox<>(),
                 new DatePicker(),new DatePicker(),new ComboBox<>(),copy);
             assertEquals("",title.getText());assertEquals("",description.getText());assertEquals("1",quantity.getText());
             assertEquals("",pages.getText());assertEquals("",files.getText());assertNull(request.getValue());
@@ -111,8 +129,7 @@ class MaterialInventoryUiTest {
                 var request=new com.shale.core.dto.MaterialRequestSummaryDto(17,1,3,4,"Medical records",null,"#4575B9",
                     "April treatment records",2,"Alex Morgan","#24886B",null,null,null,null,null,null,null,
                     "Example Clinic","EMAIL",LocalDateTime.of(2026,4,12,10,0),"REQUESTED",null,null,null,null,new byte[8]);
-                var selected=new java.util.concurrent.atomic.AtomicLong();
-                requests.integrate(ui,selected::set);
+                requests.integrate(ui);
                 requests.counts=Map.of(17L,2);
                 var panel=(VBox)requests.view();
                 requests.render(new CaseMaterialRequestsTabController.RequestListData(List.of(request),List.of(),List.of(),List.of()));
@@ -139,11 +156,18 @@ class MaterialInventoryUiTest {
                     null,null,new byte[8]);
                 var edit=ui.receiptForm(ui.new Sheet("Edit Material"),item,types,null);
                 var picker=ui.new Sheet("Link existing material");
-                ui.existingForm(picker,request,List.of(example(1),example(5),example(3)));
+                ui.existingForm(picker,MaterialItemWindowsTest.request(17),List.of(sample(1,18L),sample(5,17L),sample(3,null)));
+                var inventory=(ListView<?>)picker.body.lookup("#existing-materials");
+                var link=(Button)picker.footer.getChildren().getFirst();
+                assertTrue(link.isDisabled());
+                inventory.getSelectionModel().select(1);
+                assertNull(inventory.getSelectionModel().getSelectedItem());
+                inventory.getSelectionModel().select(0);
+                assertFalse(link.isDisabled());
                 var loading=ui.new Sheet("Add Material");
                 loading.loading("Loading material and request choices...");
                 for(var sheet:List.of(edit,picker,loading))state.register(sheet.stage.getScene());
-                assertEquals(request,((ComboBox<?>)edit.body.lookup("#associated-request")).getValue());
+                assertTrue(has(edit.body.lookup("#associated-request"),request.title()));
                 assertEquals(types.get(1),((ComboBox<?>)edit.body.lookup("#receipt-type")).getValue());
                 assertTrue(CaseMaterialRequestsTabController.eligible(closed));
                 var receiptScene=form.stage.getScene();
@@ -151,6 +175,10 @@ class MaterialInventoryUiTest {
                 for(var theme:Theme.values()){
                     state.setActiveTheme(theme);panel.applyCss();panel.layout();
                     receiptScene.getRoot().applyCss();receiptScene.getRoot().layout();
+                    picker.stage.getScene().getRoot().applyCss();
+                    picker.stage.getScene().getRoot().layout();
+                    inventory.requestLayout();
+                    picker.stage.getScene().getRoot().layout();
                     if(Boolean.getBoolean("materials.previews")){
                         write(scene.snapshot(null),"requests-"+theme);
                         write(edit.stage.getScene().snapshot(null),"edit-"+theme);
@@ -159,6 +187,11 @@ class MaterialInventoryUiTest {
                         write(receiptScene.snapshot(null),"receipt-"+theme);
                     }
                 }
+                inventory.fireEvent(key(javafx.scene.input.KeyCode.DOWN));
+                assertEquals(2,inventory.getSelectionModel().getSelectedIndex());
+                inventory.getSelectionModel().clearSelection();
+                assertTrue(link.isDisabled());
+                inventory.getSelectionModel().select(0);inventory.scrollTo(0);
                 assertEquals(request.title(),((TextField)form.body.lookup("#receipt-title")).getText());
                 assertEquals("Example Clinic",((TextField)form.body.lookup("#receipt-source")).getText());
                 assertEquals(LocalDate.now(),((DatePicker)form.body.lookup("#receipt-date")).getValue());
@@ -166,26 +199,29 @@ class MaterialInventoryUiTest {
                 assertEquals("UNCHANGED",choice.getValue().toString());
                 choice.getSelectionModel().selectLast();
                 assertTrue(form.footer.getChildren().get(1).isDisabled());
-                var selector=(ComboBox<?>)form.body.lookup("#associated-request");
+                var selector=(ListView<?>)form.body.lookup("#request-options");
                 var kind=(ComboBox<?>)form.body.lookup("#receipt-type");
-                assertEquals(request,selector.getValue());
+                button(form.body,"Change request").fire();
+                assertEquals(request,selector.getSelectionModel().getSelectedItem());
                 assertFalse(kind.isDisabled());
                 kind.getSelectionModel().selectLast();
                 selector.getSelectionModel().selectLast();
-                assertEquals(closed,selector.getValue());
+                button(form.body,"Use request").fire();
+                assertTrue(has(form.body.lookup("#associated-request"),closed.title()));
                 assertEquals(types.get(1),kind.getValue());
                 assertTrue(choice.isDisabled());
                 assertEquals("UNCHANGED",choice.getValue().toString());
-                selector.setValue(null);
+                button(form.body,"Unlink request").fire();
+                assertTrue(has(form.body,"No request linked"));
                 assertEquals(types.get(1),kind.getValue());
                 var inactive=ui.receiptForm(ui.new Sheet("Add Material"),null,types,closed);
                 assertFalse(inactive.body.lookup("#receipt-type").isDisabled());
                 assertEquals("Save",((Button)inactive.footer.getChildren().getFirst()).getText());
                 var bar=requests.inventoryActions(request,null);
                 assertEquals("Add / Link to material",((Button)bar.getChildren().getFirst()).getText());
-                ((Button)bar.getChildren().getLast()).fire();
-                assertEquals(17,selected.get());
+                assertEquals("View Materials (2)",((Button)bar.getChildren().getLast()).getText());
                 requests.replaceCounts(Map.of(18L,1));
+                assertEquals(1,bar.getChildren().size());
                 assertEquals(1,requests.inventoryActions(request,null).getChildren().size());
                 var reassigned=requests.inventoryActions(closed,null);
                 assertEquals("View Materials (1)",((Button)reassigned.getChildren().getLast()).getText());
@@ -283,7 +319,7 @@ class MaterialInventoryUiTest {
         }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
     }
 
-    private static void write(WritableImage image,String theme)throws Exception{
+    static void write(WritableImage image,String theme)throws Exception{
         int w=(int)image.getWidth(),h=(int)image.getHeight();
         var output=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++)output.setRGB(x,y,image.getPixelReader().getArgb(x,y));
