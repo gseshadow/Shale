@@ -69,7 +69,8 @@ final class MaterialItemDaoPhase3ContractTest {
         assertTrue(DAO.contains("validateMaterialType"));
         assertTrue(DAO.contains("masked by tenant override"));
         assertTrue(DAO.contains("validateRequest"));
-        assertTrue(DAO.contains("Material item type is not compatible"));
+        assertTrue(DAO.contains("FROM dbo.MaterialRequests WITH (HOLDLOCK) WHERE Id=? AND ShaleClientId=? AND CaseId=? AND IsDeleted=0"));
+        assertFalse(DAO.contains("Material item type is not compatible"));
         assertTrue(DAO.contains("validateExternalLink"));
         assertTrue(DAO.contains("EXISTS (SELECT 1 FROM dbo.CaseLinks"));
         assertTrue(DAO.contains("validateSource"));

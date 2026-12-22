@@ -75,6 +75,7 @@ final class MaterialRequestDaoPhase2ContractTest {
         assertTrue(receipt.contains("UPDATE dbo.MaterialRequests SET Status"));
         assertTrue(receipt.contains("AND RowVer=? AND IsDeleted=0"));
         assertTrue(receipt.contains("appendStatusUpdate(con,"));
+        assertFalse(receipt.contains("c.materialTypeId()"));
         assertFalse(DAO.replace(receipt,"").contains("UPDATE dbo.MaterialRequests SET Status"));
         assertTrue(DAO.contains("UPDATE dbo.MaterialRequests SET IsDeleted=1"));
         assertFalse(DAO.contains("INSERT dbo.MaterialRequestFollowUps"));

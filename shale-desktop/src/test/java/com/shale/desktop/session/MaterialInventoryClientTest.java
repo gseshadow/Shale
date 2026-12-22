@@ -28,6 +28,18 @@ class MaterialInventoryClientTest {
         }finally{server.stop(0);}
     }
 
+    @Test void omittedClearAndReplaceHaveDistinctWireShapes(){
+        var json=MaterialInventoryClient.JSON;
+        var old=json.fromJson("{\"materialItemId\":7}",UpdateMaterialItemCommand.class);
+        assertNull(old.association());
+        for(Long id:java.util.Arrays.asList(null,17L)){
+            var command=new UpdateMaterialItemCommand(1,2,3,7,4,"PAPER","Synthetic",null,null,null,"Clinic",
+                null,null,"UNKNOWN",1,null,null,null,new byte[8],"COPY",new RequestAssociation(id));
+            var decoded=json.fromJson(json.toJson(command),UpdateMaterialItemCommand.class);
+            assertEquals(command.association(),decoded.association());
+        }
+    }
+
     @Test void staleWriteTokenAndReturnDateSurviveDesktopJson(){
         var command=new Transfer(1,2,3,4,"CHECKED_OUT",5,null,null,null,LocalDate.of(2030,1,1),null,new byte[]{1,2,3});
         var json=MaterialInventoryClient.JSON.toJson(command);

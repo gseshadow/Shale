@@ -65,7 +65,21 @@ public interface MaterialItemServicePort {
             if(sourceContactId==null && sourceOrganizationId==null && (sourceText==null || sourceText.isBlank())) sourceText="Unknown";
         }
     }
-    record UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer, String copyKind) {
+    /** Omitted change preserves the association. An explicit object with a null id clears it. */
+    record RequestAssociation(Long requestId) {}
+
+    static boolean terminalReceipt(String status) {
+        if (status == null) return false;
+        return switch (status.strip().toUpperCase(java.util.Locale.ROOT).replace(' ', '_')) {
+            case "CLOSED", "CANCELLED", "CANCELED", "FULLY_RECEIVED", "COMPLETED", "FULFILLED" -> true;
+            default -> false;
+        };
+    }
+
+    record UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer, String copyKind, RequestAssociation association) {
+        public UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer, String copyKind) {
+            this(shaleClientId, actorUserId, caseId, materialItemId, materialTypeId, format, name, description, sourceContactId, sourceOrganizationId, sourceText, relevantStartDate, relevantEndDate, completeness, quantityCount, pageCount, fileCount, physicalCondition, expectedRowVer, copyKind, null);
+        }
         public UpdateMaterialItemCommand(int shaleClientId, int actorUserId, long caseId, long materialItemId, int materialTypeId, String format, String name, String description, Integer sourceContactId, Integer sourceOrganizationId, String sourceText, LocalDate relevantStartDate, LocalDate relevantEndDate, String completeness, Integer quantityCount, Integer pageCount, Integer fileCount, String physicalCondition, byte[] expectedRowVer) {
             this(shaleClientId, actorUserId, caseId, materialItemId, materialTypeId, format, name, description, sourceContactId, sourceOrganizationId, sourceText, relevantStartDate, relevantEndDate, completeness, quantityCount, pageCount, fileCount, physicalCondition, expectedRowVer, null);
         }

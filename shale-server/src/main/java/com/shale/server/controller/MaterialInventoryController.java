@@ -106,7 +106,7 @@ public final class MaterialInventoryController {
     public MaterialItemDetailDto updateMaterialItem(@PathVariable("caseId") long caseId,@RequestBody UpdateMaterialItemCommand c) {
         int tenant=authorize(caseId);
         return materials.updateMaterialItem(new UpdateMaterialItemCommand(tenant,session.requireUserId(),caseId,
-            c.materialItemId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.physicalCondition(), c.expectedRowVer(), c.copyKind()));
+            c.materialItemId(), c.materialTypeId(), c.format(), c.name(), c.description(), c.sourceContactId(), c.sourceOrganizationId(), c.sourceText(), c.relevantStartDate(), c.relevantEndDate(), c.completeness(), c.quantityCount(), c.pageCount(), c.fileCount(), c.physicalCondition(), c.expectedRowVer(), c.copyKind(), c.association()));
     }
 
     @PostMapping("/changeMaterialItemLocation")

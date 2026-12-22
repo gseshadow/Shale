@@ -123,7 +123,29 @@ class MaterialInventoryUiTest {
                     new com.shale.core.dto.RequestStatusDto(30,1,"partially_received","In progress",1,true,false),
                     new com.shale.core.dto.RequestStatusDto(31,1,"fully_received","Done",2,true,false));
                 ui.users=List.of(new com.shale.ui.services.CaseTaskService.AssignableUserOption(2,"Alex Morgan","#24886B"));
-                var form=ui.receiptForm(null,List.of(new com.shale.core.dto.MaterialTypeDto(4,null,null,"Medical records",null,"#4575B9",0)),request);
+                var closed=new com.shale.core.dto.MaterialRequestSummaryDto(18,1,3,99,"Other",null,null,
+                    "Prior treatment",2,"Alex Morgan",null,null,null,null,null,null,null,null,
+                    "Example Hospital","EMAIL",LocalDateTime.of(2026,3,1,10,0),"CANCELLED",null,null,null,null,new byte[8]);
+                ui.requestRows=List.of(request,closed);
+                var types=List.of(new com.shale.core.dto.MaterialTypeDto(4,null,null,"Medical records",null,"#4575B9",0),
+                    new com.shale.core.dto.MaterialTypeDto(5,null,null,"Imaging",null,"#24886B",1));
+                var form=ui.receiptForm(ui.new Sheet("Add Material"),null,types,request);
+                var item=new com.shale.core.dto.MaterialItemDetailDto(
+                    1843L,null,null,null,null,null,null,null,null,null,
+                    null,1,3L,17L,request.title(),5,"Imaging",null,"CD_DVD","Diagnostic imaging CD",
+                    null,null,null,null,null,"Example Clinic",2,null,null,null,
+                    null,"COMPLETE",1,null,null,null,null,null,null,"RETURNED",
+                    null,null,null,null,null,null,null,null,null,2,
+                    null,null,new byte[8]);
+                var edit=ui.receiptForm(ui.new Sheet("Edit Material"),item,types,null);
+                var picker=ui.new Sheet("Link existing material");
+                ui.existingForm(picker,request,List.of(example(1),example(5),example(3)));
+                var loading=ui.new Sheet("Add Material");
+                loading.loading("Loading material and request choices...");
+                for(var sheet:List.of(edit,picker,loading))state.register(sheet.stage.getScene());
+                assertEquals(request,((ComboBox<?>)edit.body.lookup("#associated-request")).getValue());
+                assertEquals(types.get(1),((ComboBox<?>)edit.body.lookup("#receipt-type")).getValue());
+                assertTrue(CaseMaterialRequestsTabController.eligible(closed));
                 var receiptScene=form.stage.getScene();
                 state.register(receiptScene);
                 for(var theme:Theme.values()){
@@ -131,6 +153,9 @@ class MaterialInventoryUiTest {
                     receiptScene.getRoot().applyCss();receiptScene.getRoot().layout();
                     if(Boolean.getBoolean("materials.previews")){
                         write(scene.snapshot(null),"requests-"+theme);
+                        write(edit.stage.getScene().snapshot(null),"edit-"+theme);
+                        write(picker.stage.getScene().snapshot(null),"picker-"+theme);
+                        write(loading.stage.getScene().snapshot(null),"loading-"+theme);
                         write(receiptScene.snapshot(null),"receipt-"+theme);
                     }
                 }
@@ -141,13 +166,123 @@ class MaterialInventoryUiTest {
                 assertEquals("UNCHANGED",choice.getValue().toString());
                 choice.getSelectionModel().selectLast();
                 assertTrue(form.footer.getChildren().get(1).isDisabled());
+                var selector=(ComboBox<?>)form.body.lookup("#associated-request");
+                var kind=(ComboBox<?>)form.body.lookup("#receipt-type");
+                assertEquals(request,selector.getValue());
+                assertFalse(kind.isDisabled());
+                kind.getSelectionModel().selectLast();
+                selector.getSelectionModel().selectLast();
+                assertEquals(closed,selector.getValue());
+                assertEquals(types.get(1),kind.getValue());
+                assertTrue(choice.isDisabled());
+                assertEquals("UNCHANGED",choice.getValue().toString());
+                selector.setValue(null);
+                assertEquals(types.get(1),kind.getValue());
+                var inactive=ui.receiptForm(ui.new Sheet("Add Material"),null,types,closed);
+                assertFalse(inactive.body.lookup("#receipt-type").isDisabled());
+                assertEquals("Save",((Button)inactive.footer.getChildren().getFirst()).getText());
                 var bar=requests.inventoryActions(request,null);
-                assertEquals("Receive Materials",((Button)bar.getChildren().getFirst()).getText());
+                assertEquals("Add / Link to material",((Button)bar.getChildren().getFirst()).getText());
                 ((Button)bar.getChildren().getLast()).fire();
                 assertEquals(17,selected.get());
+                requests.replaceCounts(Map.of(18L,1));
+                assertEquals(1,requests.inventoryActions(request,null).getChildren().size());
+                var reassigned=requests.inventoryActions(closed,null);
+                assertEquals("View Materials (1)",((Button)reassigned.getChildren().getLast()).getText());
             }finally{ui.dispose();}
         });
     }
+    @Test void replacementNeedsConsentAndDuplicateIsNeverSubmitted(){
+        var m=example(5);
+        assertTrue(allowLink(m,17,()->fail("Independent material")));
+        var linked=new MaterialItemSummaryDto(m.id(),m.publicId(),1,3,19L,5,"Imaging",null,m.format(),m.name(),
+            2,"Alex",m.receivedAt(),"COMPLETE",1,null,null,"RETURNED",null,new byte[8],m.card());
+        assertFalse(allowLink(linked,19,()->fail("Duplicate")));
+        assertFalse(allowLink(linked,17,()->false));
+        assertTrue(allowLink(linked,17,()->true));
+    }
+
+    @Test void loadingIsVisibleCancellableAndSingleInstance() throws Exception{
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var cancelled=new java.util.concurrent.CountDownLatch(1);
+        var callbacks=new java.util.concurrent.atomic.AtomicInteger();
+        var ui=JavaFxTestSupport.runAndWait(()->{
+            var w=new MaterialWindows(null,1,2);new Scene(w.root);
+            var sheet=w.open("Edit Material");
+            sheet.start("Loading",callbacks::incrementAndGet,new MaterialWindows.Lookup<>(()->{
+                entered.countDown();
+                try{new java.util.concurrent.CountDownLatch(1).await();}
+                catch(InterruptedException expected){cancelled.countDown();}
+                return true;
+            },v->callbacks.incrementAndGet()));
+            assertTrue(sheet.stage.isShowing());
+            assertInstanceOf(ProgressIndicator.class,sheet.body.getChildren().getFirst());
+            assertEquals(1,sheet.footer.getChildren().size());
+            assertNull(w.open("Edit Material"));
+            return w;
+        });
+        try{
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(ui::dispose);
+            assertTrue(cancelled.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(ui.worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->assertEquals(0,callbacks.get()));
+        }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
+    @Test void logoutClosesLoadingStageAndDiscardsLateResults() throws Exception{
+        var state=new com.shale.ui.state.AppState();
+        state.setUserId(2);state.setShaleClientId(1);
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var hidden=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var rendered=new java.util.concurrent.atomic.AtomicBoolean();
+        var ui=JavaFxTestSupport.runAndWait(()->{
+            var w=new MaterialWindows(null,1,2);new Scene(w.root);
+            w.watchSession(state,()->true);
+            var sheet=w.open("Material details");
+            sheet.stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->hidden.countDown());
+            sheet.start("Loading",()->rendered.set(true),new MaterialWindows.Lookup<>(()->{
+                entered.countDown();
+                try{release.await();}catch(InterruptedException ignored){}
+                return true;
+            },v->rendered.set(true)));
+            return w;
+        });
+        try{
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            state.clear();
+            assertTrue(hidden.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(ui.worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->assertFalse(rendered.get()));
+        }finally{release.countDown();JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
+    @Test void failedLookupRetriesInSameStage() throws Exception{
+        var retry=new java.util.concurrent.CountDownLatch(1);
+        var ready=new java.util.concurrent.CountDownLatch(1);
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var ui=JavaFxTestSupport.runAndWait(()->{var w=new MaterialWindows(null,1,2);new Scene(w.root);return w;});
+        try{
+            var s=JavaFxTestSupport.runAndWait(()->{
+                var sheet=ui.open("Add Material");
+                sheet.footer.getChildren().addListener((javafx.beans.InvalidationListener)o->{
+                    if(sheet.footer.getChildren().stream().anyMatch(n->n instanceof Button b&&b.getText().equals("Retry")))retry.countDown();
+                });
+                sheet.start("Loading",ready::countDown,new MaterialWindows.Lookup<>(()->{
+                    if(calls.incrementAndGet()==1)throw new IllegalStateException();
+                    return true;
+                },v->{}));
+                return sheet;
+            });
+            assertTrue(retry.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->((Button)s.footer.getChildren().getFirst()).fire());
+            assertTrue(ready.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            JavaFxTestSupport.runAndWait(()->assertTrue(s.stage.isShowing()));
+            assertEquals(2,calls.get());
+        }finally{JavaFxTestSupport.runAndWait(ui::dispose);}
+    }
+
     private static void write(WritableImage image,String theme)throws Exception{
         int w=(int)image.getWidth(),h=(int)image.getHeight();
         var output=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);

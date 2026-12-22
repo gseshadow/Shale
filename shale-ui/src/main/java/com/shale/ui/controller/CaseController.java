@@ -2522,6 +2522,10 @@ public class CaseController {
 	private void configureInventory(com.shale.core.service.MaterialItemServicePort api) {
         inventory = new CaseMaterialItemsTabController(api, materialRequestService, caseMaterialRequestsTabController,
                 caseTaskService, caseService, caseId.longValue(), appState.getShaleClientId(), appState.getUserId(), appState.isAdmin());
+        var scoped=inventory;
+        inventory.watchSession(appState,()->inventory==scoped && caseId!=null && caseId.longValue()==scoped.cid
+            && appState!=null && Objects.equals(appState.getUserId(),scoped.actor)
+            && Objects.equals(appState.getShaleClientId(),scoped.tenant));
         inventory.openUser=onOpenUser;
         inventory.openContact=onOpenContact;
         inventory.openOrganization=onOpenOrganization;

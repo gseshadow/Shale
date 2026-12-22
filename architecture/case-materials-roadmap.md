@@ -34,7 +34,7 @@ The search read audit covers sensitive card previews, source and holder text. De
 
 Stacked on [#2031](https://github.com/gseshadow/Shale/pull/2031), which depends on [#2030](https://github.com/gseshadow/Shale/pull/2030). Keep both dependencies until their changes are present on codex/latest. Review each PR independently. Retarget #2031 after #2030 merges, then retarget the integration PR after #2031 merges. Check ancestry and rerun tests after each retarget.
 
-- [x] Receive Materials from eligible request cards and detail, including title, type, source and relevant date prefill.
+- [x] Add / Link to material from non-deleted request cards and details, including title, type, source and relevant date prefill.
 - [x] Optional explicit fulfillment, version checks, retry token, transactional request history, timeline and audits.
 - [x] Save & Add Another retains request context. Full fulfillment requires a final Save.
 - [x] Grouped counts, linked search, clear filter and return navigation.
@@ -51,6 +51,14 @@ Stacked on [#2031](https://github.com/gseshadow/Shale/pull/2031), which depends 
 | Manual acceptance | Pending [consolidated checklist](../docs/case-materials-acceptance.md) |
 | Production | Not deployed. [Deployment and recovery runbook](../docs/case-materials-deployment.md) |
 
+## Independent associations
+
+- [x] Searchable Add, Edit and Details request choices across types and statuses.
+- [x] Single-save metadata and association update, optimistic locking and transactional audit.
+- [x] Request-side creation and linking, including confirmation on replacement.
+- [x] Immediate modal shell with background lookups, cancel, retry and stale callback protection.
+- [ ] Verify deployed API compatibility, SQL rollback, concurrent clients and manual slow-network behavior using the [acceptance checklist](../docs/case-materials-acceptance.md).
+
 ## Integrated JavaFX previews
 
 Off-screen renders with synthetic data. These show the JavaFX components without an authenticated server session.
@@ -58,6 +66,9 @@ Off-screen renders with synthetic data. These show the JavaFX components without
 | Surface | Light | Dark |
 |---|---|---|
 | Requests | [Light](../docs/previews/materials-requests-LIGHT.png) | [Dark](../docs/previews/materials-requests-DARK.png) |
+| Edit Material | [Light](../docs/previews/materials-edit-LIGHT.png) | [Dark](../docs/previews/materials-edit-DARK.png) |
+| Link existing material | [Light](../docs/previews/materials-picker-LIGHT.png) | [Dark](../docs/previews/materials-picker-DARK.png) |
+| Loading | [Light](../docs/previews/materials-loading-LIGHT.png) | [Dark](../docs/previews/materials-loading-DARK.png) |
 | Receipt | [Light](../docs/previews/materials-receipt-LIGHT.png) | [Dark](../docs/previews/materials-receipt-DARK.png) |
 | Narrow Materials list | [Light](../docs/previews/materials-integrated-LIGHT.png) | [Dark](../docs/previews/materials-integrated-DARK.png) |
 

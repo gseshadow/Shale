@@ -41,7 +41,8 @@ final class CaseMaterialsPhase4UiContractTest {
     assertTrue(refresh.contains("listMaterialItems(cid,tenant)"));
     assertFalse(refresh.contains("listMaterialRequests"));
     assertTrue(MAT.contains("requests.listMaterialRequests(cid,tenant)"));
-    assertTrue(MAT.contains("Material request choices could not be loaded"));
+    assertTrue(MAT.contains("new Lookup<>(this::allRequests"));
+    assertTrue(read("src/main/java/com/shale/ui/controller/MaterialWindows.java").contains("Could not load this window"));
   }
 
   @Test void requestTabSupportsEditableRequestsWhileCaseMaterialsStillUseItemForms() {
