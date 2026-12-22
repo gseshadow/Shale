@@ -57,7 +57,7 @@ read. Current-session logout does not publish because local logout already detac
 Delivery and receipt are transport behavior and create no audit rows.
 
 Desktop handlers exist only for a successfully enrolled durable server session; JDBC-only compatibility mode has
-no fake subscription. A matching event calls the bounded authoritative `/api/sessions` read. A 401 can trigger protected
+no fake subscription. A matching event calls the bounded authoritative `/api/sessions` read. A matching hint bypasses retry backoff and coalesces into one follow-up if validation is already running. Only an explicit server security marker confirms administrative or security revocation. A generic 401 can trigger protected
 recovery. A 403 denies access. Neither alone proves administrator action. Unknown results pause
 new enrolled desktop JDBC and bearer acquisition pending validation. Tenant/session mismatches and stale login generations are discarded. An in-flight guard coalesces
 duplicates; out-of-order hints merely cause another authoritative read. On reconnect, the desktop revalidates the
