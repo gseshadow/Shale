@@ -106,7 +106,7 @@ class DesktopRememberedRecoveryTest {
                 var wake=old.expiresAt().plusSeconds(8*3600);
                 f.forced=status;
                 f.lifecycle.check(old,11,1,()->fail("temporary failure ended session"),wake);
-                assertTrue(f.store.value.startsWith("v1\\n"));
+                assertTrue(f.store.value.startsWith("v1\n"));
                 assertTrue(f.lifecycle.session().bearerToken().isEmpty());
                 f.lifecycle.check(old,11,1,()->fail(),wake.plusSeconds(1));
                 assertEquals(3,f.requests.get(),"backoff must suppress reconnect bursts");
