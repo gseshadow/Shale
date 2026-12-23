@@ -10,6 +10,7 @@ SELECT DB_NAME() AS DatabaseName, compatibility_level, state_desc, is_read_only,
        HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','BACKUP DATABASE') AS CanBackup
 FROM sys.databases WHERE database_id=DB_ID();
 
+SELECT OBJECT_ID('dbo.ParticipantRelease') AS ExistingReleaseCheckpoint;
 -- Effective permissions of THIS principal. Catalog additionally checks db_owner and unset tenant.
 SELECT permission_name,HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE',permission_name) AS Allowed
 FROM (VALUES ('CREATE TABLE'),('CREATE VIEW'),('ALTER ANY SECURITY POLICY'),('VIEW DEFINITION')) v(permission_name);

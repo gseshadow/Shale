@@ -44,6 +44,9 @@ SELECT e.EntityType AS MissingAuditType FROM (VALUES('CASE_PARTY'),('CASE_PARTY_
 WHERE NOT EXISTS(SELECT 1 FROM sys.check_constraints c WHERE c.parent_object_id=OBJECT_ID('dbo.EntityActionAuditLog')
  AND c.name='CK_EntityActionAuditLog_EntityType' AND CHARINDEX(QUOTENAME(e.EntityType,''''),c.definition)>0);
 GO
+SELECT Revision, Phase, VerifiedAt,
+ HAS_PERMS_BY_NAME('dbo.ParticipantRelease','OBJECT','UPDATE') AS CanChangeRelease
+FROM dbo.ParticipantRelease WHERE SingletonId=1;
 -- Force the projections to compile. Assess these grantee checks as the runtime user.
 SELECT TOP(0) Id,UserId,RowVer FROM dbo.ActiveCaseUsers;
 SELECT TOP(0) Id,ParticipantTenant,ParticipationVersion FROM dbo.ActiveCaseParties;
