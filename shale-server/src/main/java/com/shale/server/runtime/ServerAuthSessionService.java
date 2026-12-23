@@ -45,6 +45,13 @@ public final class ServerAuthSessionService {
     public boolean validate(VerifiedAuthToken token){
         return token.isSessionBound()?validator.isValid(token):legacy.permits(token)&&!legacyRevocations.isRevoked(token.tokenId());
     }
+    boolean securityRevoked(VerifiedAuthToken token){
+        if(!token.isSessionBound())return false;
+        return sessions.find(token.principal(),UUID.fromString(token.sessionId()))
+                .filter(row->row.revokedAt()!=null)
+                .filter(row->"ADMIN_REVOKED".equals(row.revocationReason())||"SECURITY".equals(row.revocationReason()))
+                .isPresent();
+    }
     public String refresh(VerifiedAuthToken current){
         if(!validate(current))throw new SecurityException("Authentication is unavailable.");
         var next=tokens.prepare(current.principal()); UUID sid;

@@ -58,7 +58,9 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 	private volatile Integer lastShaleClientId;
 	private final AtomicLong sessionGeneration = new AtomicLong();
 	private volatile Runnable applicationPolicyRefreshHandler = () -> {};
-	private volatile Runnable sessionEndedHandler = () -> {};
+	private volatile java.util.function.Consumer<Boolean> pausedHandler=paused->{};
+    @Override public void setAuthenticationPausedHandler(java.util.function.Consumer<Boolean> handler){pausedHandler=handler;}
+    private volatile Runnable sessionEndedHandler = () -> {};
 
 	public DesktopUiRuntimeBridge(
 			LiveEventDispatcher dispatcher,
@@ -96,7 +98,10 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 				@Override public java.util.List<UiRuntimeBridge.UserSessionView> list(){return client.list();}
 				@Override public void revoke(java.util.UUID id){client.revoke(id);}
 				@Override public void revokeOthers(){client.revokeOthers();}
-				@Override public void revokeCurrent(){long generation=sessionGeneration.get();client.revokeCurrent();invalidateConfirmedSession(generation);}
+				@Override public void revokeCurrent(){long generation=sessionGeneration.get();var current=serverSessions.session().current();
+                    client.revokeCurrent();
+                    if(generation==sessionGeneration.get())current.ifPresent(c->serverSessions.revokedByUser(c.sessionId()));
+                    invalidateConfirmedSession(generation);}
 			};
 		}
 		this.materials=serverSessions==null||serverApiOrigin.isEmpty()?null:
@@ -138,7 +143,9 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 		if(serverSessions!=null){
 			Long instanceId=currentInstance.get().map(v->v.id()).orElse(null);
 			serverSessions.enroll(instanceId);
-			if(generation==sessionGeneration.get())serverSessions.startAcceleration(dispatcher,shaleClientId,generation,sessionGeneration::get,applicationPolicyRefreshHandler,()->invalidateConfirmedSession(generation));
+            if(serverSessions.state()==DesktopSessionEnrollmentLifecycle.State.ENROLLED)
+                dbProvider.guard(()->serverSessions.session().bearerToken().isPresent(),serverSessions.session()::interruptionCount);
+			if(generation==sessionGeneration.get())serverSessions.startAcceleration(dispatcher,shaleClientId,userId,generation,sessionGeneration::get,applicationPolicyRefreshHandler,()->invalidateConfirmedSession(generation),paused->{if(generation==sessionGeneration.get())pausedHandler.accept(paused);});
 		}
 
 		tryConnectLiveBus(shaleClientId, userId, generation);
@@ -346,7 +353,8 @@ public final class DesktopUiRuntimeBridge implements UiRuntimeBridge {
 	public void setApplicationPolicyRefreshHandler(Runnable handler) {
 		applicationPolicyRefreshHandler=handler==null?()->{}:handler;
 	}
-	@Override public void setSessionEndedHandler(Runnable handler){sessionEndedHandler=handler==null?()->{}:handler;}
+	@Override public String sessionEndReason(){return serverSessions==null?null:serverSessions.endReason();}
+    @Override public void setSessionEndedHandler(Runnable handler){sessionEndedHandler=handler==null?()->{}:handler;}
 
 	@Override
 	public Optional<Boolean> recheckConnectivity() {

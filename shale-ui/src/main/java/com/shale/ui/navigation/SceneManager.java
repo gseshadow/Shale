@@ -262,7 +262,15 @@ public final class SceneManager {
 		runtimeBridge.setApplicationPolicyRefreshHandler(updatePolicyCoordinator::refresh);
 		this.automaticUpdateScheduler = new InSessionAutomaticUpdateScheduler(automaticUpdatePreference,
 				this::automaticUpdateInputs, ignored -> Platform.runLater(this::performAutomaticHandoff));
-		runtimeBridge.setSessionEndedHandler(() -> Platform.runLater(this::onAuthoritativeSessionEnded));
+		runtimeBridge.setAuthenticationPausedHandler(paused -> Platform.runLater(() -> {
+            if(logoutInProgress || appState.getUserId()==null || appState.getUserId()<=0)return;
+            String prefix="Authentication interrupted. Retrying… — ";
+            String title=stage.getTitle();
+            if(title==null)return;
+            if(paused && !title.startsWith(prefix))stage.setTitle(prefix+title);
+            if(!paused && title.startsWith(prefix))stage.setTitle(title.substring(prefix.length()));
+        }));
+        runtimeBridge.setSessionEndedHandler(() -> Platform.runLater(this::onAuthoritativeSessionEnded));
 		stage.focusedProperty().addListener((observable, oldValue, focused) -> foregroundVisible = focused && stage.isShowing());
 		UserDictionarySession.configure(new UserDictionarySession(new UserDictionaryServiceAdapter(new UserDictionaryWordDao(dbSessionProvider)),appState));
 	}
@@ -303,7 +311,8 @@ public final class SceneManager {
 		logoutInProgress = true;
 		stopSessionOwnedWork();
 		AppDialogs.showWarning(stage, "Session ended",
-				"Your session was ended by an administrator or account security change. Database access has stopped. Any unsaved changes remain visible behind this message for review but cannot be saved. Select OK to return to sign in.");
+				runtimeBridge.sessionEndReason()!=null ? runtimeBridge.sessionEndReason()+" Database access has stopped. Review unsaved changes before selecting OK." :
+                "Your session was ended by an administrator or account security change. Database access has stopped. Any unsaved changes remain visible behind this message for review but cannot be saved. Select OK to return to sign in.");
 		appState.setUserId(0);
 		appState.setShaleClientId(0);
 		appState.setUserEmail(null);
