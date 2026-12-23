@@ -37,10 +37,49 @@ public final class SessionManagementService {
 	public void revokeTenantSessionAsAdmin(ServerPrincipal actor,UUID currentSid,UUID target){publishAfterCommit(actor,mutate(actor,currentSid,target,true,false,"ADMIN_REVOKED","ADMIN_REVOKE"));}
 	public int revokeOtherOwnSessions(ServerPrincipal actor,UUID currentSid){List<UUID> changed=mutate(actor,currentSid,null,false,true,"USER_REVOKED","SELF_REVOKE_OTHERS");publishAfterCommit(actor,changed);return changed.size();}
 	private List<UUID> mutate(ServerPrincipal actor,UUID currentSid,UUID target,boolean admin,boolean others,String reason,String event){
-		try(Connection c=connections.openConnection(actor)){c.setAutoCommit(false);try{if(admin)requireAdmin(c,actor);else requireEligibleActor(c,actor);String sql=others?"UPDATE dbo.UserSessions SET RevokedAt=SYSUTCDATETIME(),RevocationReason=?,UpdatedAt=SYSUTCDATETIME() OUTPUT INSERTED.SessionId WHERE ShaleClientId=? AND UserId=? AND SessionId<>? AND RevokedAt IS NULL":"UPDATE dbo.UserSessions SET RevokedAt=COALESCE(RevokedAt,SYSUTCDATETIME()),RevocationReason=COALESCE(RevocationReason,?),UpdatedAt=CASE WHEN RevokedAt IS NULL THEN SYSUTCDATETIME() ELSE UpdatedAt END OUTPUT INSERTED.SessionId WHERE ShaleClientId=? "+(admin?"":"AND UserId=? ")+"AND SessionId=?";List<UUID> changed=new ArrayList<>();Integer targetUser=null;try(PreparedStatement p=c.prepareStatement(sql)){int i=1;p.setString(i++,reason);p.setInt(i++,actor.shaleClientId());if(!admin)p.setInt(i++,actor.userId());p.setObject(i,target==null?currentSid:target);try(ResultSet r=p.executeQuery()){while(r.next())changed.add(UUID.fromString(r.getString(1)));}}if(!others&&changed.isEmpty())throw new NoSuchElementException("Session unavailable");if(admin)targetUser=targetUser(c,actor.shaleClientId(),target);appendAudit(c,actor,event,target,targetUser,changed.size(),reason);c.commit();return List.copyOf(changed);}catch(Exception e){c.rollback();throw e;}}
+		try(Connection c=connections.openConnection(actor)){
+			c.setAutoCommit(false);
+			try {
+				if(admin)requireAdmin(c,actor);else requireEligibleActor(c,actor);
+				List<UUID> changed = new ArrayList<>();
+				try (PreparedStatement p = c.prepareStatement(revocationSql(admin, others))) {
+					int i = 1;
+					p.setString(i++, reason);
+					p.setInt(i++, actor.shaleClientId());
+					if (!admin) p.setInt(i++, actor.userId());
+					p.setObject(i, target == null ? currentSid : target);
+					try (ResultSet r = p.executeQuery()) {
+						while (r.next()) changed.add(UUID.fromString(r.getString(1)));
+					}
+				}
+				if (!others && changed.isEmpty()) throw new NoSuchElementException("Session unavailable");
+				Integer targetUser = admin ? targetUser(c, actor.shaleClientId(), target) : null;
+				appendAudit(c, actor, event, target, targetUser, changed.size(), reason);
+				c.commit();
+				return List.copyOf(changed);
+			} catch (Exception e) {
+				c.rollback();
+				throw e;
+			}
+		}
 		catch(NoSuchElementException|SecurityException e){throw e;}catch(Exception e){throw new IllegalStateException("Failed to revoke durable session",e);}
 	}
 	private void publishAfterCommit(ServerPrincipal actor,List<UUID> sessions){for(UUID session:sessions){try{invalidations.sessionInvalidated(actor.shaleClientId(),session);LOG.debug("Session invalidation published.");}catch(RuntimeException failure){LOG.warn("Session invalidation publish failed after authoritative commit ({}).",failure.getClass().getSimpleName());}}}
+	// SQL Server forbids bare OUTPUT on tables with enabled UPDATE triggers.
+	// Capture only the matched public IDs, including repeat single-session requests.
+	private static String revocationSql(boolean admin, boolean others) {
+		String assignments = others
+				? "RevokedAt=SYSUTCDATETIME(),RevocationReason=?,UpdatedAt=SYSUTCDATETIME()"
+				: "RevokedAt=COALESCE(RevokedAt,SYSUTCDATETIME()),RevocationReason=COALESCE(RevocationReason,?),"
+						+ "UpdatedAt=CASE WHEN RevokedAt IS NULL THEN SYSUTCDATETIME() ELSE UpdatedAt END";
+		return "DECLARE @changed TABLE (SessionId uniqueidentifier NOT NULL); "
+				+ "UPDATE dbo.UserSessions SET " + assignments
+				+ " OUTPUT INSERTED.SessionId INTO @changed WHERE ShaleClientId=? "
+				+ (admin ? "" : "AND UserId=? ")
+				+ (others ? "AND SessionId<>? AND RevokedAt IS NULL" : "AND SessionId=?")
+				+ "; SELECT SessionId FROM @changed;";
+	}
+
 	private static Integer targetUser(Connection c,int tenant,UUID sid)throws SQLException{try(PreparedStatement p=c.prepareStatement("SELECT UserId FROM dbo.UserSessions WHERE ShaleClientId=? AND SessionId=?")){p.setInt(1,tenant);p.setObject(2,sid);try(ResultSet r=p.executeQuery()){return r.next()?r.getInt(1):null;}}}
 	private static void requireEligibleActor(Connection c,ServerPrincipal a)throws SQLException{verify(c,a,false);}
 	private static void requireAdmin(Connection c,ServerPrincipal a)throws SQLException{verify(c,a,true);}
