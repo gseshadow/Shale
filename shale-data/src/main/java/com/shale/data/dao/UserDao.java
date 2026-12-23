@@ -733,11 +733,102 @@ public final class UserDao {
 	/** Soft deletion intentionally retains every assignment row and safely disables future eligibility. */
 	public void deleteFirmWideRole(FirmWideRoleLifecycleCommand x){Objects.requireNonNull(x,"command");requireVersion(x.expectedRowVer());roleTx(x.shaleClientId(),x.actorUserId(),c->{requireCustomRole(c,x.shaleClientId(),x.definitionId());try(PreparedStatement p=c.prepareStatement("UPDATE dbo.FirmWideRoleDefinitions SET IsDeleted=1,IsActive=0,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND ShaleClientId=? AND RowVer=? AND IsDeleted=0")){p.setInt(1,x.actorUserId());p.setInt(2,x.actorUserId());p.setInt(3,x.definitionId());p.setInt(4,x.shaleClientId());p.setBytes(5,x.expectedRowVer());if(p.executeUpdate()!=1)throw roleConflict();auditRole(c,x.shaleClientId(),x.actorUserId(),x.definitionId(),EntityActionAuditEvent.Action.DELETED);return null;}});}
 
-	public FirmWideRoleAssignment assignFirmWideRole(FirmWideRoleAssignmentCommand x){Objects.requireNonNull(x,"command");return roleTx(x.shaleClientId(),x.actorUserId(),c->{requireTenantUser(c,x.shaleClientId(),x.userId());FirmWideRoleDefinition d=requireCustomRole(c,x.shaleClientId(),x.definitionId());if(!d.active()||d.deleted())throw new IllegalArgumentException("Only an active tenant-defined role can be assigned.");try(PreparedStatement q=c.prepareStatement("SELECT 1 FROM dbo.UserFirmWideRoleAssignments WHERE ShaleClientId=? AND UserId=? AND FirmWideRoleDefinitionId=? AND IsDeleted=0")){q.setInt(1,x.shaleClientId());q.setInt(2,x.userId());q.setInt(3,x.definitionId());try(ResultSet r=q.executeQuery()){if(r.next())throw new IllegalArgumentException("The user already has this firm-wide role.");}}try(PreparedStatement p=c.prepareStatement("INSERT dbo.UserFirmWideRoleAssignments(ShaleClientId,UserId,FirmWideRoleDefinitionId,CreatedByUserId) OUTPUT inserted.Id,inserted.UserId,inserted.FirmWideRoleDefinitionId,?,inserted.IsDeleted,inserted.RowVer VALUES(?,?,?,?)")){p.setString(1,d.name());p.setInt(2,x.shaleClientId());p.setInt(3,x.userId());p.setInt(4,x.definitionId());p.setInt(5,x.actorUserId());try(ResultSet r=p.executeQuery()){r.next();FirmWideRoleAssignment a=roleAssignment(r);auditAssignment(c,x.shaleClientId(),x.actorUserId(),a,EntityActionAuditEvent.Action.ADDED);return a;}}});}
+	// OUTPUT rows precede AFTER triggers. Read the persisted version and definition on this transaction.
+	private static final String ASSIGNMENT_RESULT = """
+			; SELECT a.Id,a.UserId,a.FirmWideRoleDefinitionId,d.Name,a.IsDeleted,a.RowVer
+			  FROM @changed c
+			  JOIN dbo.UserFirmWideRoleAssignments a ON a.Id=c.Id AND a.ShaleClientId=?
+			  JOIN dbo.FirmWideRoleDefinitions d ON d.Id=a.FirmWideRoleDefinitionId AND d.ShaleClientId=a.ShaleClientId;
+			""";
+
+	public FirmWideRoleAssignment assignFirmWideRole(FirmWideRoleAssignmentCommand x) {
+		Objects.requireNonNull(x,"command");
+		return roleTx(x.shaleClientId(),x.actorUserId(),c -> {
+			requireTenantUser(c,x.shaleClientId(),x.userId());
+			FirmWideRoleDefinition d = requireCustomRole(c,x.shaleClientId(),x.definitionId());
+			if (!d.active() || d.deleted())
+				throw new IllegalArgumentException("Only an active tenant-defined role can be assigned.");
+			try (PreparedStatement q=c.prepareStatement("SELECT 1 FROM dbo.UserFirmWideRoleAssignments WHERE ShaleClientId=? AND UserId=? AND FirmWideRoleDefinitionId=? AND IsDeleted=0")) {
+				q.setInt(1,x.shaleClientId());
+				q.setInt(2,x.userId());
+				q.setInt(3,x.definitionId());
+				try (ResultSet r=q.executeQuery()) {
+					if (r.next()) throw new IllegalArgumentException("The user already has this firm-wide role.");
+				}
+			}
+			String sql = """
+					DECLARE @changed TABLE (Id bigint NOT NULL);
+					INSERT dbo.UserFirmWideRoleAssignments(ShaleClientId,UserId,FirmWideRoleDefinitionId,CreatedByUserId)
+					OUTPUT inserted.Id INTO @changed VALUES(?,?,?,?)
+					""" + ASSIGNMENT_RESULT;
+			try (PreparedStatement p=c.prepareStatement(sql)) {
+				p.setInt(1,x.shaleClientId());
+				p.setInt(2,x.userId());
+				p.setInt(3,x.definitionId());
+				p.setInt(4,x.actorUserId());
+				p.setInt(5,x.shaleClientId());
+				return readAndAuditAssignment(c,p,x.shaleClientId(),x.actorUserId(),EntityActionAuditEvent.Action.ADDED);
+			}
+		});
+	}
+
+	private FirmWideRoleAssignment readAndAuditAssignment(Connection c, PreparedStatement p, int tenant, int actor,
+			EntityActionAuditEvent.Action action) throws SQLException {
+		FirmWideRoleAssignment changed;
+		try (ResultSet r = p.executeQuery()) {
+			if (!r.next()) throw roleConflict();
+			changed = roleAssignment(r);
+		}
+		auditAssignment(c,tenant,actor,changed,action);
+		return changed;
+	}
+
 
 	public void removeFirmWideRoleAssignment(FirmWideRoleAssignmentLifecycleCommand x){assignmentLifecycle(x,false);}
 	public FirmWideRoleAssignment restoreFirmWideRoleAssignment(FirmWideRoleAssignmentLifecycleCommand x){return assignmentLifecycle(x,true);}
-	private FirmWideRoleAssignment assignmentLifecycle(FirmWideRoleAssignmentLifecycleCommand x,boolean restore){Objects.requireNonNull(x,"command");requireVersion(x.expectedRowVer());return roleTx(x.shaleClientId(),x.actorUserId(),c->{String sql="SELECT a.Id,a.UserId,a.FirmWideRoleDefinitionId,d.Name,a.IsDeleted,a.RowVer,d.SystemKey,d.IsActive,d.IsDeleted DefinitionDeleted FROM dbo.UserFirmWideRoleAssignments a JOIN dbo.FirmWideRoleDefinitions d ON d.Id=a.FirmWideRoleDefinitionId AND d.ShaleClientId=a.ShaleClientId WHERE a.Id=? AND a.ShaleClientId=?";FirmWideRoleAssignment a;boolean roleActive;String key;try(PreparedStatement p=c.prepareStatement(sql)){p.setLong(1,x.assignmentId());p.setInt(2,x.shaleClientId());try(ResultSet r=p.executeQuery()){if(!r.next())throw new IllegalArgumentException("Firm-wide role assignment was not found.");a=roleAssignment(r);key=r.getString("SystemKey");roleActive=r.getBoolean("IsActive")&&!r.getBoolean("DefinitionDeleted");}}if("ADMIN".equals(key)||"ATTORNEY".equals(key))throw new IllegalArgumentException("Built-in membership is managed through user flags.");if(restore&&!roleActive)throw new IllegalArgumentException("An inactive or deleted role assignment cannot be restored.");if(a.deleted()!=restore)throw new IllegalArgumentException(restore?"The assignment is already active.":"The assignment is already removed.");String update=restore?"UPDATE dbo.UserFirmWideRoleAssignments SET IsDeleted=0,DeletedAt=NULL,DeletedByUserId=NULL OUTPUT inserted.Id,inserted.UserId,inserted.FirmWideRoleDefinitionId,?,inserted.IsDeleted,inserted.RowVer WHERE Id=? AND ShaleClientId=? AND RowVer=? AND IsDeleted=1":"UPDATE dbo.UserFirmWideRoleAssignments SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=? OUTPUT inserted.Id,inserted.UserId,inserted.FirmWideRoleDefinitionId,?,inserted.IsDeleted,inserted.RowVer WHERE Id=? AND ShaleClientId=? AND RowVer=? AND IsDeleted=0";try(PreparedStatement p=c.prepareStatement(update)){int i=1;if(!restore)p.setInt(i++,x.actorUserId());p.setString(i++,a.roleName());p.setLong(i++,x.assignmentId());p.setInt(i++,x.shaleClientId());p.setBytes(i,x.expectedRowVer());try(ResultSet r=p.executeQuery()){if(!r.next())throw roleConflict();FirmWideRoleAssignment changed=roleAssignment(r);auditAssignment(c,x.shaleClientId(),x.actorUserId(),changed,restore?EntityActionAuditEvent.Action.RESTORED:EntityActionAuditEvent.Action.REMOVED);return changed;}}});}
+	private FirmWideRoleAssignment assignmentLifecycle(FirmWideRoleAssignmentLifecycleCommand x, boolean restore) {
+		Objects.requireNonNull(x,"command");
+		requireVersion(x.expectedRowVer());
+		return roleTx(x.shaleClientId(),x.actorUserId(),c -> {
+			String sql = """
+					SELECT a.IsDeleted,d.SystemKey,d.IsActive,d.IsDeleted DefinitionDeleted
+					FROM dbo.UserFirmWideRoleAssignments a JOIN dbo.FirmWideRoleDefinitions d
+					ON d.Id=a.FirmWideRoleDefinitionId AND d.ShaleClientId=a.ShaleClientId
+					WHERE a.Id=? AND a.ShaleClientId=?
+					""";
+			try (PreparedStatement p=c.prepareStatement(sql)) {
+				p.setLong(1,x.assignmentId());
+				p.setInt(2,x.shaleClientId());
+				try (ResultSet r=p.executeQuery()) {
+					if (!r.next()) throw new IllegalArgumentException("Firm-wide role assignment was not found.");
+					String key=r.getString("SystemKey");
+					if ("ADMIN".equals(key) || "ATTORNEY".equals(key))
+						throw new IllegalArgumentException("Built-in membership is managed through user flags.");
+					if (restore && (!r.getBoolean("IsActive") || r.getBoolean("DefinitionDeleted")))
+						throw new IllegalArgumentException("An inactive or deleted role assignment cannot be restored.");
+					if (r.getBoolean("IsDeleted") != restore)
+						throw new IllegalArgumentException(restore ? "The assignment is already active." : "The assignment is already removed.");
+				}
+			}
+			String update = "DECLARE @changed TABLE (Id bigint NOT NULL); UPDATE dbo.UserFirmWideRoleAssignments SET "
+					+ (restore ? "IsDeleted=0,DeletedAt=NULL,DeletedByUserId=NULL"
+							: "IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?")
+					+ " OUTPUT inserted.Id INTO @changed WHERE Id=? AND ShaleClientId=? AND RowVer=? AND IsDeleted=?"
+					+ ASSIGNMENT_RESULT;
+			try (PreparedStatement p=c.prepareStatement(update)) {
+				int i=1;
+				if (!restore) p.setInt(i++,x.actorUserId());
+				p.setLong(i++,x.assignmentId());
+				p.setInt(i++,x.shaleClientId());
+				p.setBytes(i++,x.expectedRowVer());
+				p.setBoolean(i++,restore);
+				p.setInt(i,x.shaleClientId());
+				return readAndAuditAssignment(c,p,x.shaleClientId(),x.actorUserId(),
+						restore ? EntityActionAuditEvent.Action.RESTORED : EntityActionAuditEvent.Action.REMOVED);
+			}
+		});
+	}
+
 
 	private <T>T roleTx(int tenant,int actor,RoleWork<T> work){try(Connection c=db.requireConnection()){c.setAutoCommit(false);try{requireRoleAdmin(c,tenant,actor);T result=work.run(c);c.commit();return result;}catch(Exception e){c.rollback();if(e instanceof RuntimeException re)throw re;throw new RuntimeException(e);}}catch(SQLException e){throw new RuntimeException("Firm-wide role operation failed",e);}}
 	private static void requireRoleAdmin(Connection c,int tenant,int actor)throws SQLException{verifyTenantMatchesSession(c,tenant);Integer sessionActor=requireCurrentPrincipalUserId(c);if(sessionActor!=actor)throw new SecurityException("Requested actor does not match session context.");try(PreparedStatement p=c.prepareStatement("SELECT 1 FROM dbo.Users WHERE id=? AND ShaleClientId=? AND is_admin=1 AND COALESCE(is_deleted,0)=0 AND COALESCE(IsRemoved,0)=0")){p.setInt(1,actor);p.setInt(2,tenant);try(ResultSet r=p.executeQuery()){if(!r.next())throw new SecurityException("Administrator authorization is required.");}}}

@@ -259,6 +259,9 @@ def select(paths: list[str], explicit_areas: list[str] | None = None) -> dict:
     if unjustified:
         raise ValueError("Selected tests lack traceable reasons: " + ", ".join(unjustified))
     python_tests = sorted({command for item in selected_definitions for command in item.get("python_tests", [])})
+    # DML lives in every module and migrations can introduce triggers independently.
+    if any(matches(path, ["*/src/main/*.java", "*.sql", "build/sql-output/*", "build/test-role-output.ps1"]) for path in paths):
+        python_tests.append("python -B -m unittest discover -s build/sql-output -p test_output.py")
     python_command_args = [configured_command_arguments(command) for command in python_tests]
 
     selected_maven_args: list[str] = []

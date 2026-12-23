@@ -52,9 +52,10 @@ publisher contract; the additive server publisher hook does not create policy ad
 
 Session mutation and its Phase 8A audit commit before publication is attempted. Rollback publishes nothing.
 Transport failure is sanitized and swallowed after commit, and cannot undo or misreport the durable change.
-`revoke-others` obtains affected public ids from the update result (`OUTPUT INSERTED.SessionId`) and does no N+1
+`revoke-others` obtains affected public ids from the update result (`OUTPUT INSERTED.SessionId INTO @changed` followed by a same-batch SELECT) and does no N+1
 read. Current-session logout does not publish because local logout already detaches handlers and clears the bearer.
 Delivery and receipt are transport behavior and create no audit rows.
+The enabled AiCascade_Web UPDATE trigger deactivates linked delegated sessions and records the entity-action audit in the same transaction. See [SQL Server verification](../docs/session-revocation-sql-server.md).
 
 Desktop handlers exist only for a successfully enrolled durable server session; JDBC-only compatibility mode has
 no fake subscription. A matching event calls the bounded authoritative `/api/sessions` read. A matching hint bypasses retry backoff and coalesces into one follow-up if validation is already running. Only an explicit server security marker confirms administrative or security revocation. A generic 401 can trigger protected
