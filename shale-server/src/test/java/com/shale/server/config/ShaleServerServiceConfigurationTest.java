@@ -156,7 +156,7 @@ class ShaleServerServiceConfigurationTest {
         for (String key : java.util.List.of("SHALE_APP_DB_URL", "SHALE_APP_JDBC_URL", "SHALE_APP_DB_USER",
                 "SHALE_APP_USER", "SHALE_APP_DB_PASSWORD", "SHALE_APP_PASS", "SHALE_RT_DB_URL", "SHALE_RT_JDBC_URL",
                 "SHALE_RT_DB_USER", "SHALE_RT_USER", "SHALE_RT_DB_PASSWORD", "SHALE_RT_PASS")) {
-            org.junit.jupiter.api.Assertions.assertNull(System.getenv(key), "Context tests require isolated DB settings: " + key);
+            org.junit.jupiter.api.Assertions.assertTrue(System.getenv(key)==null, "Context tests require isolated DB settings: " + key);
         }
         System.setProperty("SHALE_APP_DB_URL", "jdbc:sqlserver://127.0.0.1:9;databaseName=ShaleApp;loginTimeout=1");
         System.setProperty("SHALE_APP_DB_USER", "app_user");
