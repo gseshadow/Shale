@@ -118,3 +118,13 @@ The grid read is administrative identity/role metadata rather than PHI and remai
 read-audit path. This optimization adds no mutation and changes no entity-action audit transaction, RowVer rule,
 RLS policy, or authorization boundary. Existing user and role mutations retain their established transactional
 audits; no schema migration is required.
+
+## Assignment SQL and audit compatibility
+
+The built-in guard handles INSERT and UPDATE. Assignment creation, soft removal and restoration
+capture only the matched bigint ID with OUTPUT INTO. The subsequent tenant-qualified join
+returns the stored assignment, definition name and post-trigger RowVer. Existing actor checks
+and the expected RowVer and deletion-state predicates remain authoritative. Each successful
+write appends USER_FIRM_WIDE_ROLE with the USER parent and allowlisted target and definition
+IDs before commit. A stale write or failed audit rolls back. This adds no sensitive read,
+audit schema change or migration. See [verification](../build/sql-output/README.md).
