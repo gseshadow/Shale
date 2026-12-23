@@ -32,4 +32,3 @@ public final class LocalInvalidations implements ApplicationContextInitializer<C
         });
     }
 }
-

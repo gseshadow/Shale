@@ -31,4 +31,3 @@ try {
     foreach($name in $previous.Keys){[Environment]::SetEnvironmentVariable($name,$previous[$name],'Process')}
     Pop-Location
 }
-
