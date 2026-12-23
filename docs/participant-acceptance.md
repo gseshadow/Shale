@@ -1,10 +1,39 @@
 # Participant acceptance for PR 2037
 
-## Scope and integration
+## Integration reconciliation after approval
+
+Merge commit 4e3d2ec2 preserves the feature history at 0ec3f3cc and the complete codex/latest history through d824f0a9. There were no conflicts. The previous detached integration rehearsal below is historical. The review target is still codex/latest and the PR remains draft.
+
+### Database and trigger compatibility
+
+The 50 enabled trigger entries in ShaleDev_Participants matched the checked-in snapshot after migration. The [updated SQL inventory](../build/sql-output/inventory.md) covers 73 sites with zero flagged incompatibilities. All seven checker tests passed. The PR 2039 session revocation and PR 2040 role assignment implementations are unchanged from d824f0a9. Both targeted SQL Server suites ran seven JDBC tests apiece, with the fixture database, login and private state redirected to the dedicated lab in temporary test copies. The session cascade SQL fixture also passed. Five separate RememberedSessionSqlTest cases were skipped. They require a disposable SQL instance at loopback port 14439 with its own administrator credential and create databases. No credentials or services from another lab were used.
+
+After a copy-only backup, all seven scripts ran again against the existing synthetic schema. Preflight found the same two ambiguous rows. Both tenant scripts ran in rollback and apply modes. No new assignments or conversions were needed. All three participant JDBC modes passed, including simultaneous restores and rollback of primary and external writes after forced audit failures. The test runner now isolates compiled test classes so old scratch DAO classes cannot shadow the merged Maven build.
+
+The backup passed checksum verification and an actual restore with separate file paths into ShaleDev_Participants_Restore2037. DBCC CHECKDB returned no errors. Both copies had 26 history rows at restore time. The local recovery copy and backup were retained. This does not measure production-scale recovery time.
+
+### Packaged client and accessibility
+
+Built a local Windows jpackage app-image with a bundled JDK 21 runtime, application JARs and the development-only launcher and loopback substitutes. No installer was signed, installed or published. Packaged origin validation correctly rejected HTTP. Both packaged clients subsequently signed in to the isolated HTTPS API on 127.0.0.1 port 18037 with a short-lived local certificate and a process-specific trust store. No machine trust changes. The generated test certificate expires after three days.
+
+The employee opened the synthetic case and Parties tab. JavaFX key events activated Add Party with Space, moved focus from search to the filter with Tab, opened the existing assignment, selected a filtered role with Enter and invoked discard confirmation with Escape. Space discarded the staged change. The editor now exposes explicit accessible names for search, notes, role search, individual result actions and role-specific overrides. Verified the focused search and result roles and names. The approved geometry, colors and control arrangement are unchanged. This is programmatic keyboard testing, without a physical screen reader.
+
+An independent admin desktop revoked the employee session through Settings. The employee saw the revocation prompt and returned to sign-in while the admin remained signed in. The PR 2038 loopback transport carries session invalidations only. Cross-desktop party updates via the deployed live event service remain unverified. Both local clients and API were stopped.
+
+### Regression evidence
+
+Final scoped Maven runs passed 130 focused, 463 affected and 291 critical tests, plus three isolated MCP boot tests and the JavaFX visual test. Counts overlap. Two broader discovery runs also found three failures reproduced independently on a clean d824f0a9 worktree. CaseOverviewConfigurationContractTest line 31 expects a source fragment for date mappings. CaseTeamCardStylesTest lines 10 and 17 expect an older gradient opacity and surface treatment. The compared implementations and tests are unchanged from the integration base. No visual or date behavior was modified to satisfy those assertions.
+
+### Before release
+
+- Rehearse on a sanctioned, representative restored copy. Compare grants and actual enabled trigger events, adjudicate conflicting identities and role keys, and measure migration locking and recovery time at the target scale.
+- Validate live party change propagation using an authorized nonproduction deployment with the intended event transport. Verify release signing, installation and assistive technology behavior on the supported Windows configuration.
+
+## Earlier acceptance run
 
 This was an application acceptance run on synthetic records. No customer records, production endpoints or production migrations were used. The approved visual direction is unchanged.
 
-The feature base is 4e285892. The integration tip was d824f0a9. PRs 2039 and 2040 corrected SQL Server trigger compatibility in session revocation and firm role writes. Their changed paths had no overlap with the feature. For the combined run the exact integration delta was applied in a detached acceptance worktree. The feature fixes were carried back separately without a branch merge, a rebase or changes to authentication or MCP. The integrated SQL OUTPUT checker reported 73 sites and zero findings. None of the participant write targets had an incompatible enabled trigger in this schema. Recheck against the deployment trigger inventory.
+The original feature base was 4e285892. The integration tip was d824f0a9. PRs 2039 and 2040 corrected SQL Server trigger compatibility in session revocation and firm role writes. Their changed paths had no overlap with the feature. For the combined run the exact integration delta was applied in a detached acceptance worktree. The feature fixes were carried back separately without a branch merge, a rebase or changes to authentication or MCP. The integrated SQL OUTPUT checker reported 73 sites and zero findings. None of the participant write targets had an incompatible enabled trigger in this schema. Recheck against the deployment trigger inventory.
 
 ## Isolation and fixtures
 
@@ -45,8 +74,3 @@ Launched MainApp through the isolated wrapper and signed in to the local API. Ja
 A live rebuild briefly made a quick-create class unavailable. Repeated from a fixed class snapshot and verified both quick-create paths. The real schema also exposed a short legacy Side column constrained to three values. Managed custom values now retain their foreign key and project NULL in that column. Removed a redundant Add Party action and corrected the roleless Overview label. Verified both after reopening.
 
 Offline Maven on the combined tree passed 460 selector-chosen tests and 291 critical tests. The three MCP boot cases passed in a separate environment without the inherited variable. Other suites used a generated test secret. The last focused run passed 188 tests including both new defect checks. Counts overlap. No new failures required a fresh unrelated baseline. See [existing baseline evidence](participant-baseline.md) for the base-only intake and environment findings.
-
-## Remaining review gates
-
-- On a sanctioned restored production-like copy, validate grants, policies, triggers, catalog key collisions and actual duplicate or conflicting primary records. Decide canonical association IDs with the data owner. Rehearse backup restoration, measure locking and reconcile counts before any production change.
-- Verify release-environment identity, real-time invalidation between independent desktops and packaged-client keyboard and accessibility behavior. Local development substitutes intentionally isolate external integrations. Keep the PR draft pending review.
