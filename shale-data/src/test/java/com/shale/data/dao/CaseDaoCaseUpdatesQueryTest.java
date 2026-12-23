@@ -40,7 +40,7 @@ final class CaseDaoCaseUpdatesQueryTest {
                 "Recent Case Activity should cap results in SQL instead of loading all updates into Java");
         assertTrue(method.contains("JOIN dbo.Cases c"),
                 "Recent Case Activity should join updates to Cases for tenant and case-name scope");
-        assertTrue(method.contains("FROM dbo.CaseUsers caseUser"),
+        assertTrue(method.contains("FROM dbo.ActiveCaseUsers caseUser"),
                 "Recent Case Activity should restrict to cases assigned through CaseUsers");
         assertTrue(method.contains("caseUser.UserId = ?"),
                 "Recent Case Activity should bind the current user in the CaseUsers join");

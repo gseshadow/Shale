@@ -177,11 +177,11 @@ public final class CaseSummaryDao {
 				 dates.IntakeDate,c.DeniedDate,c.ClosedDate,dates.InjuryDate,c.Description,dates.StatuteDate,dates.TortDate
 				FROM dbo.Cases c %s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color FROM dbo.Users u
 				 WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color FROM dbo.Users u
 				 WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
@@ -243,11 +243,11 @@ public final class CaseSummaryDao {
 				%s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId
 				 AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
@@ -414,7 +414,7 @@ public final class CaseSummaryDao {
 					LEFT JOIN dbo.PracticeAreas pa ON pa.Id = c.PracticeAreaId
 					  AND (pa.ShaleClientId = c.ShaleClientId OR pa.ShaleClientId IS NULL)
 					OUTER APPLY (
-					  SELECT TOP (1) cu.UserId FROM dbo.CaseUsers cu
+					  SELECT TOP (1) cu.UserId FROM dbo.ActiveCaseUsers cu
 					  WHERE cu.CaseId = c.Id AND cu.RoleId = ?
 					  ORDER BY cu.IsPrimary DESC, cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 					) attorney
@@ -423,7 +423,7 @@ public final class CaseSummaryDao {
 					  FROM dbo.Users u WHERE u.id = attorney.UserId AND u.ShaleClientId = c.ShaleClientId
 					) attorney_user
 					OUTER APPLY (
-					  SELECT TOP (1) cu.UserId FROM dbo.CaseUsers cu
+					  SELECT TOP (1) cu.UserId FROM dbo.ActiveCaseUsers cu
 					  WHERE cu.CaseId = c.Id AND cu.RoleId = ?
 					  ORDER BY cu.IsPrimary DESC, cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 					) assistant
@@ -463,11 +463,11 @@ public final class CaseSummaryDao {
 				FROM dbo.Cases c
 				%s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
@@ -597,7 +597,7 @@ public final class CaseSummaryDao {
     private List<MinimizedCaseOverview> selectMinimized(Connection con, int tenant, int actor,
             String query, boolean assigned, Long id, int offset, int limit) throws SQLException {
         String search = query == null ? "" : "AND LOWER(COALESCE(c.Name,'')) LIKE ?";
-        String scope = assigned ? "AND EXISTS (SELECT 1 FROM dbo.CaseUsers scope WHERE scope.CaseId=c.Id AND scope.ShaleClientId=c.ShaleClientId AND scope.UserId=?)" : "";
+        String scope = assigned ? "AND EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope WHERE scope.CaseId=c.Id AND scope.ShaleClientId=c.ShaleClientId AND scope.UserId=?)" : "";
         String identity = id == null ? "" : "AND c.Id=?";
         String order = assigned ? "status_row.StatusSortOrder ASC,dates.IntakeDate DESC,c.Id DESC" : "c.Name ASC,c.Id ASC";
         // CASE guards bound transfer of legacy nvarchar(max) names, preserving values or failing; never LEFT/SUBSTRING.
@@ -657,9 +657,9 @@ public final class CaseSummaryDao {
     private static String assignmentApplySql(boolean tenantQualified) {
         String tenant = tenantQualified ? "AND cu.ShaleClientId=c.ShaleClientId " : "";
         return """
-            OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id %sAND cu.RoleId=? ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
+            OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id %sAND cu.RoleId=? ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
             OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-            OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id %sAND cu.RoleId=? ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
+            OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id %sAND cu.RoleId=? ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
             OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
             """.formatted(tenant, tenant);
     }
@@ -694,7 +694,7 @@ public final class CaseSummaryDao {
 		if(tenant<=0||actor<=0||offset<0||limit<=0) throw new IllegalArgumentException("invalid server Case projection boundary");
 		try(Connection con=db.requireConnection()) {
 			verifyTenant(con,tenant); verifyEligibleAssignedUser(con,tenant,actor);
-			String scope=assignedUserId==null?"":"AND EXISTS (SELECT 1 FROM dbo.CaseUsers scope WHERE scope.CaseId=c.Id AND scope.UserId=?)";
+			String scope=assignedUserId==null?"":"AND EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope WHERE scope.CaseId=c.Id AND scope.UserId=?)";
 			String search=query==null?"":"AND LOWER(COALESCE(c.Name,'')) LIKE ?";
 			String order=assignedUserId==null?"c.Name ASC,c.Id ASC":"status_row.StatusSortOrder ASC,dates.IntakeDate DESC,c.Id DESC";
 			String sql="""
@@ -756,11 +756,11 @@ public final class CaseSummaryDao {
 				FROM dbo.Cases c
 				%s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
@@ -900,12 +900,12 @@ public final class CaseSummaryDao {
 				%s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId
 				 AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu
 				 WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu
 				 WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
@@ -922,7 +922,7 @@ public final class CaseSummaryDao {
 				  ORDER BY CASE WHEN m.ShaleClientId=c.ShaleClientId THEN 0 ELSE 1 END,m.Id DESC) effective
 				 WHERE cd.CaseId=c.Id AND cd.ShaleClientId=c.ShaleClientId AND cd.IsDeleted=0) dates
 				WHERE c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0
-				 AND EXISTS (SELECT 1 FROM dbo.CaseUsers scope
+				 AND EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope
 				  WHERE scope.CaseId=c.Id AND scope.UserId=?)
 				ORDER BY status_row.StatusId ASC, dates.IntakeDate DESC, c.Id DESC
 				""".formatted(statusApplySql());
@@ -961,11 +961,11 @@ public final class CaseSummaryDao {
 				FROM dbo.Cases c
 				%s
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+				OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 				 ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 				OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 				 FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user
@@ -996,7 +996,7 @@ public final class CaseSummaryDao {
 				 WHERE cu.CaseId=c.Id AND ISNULL(cu.IsDeleted,0)=0 AND NULLIF(LTRIM(RTRIM(cu.NoteText)),'') IS NOT NULL
 				 ORDER BY cu.CreatedAt DESC,cu.Id DESC) latest
 				WHERE c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0
-				 AND EXISTS (SELECT 1 FROM dbo.CaseUsers scope WHERE scope.CaseId=c.Id AND scope.UserId=?)
+				 AND EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope WHERE scope.CaseId=c.Id AND scope.UserId=?)
 				ORDER BY dates.IntakeDate DESC,c.Id DESC
 				""".formatted(statusApplySql());
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -1100,11 +1100,11 @@ public final class CaseSummaryDao {
 			    ORDER BY CASE WHEN m.ShaleClientId=c.ShaleClientId THEN 0 ELSE 1 END, m.Id DESC) effective
 			  WHERE cd.CaseId=c.Id AND cd.ShaleClientId=c.ShaleClientId AND cd.IsDeleted=0
 			 ) dates
-			 OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+			 OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 			   ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) attorney
 			 OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 			   FROM dbo.Users u WHERE u.id=attorney.UserId AND u.ShaleClientId=c.ShaleClientId) attorney_user
-			 OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.CaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
+			 OUTER APPLY (SELECT TOP(1) cu.UserId FROM dbo.ActiveCaseUsers cu WHERE cu.CaseId=c.Id AND cu.RoleId=?
 			   ORDER BY cu.IsPrimary DESC,cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) assistant
 			 OUTER APPLY (SELECT u.id,LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName,u.color Color
 			   FROM dbo.Users u WHERE u.id=assistant.UserId AND u.ShaleClientId=c.ShaleClientId) assistant_user

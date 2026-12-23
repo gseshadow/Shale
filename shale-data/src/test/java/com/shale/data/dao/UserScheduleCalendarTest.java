@@ -18,7 +18,7 @@ class UserScheduleCalendarTest {
         assertTrue(sql.contains("userTaskAssignment.ShaleClientId = t.ShaleClientId"));
         assertTrue(sql.contains("userTaskAssignment.UserId = ?"));
         assertEquals(1, count(sql, "userTaskAssignment.UserId = ?"), "task EXISTS should bind viewed user once and avoid duplicate rows");
-        assertTrue(sql.contains("FROM dbo.CaseUsers responsibleAttorney"));
+        assertTrue(sql.contains("FROM dbo.ActiveCaseUsers responsibleAttorney"));
         assertTrue(sql.contains("responsibleAttorney.RoleId = 4"));
         assertTrue(sql.contains("responsibleAttorney.IsPrimary = 1"));
         assertTrue(sql.contains("responsibleAttorney.UserId = ?"));

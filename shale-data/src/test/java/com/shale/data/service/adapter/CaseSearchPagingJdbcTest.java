@@ -99,7 +99,7 @@ class CaseSearchPagingJdbcTest {
         assigned.adapter().listAssignedCases(31, 41, 25);
         assertEquals(Map.of(1, RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY, 2, RoleSemantics.ROLE_LEGAL_ASSISTANT,
                 3, 41, 4, 31, 5, 0, 6, 25), assigned.caseBindings);
-        assertTrue(assigned.caseSql.contains("EXISTS (SELECT 1 FROM dbo.CaseUsers scope"));
+        assertTrue(assigned.caseSql.contains("EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope"));
         assertTrue(assigned.caseSql.contains("ORDER BY status_row.StatusSortOrder ASC,dates.IntakeDate DESC,c.Id DESC"));
     }
 

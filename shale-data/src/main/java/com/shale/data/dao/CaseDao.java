@@ -59,7 +59,7 @@ public final class CaseDao {
 	private static final Logger LOG = Logger.getLogger(CaseDao.class.getName());
 	private static final org.slf4j.Logger PERF_LOG = org.slf4j.LoggerFactory.getLogger(CaseDao.class);
 	private static final String CASES_TABLE = "Cases";
-	private static final String CASE_USERS_TABLE = "CaseUsers";
+	private static final String CASE_USERS_TABLE = "ActiveCaseUsers";
 	private static final String USERS_TABLE = "Users";
 
 	public static final String LIFECYCLE_KEY_ACCEPTED = "accepted";
@@ -1425,7 +1425,7 @@ public final class CaseDao {
 					FROM dbo.Cases c
 					OUTER APPLY (
 					  SELECT TOP (1) cu.UserId
-					  FROM dbo.CaseUsers cu
+					  FROM dbo.ActiveCaseUsers cu
 					  WHERE cu.CaseId = c.Id
 					    AND cu.RoleId = ?
 					    AND cu.IsPrimary = 1
@@ -1775,7 +1775,7 @@ public final class CaseDao {
 	private static String boundaryResponsibleAttorneyJoinsSql() {
 		return """
 			OUTER APPLY (
-			  SELECT TOP (1) cu.UserId FROM dbo.CaseUsers cu
+			  SELECT TOP (1) cu.UserId FROM dbo.ActiveCaseUsers cu
 			  WHERE cu.CaseId = c.Id AND cu.RoleId = ? AND cu.IsPrimary = 1
 			  ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 			) boundary_ra
@@ -2113,7 +2113,7 @@ public final class CaseDao {
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id = c.PracticeAreaId
 				OUTER APPLY (
 				    SELECT TOP (1) cu.UserId
-				    FROM dbo.CaseUsers cu
+				    FROM dbo.ActiveCaseUsers cu
 				    WHERE cu.CaseId = c.Id
 				      AND cu.RoleId = ?
 				      AND cu.IsPrimary = 1
@@ -2125,7 +2125,7 @@ public final class CaseDao {
 				 AND %s
 				OUTER APPLY (
 				    SELECT TOP (1) pla_cu.UserId
-				    FROM dbo.CaseUsers pla_cu
+				    FROM dbo.ActiveCaseUsers pla_cu
 				    INNER JOIN dbo.Users pla_user
 				      ON pla_user.id = pla_cu.UserId
 				     AND pla_user.ShaleClientId = c.ShaleClientId
@@ -2692,7 +2692,7 @@ public final class CaseDao {
 					 AND c.ShaleClientId = caseUpdate.ShaleClientId
 					JOIN (
 					  SELECT DISTINCT caseUser.CaseId
-					  FROM dbo.CaseUsers caseUser
+					  FROM dbo.ActiveCaseUsers caseUser
 					  WHERE caseUser.UserId = ?
 					    AND %s
 					) assignedCase
@@ -6769,7 +6769,7 @@ public final class CaseDao {
 	public List<CaseUserRoleRow> listCaseUserRoles(long caseId) {
 		String sql = """
 				SELECT UserId, RoleId
-				FROM dbo.CaseUsers
+				FROM dbo.ActiveCaseUsers
 				WHERE CaseId = ?
 				  AND RoleId IN (4,5,7,11,12,13,14);
 				""";
@@ -6875,7 +6875,7 @@ public final class CaseDao {
 				    CASE WHEN COALESCE(u.name_first, '') = '' OR COALESCE(u.name_last, '') = '' THEN '' ELSE ' ' END +
 				    COALESCE(u.name_last, '')
 				  )) AS DisplayName
-				FROM dbo.CaseUsers cu
+				FROM dbo.ActiveCaseUsers cu
 				INNER JOIN dbo.Users u ON u.Id = cu.UserId
 				WHERE cu.CaseId = ?
 				ORDER BY

@@ -3568,7 +3568,7 @@ public class CaseController {
         java.util.concurrent.CompletableFuture.supplyAsync(()->new ParticipantGroups(
                 caseService.partyCatalog(ctx.tenant(),ctx.actor()),caseService.participants(ctx),
                 caseDao.listCaseParties(ctx.caseId(),true),caseService.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
-                caseService.listAssignableTeamRoles(ctx.tenant(),ctx.actor())),caseDateExecutor).whenComplete((data,error)->runOnFx(()->{
+                caseService.listAssignableTeamRoles(ctx.tenant(),ctx.actor()),caseService.removedTeamMembers(ctx.tenant(),ctx.actor(),ctx.caseId())),caseDateExecutor).whenComplete((data,error)->runOnFx(()->{
             if(ticket!=participationLoad || caseId==null || caseId.longValue()!=ctx.caseId() || !isSectionActive("Parties"))return;
             if(error!=null){
                 timelineListBox.getChildren().setAll(new Label("Participants could not be loaded. Refresh and try again."));
@@ -3582,7 +3582,22 @@ public class CaseController {
             },person->{
                 if(person.member()!=null)onEditTeam();
                 else openParticipant(person.party());
-            },person->onRemoveParty(person.party(),person.entry().version()),key->openParticipant(null,key)));
+            },person->onRemoveParty(person.party(),person.entry().version()),person->{
+                if(person.member()==null){openParticipant(person.party());return;}
+                var member=person.member();
+                if(!AppDialogs.showConfirmation(organizationDialogOwner(),"Restore team member","Restore "+member.displayName()+"?",
+                        "Previous roles, including inactive assignments, will be retained.","Restore",AppDialogs.DialogActionKind.PRIMARY))return;
+                var command=new CaseServicePort.CaseTeamMemberLifecycleCommand(ctx.tenant(),ctx.actor(),ctx.caseId(),
+                        member.membershipId(),member.rowVer());
+                java.util.concurrent.CompletableFuture.runAsync(()->caseService.restoreTeamMember(command),caseDateExecutor)
+                        .whenComplete((ignored,failure)->runOnFx(()->{
+                            if(caseId==null || caseId.longValue()!=ctx.caseId())return;
+                            if(failure!=null){showError("Unable to restore this member. Check availability and refresh the case.");return;}
+                            publishCaseFieldUpdated(ctx.caseId(),"teamChanged",1);
+                            loadTeamSectionAsync();
+                            renderPartiesSection();
+                        }));
+            },key->openParticipant(null,key)));
         }));
     }
 
@@ -3861,7 +3876,7 @@ public class CaseController {
     private void openParticipant(CasePartyDto party,ParticipantGroups.Key initial) {
         if(caseId==null || appState==null || caseService==null) return;
         long captured=caseId;
-        new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,caseDao,contactDao,organizationDao,
+        new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,caseDao::listUsersForTenant,contactDao,organizationDao,
                 participantOrganizations,caseDateExecutor,caseTeamRoleManagementLauncher,party,initial,()->{
             if(caseId!=null && caseId.longValue()==captured) {
                 refreshPartiesSectionAsync();

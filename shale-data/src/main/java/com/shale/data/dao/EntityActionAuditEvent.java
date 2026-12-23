@@ -159,7 +159,7 @@ public record EntityActionAuditEvent(
 			case CASE_DATE_TYPE -> action == Action.CREATED || action == Action.UPDATED || action == Action.ACTIVATED || action == Action.DEACTIVATED || action == Action.DELETED || action == Action.RESTORED;
 		case CASE_PARTY, CASE_PARTY_ASSIGNMENT -> action == Action.ADDED || action == Action.UPDATED || action == Action.REMOVED || action == Action.RESTORED;
         case CASE_PARTY_ROLE, CASE_AFFILIATION, CASE_TEAM_ROLE -> action == Action.CREATED || action == Action.OVERRIDE_CREATED || action == Action.UPDATED || action == Action.ACTIVATED || action == Action.DEACTIVATED || action == Action.REMOVED || action == Action.RESTORED || action == Action.OVERRIDE_RESET;
-			case CASE_TEAM_MEMBER -> action == Action.ADDED || action == Action.REMOVED;
+			case CASE_TEAM_MEMBER -> action == Action.ADDED || action == Action.REMOVED || action == Action.RESTORED;
 			case CASE_TEAM_MEMBER_ROLE -> action == Action.ADDED || action == Action.REMOVED || action == Action.RESTORED;
 			case FIRM_WIDE_ROLE -> action == Action.CREATED || action == Action.UPDATED || action == Action.ACTIVATED || action == Action.DEACTIVATED || action == Action.DELETED;
 			case USER_FIRM_WIDE_ROLE -> action == Action.ADDED || action == Action.REMOVED || action == Action.RESTORED;

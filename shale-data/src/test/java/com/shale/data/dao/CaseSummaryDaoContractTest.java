@@ -123,7 +123,7 @@ final class CaseSummaryDaoContractTest {
 		assertTrue(board.contains("verifyTenant(con, requestedTenantId)"));
 		assertTrue(board.contains("verifyEligibleAssignedUser(con, requestedTenantId, assignedUserId)"));
 		assertTrue(board.contains("c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0"));
-		assertTrue(board.contains("EXISTS (SELECT 1 FROM dbo.CaseUsers scope"));
+		assertTrue(board.contains("EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope"));
 		assertTrue(board.contains("scope.UserId=?"));
 		assertTrue(board.contains("CaseDateTypeSemanticRoleMappings"));
 		assertTrue(board.contains("RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY"));

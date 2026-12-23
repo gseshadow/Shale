@@ -19,6 +19,7 @@ final class ParticipantGroups {
     static final Key TEAM=new Key("team","Case Team"), CONTACT=new Key("contact","Contacts"),
         ORG=new Key("organization","Organizations"), NONE=new Key("none","No roles assigned"),
         REVIEW=new Key("review","Legacy review"), REMOVED=new Key("removed","Removed");
+    private final Set<Long> removedMembers=new HashSet<>();
     final List<Person> people=new ArrayList<>();
     final Set<Key> sides=new LinkedHashSet<>(),roles=new LinkedHashSet<>();
 
@@ -28,6 +29,14 @@ final class ParticipantGroups {
 
     ParticipantGroups(Catalog catalog,List<Entry> entries,List<CasePartyDto> directory,
             List<CaseTeamMembershipDto> members,List<CaseTeamRoleDefinitionDto> definitions) {
+        this(catalog,entries,directory,members,definitions,List.of());
+    }
+
+    ParticipantGroups(Catalog catalog,List<Entry> entries,List<CasePartyDto> directory,
+            List<CaseTeamMembershipDto> active,List<CaseTeamRoleDefinitionDto> definitions,List<CaseTeamMembershipDto> removed) {
+        var members=new ArrayList<>(active);
+        members.addAll(removed);
+        removed.forEach(m->removedMembers.add(m.membershipId()));
         catalog.effectiveSides().stream().map(catalog.sides()::get).filter(Side::active)
                 .sorted(Comparator.comparingInt(Side::order).thenComparing(Side::name)).map(ParticipantGroups::side).forEach(sides::add);
         Map<Long,Entry> indexed=entries.stream().collect(Collectors.toMap(Entry::id,Function.identity()));
@@ -100,7 +109,7 @@ final class ParticipantGroups {
         }
         String term=query.strip().toLowerCase(Locale.ROOT);
         for(var person:people) {
-            if((person.entry!=null && person.entry.removed())!=removed || kind!=null && !kind.equals(person.kind)) continue;
+            if((person.member!=null ? removedMembers.contains(person.member.membershipId()) : person.entry!=null && person.entry.removed())!=removed || kind!=null && !kind.equals(person.kind)) continue;
             if(!Objects.toString(person.name,"").toLowerCase(Locale.ROOT).contains(term)
                     && person.badges.stream().noneMatch(b->b.role.label.toLowerCase(Locale.ROOT).contains(term)))continue;
             Map<Key,List<Badge>> matches=new LinkedHashMap<>();

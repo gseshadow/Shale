@@ -136,7 +136,9 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	private CaseTeamRoleDefinitionDao requireCaseTeamRoleDao(){if(caseTeamRoleDao==null)throw new UnsupportedOperationException("Case Team role administration is unavailable from this test gateway.");return caseTeamRoleDao;}
 	@Override public List<CaseTeamMembershipDto> listCaseTeamMemberships(int t,int a,long c){return requireCaseTeamMembershipDao().list(t,a,c);}
 	@Override public CaseTeamMembershipDto addCaseTeamMember(CaseTeamMemberCommand c){return requireCaseTeamMembershipDao().add(c);}
-	@Override public void removeCaseTeamMember(CaseTeamMemberLifecycleCommand c){requireCaseTeamMembershipDao().removeMember(c);}
+	@Override public List<CaseTeamMembershipDto> removedTeamMembers(int tenant,int actor,long caseId){return requireCaseTeamMembershipDao().listRemoved(tenant,actor,caseId);}
+    @Override public void restoreTeamMember(CaseTeamMemberLifecycleCommand command){requireCaseTeamMembershipDao().restoreMember(command);}
+    @Override public void removeCaseTeamMember(CaseTeamMemberLifecycleCommand c){requireCaseTeamMembershipDao().removeMember(c);}
 	private PartyAssignmentDao partyWriter() {
         if(parties==null) throw new UnsupportedOperationException("Case participation requires a database gateway.");
         return parties;

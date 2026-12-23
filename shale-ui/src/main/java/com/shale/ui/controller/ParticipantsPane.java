@@ -23,15 +23,16 @@ final class ParticipantsPane extends VBox {
     private final VBox sections=new VBox(5);
     private final ParticipantGroups data;
     private final Function<Person,Node> card;
-    private final Consumer<Person> edit,remove;
+    private final Consumer<Person> edit,remove,restore;
     private final Consumer<Key> add;
     private final Set<Key> collapsed=new HashSet<>();
 
-    ParticipantsPane(ParticipantGroups data,Function<Person,Node> card,Consumer<Person> edit,Consumer<Person> remove,Consumer<Key> add) {
+    ParticipantsPane(ParticipantGroups data,Function<Person,Node> card,Consumer<Person> edit,Consumer<Person> remove,Consumer<Person> restore,Consumer<Key> add) {
         this.data=data;
         this.card=card;
         this.edit=edit;
         this.remove=remove;
+        this.restore=restore;
         this.add=add;
         setSpacing(8);
         title.getStyleClass().add("section-heading");
@@ -112,7 +113,7 @@ final class ParticipantsPane extends VBox {
         }
         FlowPane actions=new FlowPane(6,4);
         if(person.member()==null && person.entry()==null) actions.getChildren().add(new Label("Review legacy assignment before editing"));
-        else if(removed.isSelected()) actions.getChildren().add(button("Restore",SECONDARY,()->edit.accept(person)));
+        else if(removed.isSelected()) actions.getChildren().add(button("Restore",SECONDARY,()->restore.accept(person)));
         else {
             actions.getChildren().add(button(person.member()==null?"Edit assignment":"Edit team",SECONDARY,()->edit.accept(person)));
             if(person.member()==null) {
