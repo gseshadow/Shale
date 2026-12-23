@@ -30,7 +30,7 @@ public class ParticipantAcceptance {
         try{task.run();}catch(IllegalArgumentException|IllegalStateException|SecurityException e){return;}
         throw new AssertionError("Expected rejection");
     }
-    static Entry contact(){return api.participants(X).stream().filter(e->e.value().entity().kind()==Kind.CONTACT).findFirst().orElseThrow();}
+    static Entry contact(){return api.participants(X).stream().filter(e->e.value().entity().equals(new Entity(Kind.CONTACT,1))).findFirst().orElseThrow();}
     static void update(Entry e,Operation op,Participation v){api.changeParticipant(new Change(X,op,e.id(),e.version(),v));}
     static void primary(PrimaryResponsibility key,int a,int b) {
         var rows=api.listCaseTeamMemberships(1,1,1);
@@ -72,8 +72,14 @@ public class ParticipantAcceptance {
         race(()->update(row,Operation.EDIT,replacement),()->update(row,Operation.EDIT,replacement));
         update(contact(),Operation.EDIT,v);
         var org=new Participation(new Entity(Kind.ORGANIZATION,1),v.defaultId(),List.of(),"org");
+        var removed=api.participants(X).stream().filter(e->e.value().entity().equals(org.entity())).findFirst();
         var add=new Change(X,Operation.ADD,0,0,org);
-        race(()->api.changeParticipant(add),()->api.changeParticipant(add));
+        if(removed.isPresent()){
+            var old=removed.get();
+            check(old.removed() && old.value().equals(org),"unrelated fixture");
+            race(()->update(old,Operation.RESTORE,null),()->update(old,Operation.RESTORE,null));
+        } else
+            race(()->api.changeParticipant(add),()->api.changeParticipant(add));
         var matches=api.participants(X).stream().filter(e->e.value().entity().equals(org.entity())).toList();
         check(matches.size()==1,"duplicate prevented");
         var added=matches.getFirst();
@@ -104,7 +110,8 @@ public class ParticipantAcceptance {
         long neutral=cat.sides().values().stream().filter(s->"neutral".equals(s.key())).findFirst().orElseThrow().id();
         check(service(2,7).partyCatalog(2,7).roles().get(role.id())==null,"tenant leakage");
         var original=before.value();
-        var value=new Participation(original.entity(),side,List.of(original.roles().getFirst(),new Assignment(role.id(),neutral)),"synthetic notes");
+        check(!before.removed()&&!original.roles().isEmpty(),"active fixture required");
+        var value=new Participation(original.entity(),side,java.util.stream.Stream.concat(original.roles().stream(),java.util.stream.Stream.of(new Assignment(role.id(),neutral))).toList(),"synthetic notes");
         update(before,Operation.EDIT,value);
         check(contact().value().equals(value),"roundtrip");
         rejected(()->update(before,Operation.EDIT,value));

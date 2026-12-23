@@ -3840,7 +3840,7 @@ public class CaseController {
 	private String toPartyRoleLabel(String roleName, long roleId) {
 		String normalized = safeText(roleName).trim().replace('_', ' ');
 		if (normalized.isBlank()) {
-			return "Role " + roleId;
+			return roleId <= 0 ? "No roles assigned" : "Role " + roleId;
 		}
 		String[] tokens = normalized.split("\\s+");
 		for (int i = 0; i < tokens.length; i++) {
