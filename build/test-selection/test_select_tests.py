@@ -24,6 +24,11 @@ class ChangeSelectorTest(unittest.TestCase):
     def selected(self, path):
         return SELECTOR.select([path])
 
+    def test_sql_guard_follows_production_java_and_ddl(self):
+        for path in ("shale-data/src/main/java/com/shale/data/dao/UserDao.java", "docs/sql/new_trigger.sql"):
+            self.assertIn("python -B -m unittest discover -s build/sql-output -p test_output.py",
+                          self.selected(path)["python_commands"])
+
     def test_deployment_binding_tools_select_offline_packet_and_security_contracts(self):
         result = self.selected("build/deployment-binding/BindingTimeZoneProbe.java")
         self.assertIn("security-data", result["selected_areas"])

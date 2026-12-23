@@ -3,3 +3,4 @@
 **/*Test.java
 **/*Tests.java
 **/*TestCase.java
+**/*SqlServerIT.java
