@@ -67,6 +67,7 @@ final class PartyCatalogEditor {
         var close=ActionButtonFactory.semantic("Close",e->stage.close(),ControlStyles.Purpose.SECONDARY,ControlStyles.Size.STANDARD);
         var save=ActionButtonFactory.semantic("Save",null,ControlStyles.Purpose.PRIMARY,ControlStyles.Size.STANDARD);
         VBox footer=new VBox(6,status,new HBox(10,close,save));
+        footer.getStyleClass().addAll("party-window-root","participant-surface");
         footer.setPadding(new Insets(12));
         BorderPane root=new BorderPane(scroll,null,null,footer,null);
         Scene scene=new Scene(root,480,Math.min(690,Screen.getPrimary().getVisualBounds().getHeight()*.85));

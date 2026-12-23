@@ -52,7 +52,7 @@ final class ParticipantEditor {
     private final AppState app;
     private final Context ctx;
     private final CaseServicePort service;
-    private final CaseDao cases;
+    private final IntFunction<List<CaseDao.UserRow>> usersForTenant;
     private final ContactDao contacts;
     private final OrganizationDao organizations;
     private final OrganizationServicePort organizationService;
@@ -70,14 +70,14 @@ final class ParticipantEditor {
     private Type type;
     private ParticipantGroups.Key initial;
 
-    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,CaseDao cases,ContactDao contacts,
+    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseDao.UserRow>> usersForTenant,ContactDao contacts,
             OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
             CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh) {
         this.app=app;
         this.initial=initial;
         this.ctx=new Context(app.getShaleClientId(),app.getUserId(),caseId);
         this.service=service;
-        this.cases=cases;
+        this.usersForTenant=usersForTenant;
         this.contacts=contacts;
         this.organizations=organizations;
         this.organizationService=organizationService;
@@ -98,6 +98,7 @@ final class ParticipantEditor {
         save=button("Save",PRIMARY,()->save(false));
         another=button("Save & Add Another",SECONDARY,()->save(true));
         VBox footer=new VBox(8,status,new FlowPane(8,6,button("Cancel",SECONDARY,()->{if(discard())stage.close();}),another,save));
+        footer.getStyleClass().addAll("party-window-root","participant-surface");
         footer.setPadding(new Insets(12));
         root.setBottom(footer);
         for(Control control:List.of(search,notes)) ControlStyles.formControl(control);
@@ -144,7 +145,7 @@ final class ParticipantEditor {
 
     private void reload(Hit hit,long id) {
         work(()->new Data(service.partyCatalog(ctx.tenant(),ctx.actor()),service.participants(ctx),
-                cases.listUsersForTenant(ctx.tenant()),service.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
+                usersForTenant.apply(ctx.tenant()),service.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
                 service.listAssignableTeamRoles(ctx.tenant(),ctx.actor())),loaded->{
             data=loaded;
             if(hit==null) browse();

@@ -117,3 +117,5 @@
     -fx-border-color: -shale-color-divider transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
+
+.party-window-root.participant-surface { -fx-background-color: -shale-color-dialog-surface; -fx-padding: 12; }

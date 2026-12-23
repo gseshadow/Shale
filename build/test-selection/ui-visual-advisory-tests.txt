@@ -10,3 +10,4 @@
 **/ApplicationShellCssRuntimeTest.java
 **/UserAssignedTaskCardLayoutTest.java
 **/LoginRuntimeLayoutTest.java
+**/ParticipantVisualTest.java

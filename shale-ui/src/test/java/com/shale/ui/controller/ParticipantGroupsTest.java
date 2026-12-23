@@ -8,7 +8,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 
 class ParticipantGroupsTest {
-    static ParticipantGroups fixture() {
+    static Catalog catalog() {
         Catalog catalog=new Catalog(Map.of(
                 1L,new Role(1,"defendant","Defendant","#BE123C","",10,true,true,true,null),
                 2L,new Role(2,"treating_provider","Treating Provider","#0F766E","",20,true,true,true,null)),
@@ -17,6 +17,11 @@ class ParticipantGroupsTest {
                        3L,new Side(3,"neutral","Neutral","#2563EB","",30,true),
                        4L,new Side(4,"unspecified","Unspecified","#64748B","",40,true)),
                 Set.of(1L,2L),Set.of(1L,2L,3L,4L));
+        return catalog;
+    }
+
+    static ParticipantGroups fixture() {
+        Catalog catalog=catalog();
         var person=new Entry(1,1,new Participation(new Entity(Kind.CONTACT,5),2,
                 List.of(new Assignment(1,null),new Assignment(2,3L)),null),false);
         var firm=new Entry(2,1,new Participation(new Entity(Kind.ORGANIZATION,5),1,List.of(),null),false);
