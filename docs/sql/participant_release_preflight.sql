@@ -48,6 +48,7 @@ WITH expected(tbl,col,typ,bytes,sc,nullable,ident,hasDefault) AS (
 ('Users','is_attorney','bit',1,0,1,0,0),
 ('Users','is_admin','bit',1,0,1,0,0),
 ('Users','is_deleted','bit',1,0,1,0,0),
+('Users','IsRemoved','bit',1,0,0,0,1),
 ('Users','ShaleClientId','int',4,0,1,0,0),
 ('EntityActionAuditLog','Id','bigint',8,0,0,1,0),
 ('EntityActionAuditLog','ShaleClientId','int',4,0,0,0,0),
@@ -153,7 +154,7 @@ WITH expected(tbl,col,typ,bytes,sc,nullable,ident,hasDefault) AS (
 SELECT e.*,TYPE_NAME(c.system_type_id) AS actualType,c.max_length,c.scale,c.is_nullable,c.is_identity,
        c.is_computed, IIF(c.default_object_id>0,1,0) AS actualDefault,
        CASE WHEN c.column_id IS NULL THEN 'MISSING'
-            WHEN TYPE_NAME(c.system_type_id)<>typ OR c.max_length<>bytes OR c.scale<>sc
+            WHEN c.is_computed<>IIF(e.tbl='CaseTeamRoleDefinitions' AND e.col='TenantKey',1,0) OR TYPE_NAME(c.system_type_id)<>typ OR c.max_length<>bytes OR c.scale<>sc
               OR c.is_nullable<>nullable OR c.is_identity<>ident OR IIF(c.default_object_id>0,1,0)<>hasDefault
             THEN 'REVIEW' ELSE 'MATCH' END AS Comparison
 FROM expected e LEFT JOIN sys.columns c ON c.object_id=OBJECT_ID(N'dbo.'+e.tbl,'U') AND c.name=e.col
@@ -183,7 +184,9 @@ WHERE t.is_ms_shipped=0 ORDER BY TargetTable,t.name,e.type_desc;
 
 SELECT SCHEMA_NAME(s.schema_id) AS PolicySchema,s.name,s.is_enabled,s.is_schema_bound,
        OBJECT_SCHEMA_NAME(p.target_object_id) AS TargetSchema,OBJECT_NAME(p.target_object_id) AS TargetTable,
-       p.predicate_type_desc,p.operation_desc,p.predicate_definition
+       p.predicate_type_desc,p.operation_desc,
+ LTRIM(LEFT(REPLACE(p.predicate_definition,'(',' '),NULLIF(CHARINDEX('(',p.predicate_definition,2),0)-1)) AS PredicateFunction,
+ CASE WHEN p.predicate_definition LIKE '%fn_FilterByTenant%' THEN 1 ELSE 0 END AS UsesTenantFunction,p.security_predicate_id
 FROM sys.security_policies s LEFT JOIN sys.security_predicates p ON s.object_id=p.object_id ORDER BY s.name,TargetTable;
 SELECT (SELECT COUNT(*) FROM sys.security_policies WHERE name='TenantFilter' AND is_enabled=1) AS TenantFilterCount,
  OBJECT_ID('sec.fn_FilterByTenant','IF') AS RequiredFunction,
@@ -193,14 +196,14 @@ SELECT (SELECT COUNT(*) FROM sys.security_policies WHERE name='TenantFilter' AND
  (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.EntityActionAuditLog')
  AND name='CK_EntityActionAuditLog_EntityType' AND definition LIKE '%''CASE_TEAM_MEMBER_ROLE''%'
  AND is_disabled=0 AND is_not_trusted=0) AS AuditPredecessor;
-SELECT OBJECT_NAME(parent_object_id) AS TableName,name,is_disabled,is_not_trusted,definition FROM sys.check_constraints
+SELECT OBJECT_NAME(parent_object_id) AS TableName,name,is_disabled,is_not_trusted,object_id AS ConstraintId FROM sys.check_constraints
 WHERE parent_object_id IN (OBJECT_ID('dbo.CaseParties'),OBJECT_ID('dbo.EntityActionAuditLog'),OBJECT_ID('dbo.CaseTeamMemberRoles'))
  OR is_disabled=1 OR is_not_trusted=1;
 SELECT OBJECT_NAME(parent_object_id) AS TableName,name,is_disabled,is_not_trusted,OBJECT_NAME(referenced_object_id) AS ParentTable
 FROM sys.foreign_keys WHERE referenced_object_id IN (OBJECT_ID('dbo.CaseParties'),OBJECT_ID('dbo.CaseUsers'))
  OR is_disabled=1 OR is_not_trusted=1;
 -- Require an unfiltered unique Cases(Id,ShaleClientId) key, review filtered uniqueness and alterations.
-SELECT OBJECT_NAME(i.object_id) AS TableName,i.name,i.is_unique,i.is_disabled,i.filter_definition,
+SELECT OBJECT_NAME(i.object_id) AS TableName,i.name,i.is_unique,i.is_disabled,i.has_filter,
        k.key_ordinal,k.is_included_column,c.name AS ColumnName
 FROM sys.indexes i JOIN sys.index_columns k ON k.object_id=i.object_id AND k.index_id=i.index_id
 JOIN sys.columns c ON c.object_id=k.object_id AND c.column_id=k.column_id
@@ -233,7 +236,7 @@ SELECT k.RoleId,k.SystemKey,r.IsActive AS LegacyActive,d.Id AS DefinitionId,d.Is
 FROM (VALUES(4,'responsible_attorney'),(7,'attorney'),(11,'legal_assistant')) k(RoleId,SystemKey)
 LEFT JOIN dbo.Roles r ON r.Id=k.RoleId
 LEFT JOIN dbo.CaseTeamRoleDefinitions d ON d.SystemKey=k.SystemKey AND d.ShaleClientId IS NULL;
-SELECT m.ShaleClientId,m.CaseId,m.Id AS MembershipId,d.SystemKey,COUNT_BIG(*) AS ActiveLinks
+SELECT m.ShaleClientId,m.CaseId,m.Id AS MembershipId,MIN(d.Id) AS DefinitionId,COUNT_BIG(*) AS ActiveLinks
 FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseUsers m ON m.Id=a.CaseUserId AND m.ShaleClientId=a.ShaleClientId
 JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId
 WHERE a.IsDeleted=0 AND d.SystemKey IS NOT NULL
@@ -253,10 +256,17 @@ UNION ALL SELECT 'side',Id FROM dbo.PartySides WHERE ShaleClientId<=0;
 SELECT sc.Id AS TenantId,
  (SELECT COUNT_BIG(*) FROM dbo.Cases c WHERE c.ShaleClientId=sc.Id) AS CasesVisible,
  (SELECT COUNT_BIG(*) FROM dbo.CaseUsers m WHERE m.ShaleClientId=sc.Id) AS MembershipsVisible,
- (SELECT COUNT_BIG(*) FROM dbo.CaseParties p JOIN dbo.Cases c ON c.Id=p.CaseId WHERE c.ShaleClientId=sc.Id) AS AssociationsVisible
+ (SELECT COUNT_BIG(*) FROM dbo.CaseParties p JOIN dbo.Cases c ON c.Id=p.CaseId WHERE c.ShaleClientId=sc.Id) AS AssociationsVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.CaseTeamMemberRoles a WHERE a.ShaleClientId=sc.Id) AS RoleLinksVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.Contacts d WHERE d.ShaleClientId=sc.Id) AS ContactsVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.Organizations d WHERE d.ShaleClientId=sc.Id) AS OrganizationsVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.Users u WHERE u.ShaleClientId=sc.Id) AS UsersVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.CaseTeamRoleDefinitions d WHERE d.ShaleClientId=sc.Id OR d.ShaleClientId IS NULL) AS TeamDefinitionsVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.PartyRoles d WHERE d.ShaleClientId=sc.Id OR d.ShaleClientId IS NULL) AS RolesVisible,
+ (SELECT COUNT_BIG(*) FROM dbo.PartySides d WHERE d.ShaleClientId=sc.Id OR d.ShaleClientId IS NULL) AS SidesVisible
 FROM dbo.ShaleClients sc ORDER BY sc.Id;
 SELECT Id,ShaleClientId,IsActive FROM dbo.Roles WHERE Id IN(4,7,11);
-SELECT Id,ShaleClientId,SystemKey,LegacyRoleId,IsActive,IsDeleted,IsProtected
+SELECT Id,ShaleClientId,CASE WHEN SystemKey IN ('attorney','responsible_attorney','legal_assistant') THEN SystemKey END AS SystemKey,LegacyRoleId,IsActive,IsDeleted,IsProtected
 FROM dbo.CaseTeamRoleDefinitions ORDER BY ShaleClientId,Id;
 -- Include inactive cases. The new team uniqueness constraint covers them too.
 SELECT ShaleClientId,CaseId,UserId,COUNT_BIG(*) AS MembershipCount,MIN(Id) AS FirstId,MAX(Id) AS LastId,
@@ -267,8 +277,8 @@ WHERE IsPrimary=1 GROUP BY ShaleClientId,CaseId,RoleId HAVING COUNT_BIG(*)>1 OR 
 SELECT m.ShaleClientId,m.CaseId,m.Id AS MembershipId,m.RoleId,m.IsPrimary
 FROM dbo.CaseUsers m LEFT JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
 LEFT JOIN dbo.Users u ON u.Id=m.UserId AND u.ShaleClientId=m.ShaleClientId
-WHERE c.Id IS NULL OR u.Id IS NULL OR (m.IsPrimary=1 AND (u.is_deleted=1 OR (m.RoleId=4 AND ISNULL(u.is_attorney,0)=0)));
-SELECT ShaleClientId,SystemKey,COUNT_BIG(*) AS DuplicateDefinitions FROM dbo.CaseTeamRoleDefinitions
+WHERE c.Id IS NULL OR u.Id IS NULL OR (m.IsPrimary=1 AND (u.is_deleted=1 OR u.IsRemoved=1 OR (m.RoleId=4 AND ISNULL(u.is_attorney,0)=0)));
+SELECT ShaleClientId,MIN(Id) AS FirstDefinitionId,COUNT_BIG(*) AS DuplicateDefinitions FROM dbo.CaseTeamRoleDefinitions
 WHERE IsDeleted=0 AND SystemKey IS NOT NULL GROUP BY ShaleClientId,SystemKey HAVING COUNT_BIG(*)>1;
 WITH required AS (
  SELECT m.ShaleClientId,m.CaseId,m.Id AS MembershipId,k.SemanticKey,d.Id AS DefinitionId,d.IsActive,
@@ -282,8 +292,9 @@ WITH required AS (
 SELECT r.*,CASE WHEN CaseDeleted=1 THEN 'DEFERRED CASE' WHEN ISNULL(IsActive,0)=0 THEN 'MISSING OR INACTIVE' ELSE 'RECONCILE' END AS Finding
 FROM required r WHERE NOT EXISTS (SELECT 1 FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseTeamRoleDefinitions d
  ON d.Id=a.CaseTeamRoleDefinitionId WHERE a.ShaleClientId=r.ShaleClientId AND a.CaseId=r.CaseId
- AND a.CaseUserId=r.MembershipId AND a.IsDeleted=0 AND d.SystemKey=r.SemanticKey);
-SELECT a.ShaleClientId,a.CaseId,a.Id AS AssignmentId,d.SystemKey FROM dbo.CaseTeamMemberRoles a
+ AND a.CaseUserId=r.MembershipId AND a.IsDeleted=0 AND d.IsDeleted=0 AND d.IsActive=1 AND d.SystemKey=r.SemanticKey
+ AND (d.ShaleClientId=a.ShaleClientId OR d.ShaleClientId IS NULL));
+SELECT a.ShaleClientId,a.CaseId,a.Id AS AssignmentId,a.CaseTeamRoleDefinitionId FROM dbo.CaseTeamMemberRoles a
 LEFT JOIN dbo.CaseUsers m ON m.Id=a.CaseUserId AND m.ShaleClientId=a.ShaleClientId AND m.CaseId=a.CaseId
 LEFT JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId AND (d.ShaleClientId=a.ShaleClientId OR d.ShaleClientId IS NULL)
 WHERE a.IsDeleted=0 AND (m.Id IS NULL OR d.Id IS NULL OR d.IsDeleted=1 OR d.IsActive=0
@@ -335,7 +346,9 @@ defs AS (
  COUNT_BIG(*) OVER(PARTITION BY kind,ShaleClientId,LOWER(LTRIM(RTRIM(SystemKey)))) AS normalizedCount
  FROM defs
 )
-SELECT d.kind,d.Id,d.ShaleClientId,d.SystemKey,d.IsActive,s.semanticKey AS LabelMatches,
+SELECT d.kind,d.Id,d.ShaleClientId,
+ CASE WHEN EXISTS (SELECT 1 FROM seed k WHERE k.kind=d.kind AND k.semanticKey=d.SystemKey)
+  OR d.SystemKey IN ('party','counsel','caller') THEN d.SystemKey END AS SystemKey,d.IsActive,s.semanticKey AS LabelMatches,
  CASE WHEN d.SystemKey IS NOT NULL AND sameKey>1 THEN 'BLOCK duplicate key'
  WHEN s.semanticKey IS NOT NULL AND ISNULL(d.SystemKey,'')<>s.semanticKey THEN 'BLOCK label collision'
  WHEN NULLIF(LTRIM(RTRIM(d.SystemKey)),'') IS NULL THEN 'REVIEW missing key'
@@ -375,3 +388,56 @@ FROM legacy p JOIN dbo.Cases c ON c.Id=p.CaseId
 WHERE LOWER(LTRIM(RTRIM(ISNULL(p.Side,'')))) NOT IN ('','represented','neutral','opposing','unspecified')
  AND NOT EXISTS(SELECT 1 FROM dbo.PartySides d WHERE (d.ShaleClientId=c.ShaleClientId OR d.ShaleClientId IS NULL)
  AND d.SystemKey=LOWER(LTRIM(RTRIM(p.Side))));
+
+-- Report database-scoped IDs, never principal names, login SIDs or credential material.
+-- A shared identity group indicates the same non-null SID in this database.
+SELECT p.principal_id AS PrincipalId,p.type_desc,p.authentication_type_desc,
+ CASE WHEN p.type='R' THEN p.name END AS DatabaseRole,
+ CASE WHEN p.sid IS NOT NULL AND p.type<>'R' THEN
+  (SELECT MIN(q.principal_id) FROM sys.database_principals q WHERE q.sid=p.sid AND q.type<>'R') END AS IdentityGroup,
+ p.is_fixed_role,p.owning_principal_id
+FROM sys.database_principals p ORDER BY p.principal_id;
+SELECT m.member_principal_id AS MemberId,m.role_principal_id AS RoleId,r.name AS DatabaseRole
+FROM sys.database_role_members m JOIN sys.database_principals r ON m.role_principal_id=r.principal_id
+ORDER BY MemberId,RoleId;
+-- Direct grants and denies. Include column permissions, impersonation and schema rights.
+SELECT grantee_principal_id AS PrincipalId,class_desc,major_id,minor_id,permission_name,state_desc,
+ CASE WHEN class=1 THEN OBJECT_SCHEMA_NAME(major_id) WHEN class=3 THEN SCHEMA_NAME(major_id) END AS TargetSchema,
+ CASE WHEN class=1 THEN OBJECT_NAME(major_id) END AS TargetObject
+FROM sys.database_permissions
+WHERE class IN(0,1,3,4) AND (class<>1 OR major_id>0)
+ORDER BY PrincipalId,class,major_id,minor_id,permission_name;
+SELECT schema_id, name AS SchemaName,principal_id AS OwnerId FROM sys.schemas WHERE schema_id<16384;
+-- A missing policy is visible even when sys.security_predicates returns no row for the table.
+SELECT v.tbl,OBJECT_ID('dbo.'+v.tbl,'U') AS TableId,
+ COUNT(CASE WHEN s.is_enabled=1 AND p.predicate_type_desc='FILTER' THEN 1 END) AS EnabledFilters,
+ COUNT(CASE WHEN s.is_enabled=1 AND p.operation_desc='AFTER INSERT' THEN 1 END) AS InsertBlocks,
+ COUNT(CASE WHEN s.is_enabled=1 AND p.operation_desc='AFTER UPDATE' THEN 1 END) AS UpdateBlocks
+FROM (VALUES ('Cases'),('CaseUsers'),('CaseParties'),('Contacts'),('Organizations'),('Users'),
+ ('CaseTeamMemberRoles'),('CaseTeamRoleDefinitions'),('PartyRoles'),('PartySides'),('EntityActionAuditLog')) v(tbl)
+LEFT JOIN sys.security_predicates p ON p.target_object_id=OBJECT_ID('dbo.'+v.tbl)
+LEFT JOIN sys.security_policies s ON p.object_id=s.object_id
+GROUP BY v.tbl;
+-- Pre-expansion history consists of dormant associations and deleted role links.
+-- Absence of CasePartyHistory here does not imply zero historical identities.
+WITH h AS (
+ SELECT c.ShaleClientId,p.CaseId,p.Id AS AssociationId,p.PartyRoleId,
+ ISNULL(c.IsDeleted,0) AS DeletedCase,
+ CASE WHEN ct.IsDeleted=1 OR o.IsDeleted=1 THEN 1 ELSE 0 END AS ArchivedDirectory,
+ COUNT_BIG(*) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId) AS IdentityRows
+ FROM dbo.CaseParties p JOIN dbo.Cases c ON c.Id=p.CaseId
+ LEFT JOIN dbo.Contacts ct ON ct.Id=p.ContactId AND ct.ShaleClientId=c.ShaleClientId
+ LEFT JOIN dbo.Organizations o ON o.Id=p.OrganizationId AND o.ShaleClientId=c.ShaleClientId
+)
+SELECT * FROM h WHERE DeletedCase=1 OR ArchivedDirectory=1;
+SELECT a.ShaleClientId,a.CaseId,a.CaseUserId,a.CaseTeamRoleDefinitionId,
+ COUNT_BIG(*) AS Versions,COUNT_BIG(CASE WHEN a.IsDeleted=1 THEN 1 END) AS HistoricalLinks,
+ COUNT_BIG(CASE WHEN a.IsDeleted=0 THEN 1 END) AS CurrentLinks
+FROM dbo.CaseTeamMemberRoles a
+GROUP BY a.ShaleClientId,a.CaseId,a.CaseUserId,a.CaseTeamRoleDefinitionId
+HAVING COUNT_BIG(CASE WHEN a.IsDeleted=1 THEN 1 END)>0;
+SELECT c.ShaleClientId,p.PartyRoleId,COUNT_BIG(*) AS AssociationCount,
+ COUNT_BIG(CASE WHEN c.IsDeleted=1 THEN 1 END) AS DeferredCasesRows,
+ COUNT_BIG(CASE WHEN p.IsPrimary=1 THEN 1 END) AS PrimaryRows
+FROM dbo.CaseParties p LEFT JOIN dbo.Cases c ON c.Id=p.CaseId
+GROUP BY c.ShaleClientId,p.PartyRoleId;
