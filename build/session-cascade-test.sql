@@ -43,8 +43,10 @@ SELECT @eligible=COUNT(*) FROM dbo.AiOAuthCredential c JOIN dbo.AiDelegatedSessi
 IF @eligible<>2 THROW 51002, 'Missing delegated credentials before revocation.', 1;
 SAVE TRANSACTION BeforeRevoke;
 DECLARE @changed TABLE (SessionId uniqueidentifier);
+EXECUTE AS USER = 'shale_runtime';
 UPDATE dbo.UserSessions SET RevokedAt=SYSUTCDATETIME(),RevocationReason='ADMIN_REVOKED',UpdatedAt=SYSUTCDATETIME()
 OUTPUT INSERTED.SessionId INTO @changed WHERE ShaleClientId=@t AND SessionId=@web;
+REVERT;
 IF NOT EXISTS(SELECT 1 FROM @changed WHERE SessionId=@web) THROW 51003, 'Missing revoked web session.', 1;
 IF NOT EXISTS(SELECT 1 FROM dbo.AiDelegatedSession WHERE ShaleClientId=@t AND SessionId=@sid AND RevokedAt IS NOT NULL AND RevocationReason='SECURITY')
  THROW 51004, 'Delegated authorization still active.', 1;
