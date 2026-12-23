@@ -131,7 +131,7 @@ public final class PartyAssignmentDao {
             }
         }
         if(checkDuplicate) try(var p=c.prepareStatement("SELECT 1 FROM dbo.CaseParties WITH(UPDLOCK,HOLDLOCK) WHERE CaseId=? AND "
-                +(contact ? "ContactId" : "OrganizationId")+"=? AND RemovedAtUtc IS NULL")) {
+                +(contact ? "ContactId" : "OrganizationId")+"=? AND MergedIntoPartyId IS NULL AND RemovedAtUtc IS NULL")) {
             p.setLong(1,x.caseId());
             p.setLong(2,e.id());
             try(var r=p.executeQuery()) {
@@ -292,7 +292,7 @@ public final class PartyAssignmentDao {
         for(var candidate:candidates) {
             try(var p=c.prepareStatement("""
                     UPDATE dbo.CaseParties SET ParticipantTenant=?,DefaultSideId=?,DefaultSideScope=?,ParticipationVersion=1
-                    WHERE Id=? AND CaseId=? AND ParticipantTenant IS NULL AND RemovedAtUtc IS NULL""")) {
+                    WHERE Id=? AND CaseId=? AND ParticipantTenant IS NULL AND MergedIntoPartyId IS NULL AND RemovedAtUtc IS NULL""")) {
                 p.setInt(1,x.tenant());
                 p.setLong(2,candidate.side);
                 p.setInt(3,lookup.sideScopes.get(candidate.side));

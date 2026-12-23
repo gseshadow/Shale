@@ -33,7 +33,7 @@ See [scope and limitations](README.md). Compatible sites require no SQL change.
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:58 | assign | INSERT | CaseTeamMemberRoles | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:119 | updateTeam | INSERT | CaseUsers | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:133 | reconcileRoles | INSERT | CaseTeamMemberRoles | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:304 | changePrimary | INSERT | CaseUsers | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:310 | changePrimary | INSERT | CaseUsers | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:41 | create | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:42 | update | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:43 | update | UPDATE | CaseTeamRoleDefinitions | — | No | Compatible |
@@ -54,7 +54,7 @@ See [scope and limitations](README.md). Compatible sites require no SQL change.
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:407 | appendUpdate | INSERT | MaterialRequestUpdates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:408 | appendStatusUpdate | INSERT | MaterialRequestUpdates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:448 | insert | INSERT | MaterialRequests | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/OrganizationDao.java:625 | restoreOrganization | UPDATE | Organizations | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/OrganizationDao.java:627 | restoreOrganization | UPDATE | Organizations | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationStructuredContactMutationDao.java:91 | insert | INSERT | OrganizationAddresses, OrganizationEmailAddresses, OrganizationPhoneNumbers | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:61 | create | INSERT | OrganizationTypes | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:103 | assign | INSERT | OrganizationOrganizationTypes | — | No | Compatible |

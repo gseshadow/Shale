@@ -279,7 +279,7 @@ public final class TaskDao {
                       COALESCE(u.name_last, '')
                     )) AS DisplayName,
                     u.Color
-                  FROM dbo.ActiveCaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   INNER JOIN dbo.Users u
                     ON u.Id = cu.UserId
                    AND u.ShaleClientId = c.ShaleClientId
@@ -455,7 +455,7 @@ public final class TaskDao {
                       COALESCE(u.name_last, '')
                     )) AS DisplayName,
                     u.Color
-                  FROM dbo.ActiveCaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   INNER JOIN dbo.Users u
                     ON u.Id = cu.UserId
                    AND u.ShaleClientId = c.ShaleClientId
@@ -604,7 +604,7 @@ public final class TaskDao {
                 ) current_status
                 OUTER APPLY (
                   SELECT TOP (1) LTRIM(RTRIM(COALESCE(u.name_first, '') + CASE WHEN COALESCE(u.name_first, '') = '' OR COALESCE(u.name_last, '') = '' THEN '' ELSE ' ' END + COALESCE(u.name_last, ''))) AS DisplayName, u.Color
-                  FROM dbo.ActiveCaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   INNER JOIN dbo.Users u ON u.Id = cu.UserId AND u.ShaleClientId = c.ShaleClientId
                   WHERE cu.CaseId = c.Id AND cu.RoleId = ? AND cu.IsPrimary = 1
                   ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
@@ -704,7 +704,7 @@ public final class TaskDao {
                       COALESCE(u.name_last, '')
                     )) AS DisplayName,
                     u.Color
-                  FROM dbo.ActiveCaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   INNER JOIN dbo.Users u
                     ON u.Id = cu.UserId
                    AND u.ShaleClientId = c.ShaleClientId
@@ -910,7 +910,7 @@ public final class TaskDao {
                       COALESCE(u.name_last, '')
                     )) AS DisplayName,
                     u.Color
-                  FROM dbo.ActiveCaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   INNER JOIN dbo.Users u
                     ON u.Id = cu.UserId
                    AND u.ShaleClientId = c.ShaleClientId

@@ -1,49 +1,70 @@
--- Run under tenant RLS after participant_associations.sql with legacy writers stopped.
--- Leave collisions, missing references and unknown side text unchanged for review.
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
-DECLARE @tenant int=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId')), @apply bit=0;
-IF @tenant IS NULL OR @tenant<1 THROW 51400,'Tenant context required.',1;
+DECLARE @apply bit=0, @tenant int=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId')),
+ @actor int=TRY_CONVERT(int,SESSION_CONTEXT(N'PrincipalUserId'));
 BEGIN TRY
  BEGIN TRANSACTION;
- ;WITH candidates AS (
-   SELECT p.Id,p.CaseId,p.PartyRoleId,p.ContactId,p.OrganizationId,p.Side,p.ParticipantTenant,
-    COUNT_BIG(*) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId) AS RowsPerEntity
-   FROM dbo.CaseParties p WITH(UPDLOCK,HOLDLOCK) JOIN dbo.Cases c ON c.Id=p.CaseId
-   WHERE c.ShaleClientId=@tenant AND ISNULL(c.IsDeleted,0)=0 AND p.RemovedAtUtc IS NULL
- )
- SELECT q.Id,q.CaseId,q.PartyRoleId,r.Name AS RoleLabel,r.ParticipantScope AS RoleScope,
-        s.Id AS SideId,s.ParticipantScope AS SideScope,
-        CASE WHEN q.RowsPerEntity<>1 THEN 'multiple rows'
-             WHEN (q.ContactId IS NULL AND q.OrganizationId IS NULL) OR (q.ContactId IS NOT NULL AND q.OrganizationId IS NOT NULL)
-                THEN 'invalid identity'
-             WHEN q.ContactId IS NOT NULL AND ct.Id IS NULL THEN 'contact unavailable'
-             WHEN q.OrganizationId IS NOT NULL AND org.Id IS NULL THEN 'organization unavailable'
-             WHEN r.Id IS NULL OR r.Name IS NULL THEN 'role unavailable'
-             WHEN s.Id IS NULL THEN 'unknown side'
-             ELSE NULL END AS ReviewReason
- INTO #ParticipantReview
- FROM candidates q
- LEFT JOIN dbo.Contacts ct ON ct.Id=q.ContactId AND ct.ShaleClientId=@tenant
- LEFT JOIN dbo.Organizations org ON org.Id=q.OrganizationId AND org.ShaleClientId=@tenant
- LEFT JOIN dbo.PartyRoles r ON r.Id=q.PartyRoleId AND (r.ShaleClientId=@tenant OR r.ShaleClientId IS NULL)
- OUTER APPLY (SELECT TOP(1) d.Id,d.ParticipantScope FROM dbo.PartySides d
-   WHERE (d.ShaleClientId=@tenant OR d.ShaleClientId IS NULL)
-    AND d.SystemKey=COALESCE(NULLIF(LOWER(LTRIM(RTRIM(q.Side))),''),'unspecified')
-   ORDER BY d.ShaleClientId DESC,d.Id) s
- WHERE q.ParticipantTenant IS NULL;
- SELECT Id,CaseId,ReviewReason FROM #ParticipantReview WHERE ReviewReason IS NOT NULL;
- UPDATE p SET ParticipantTenant=@tenant,DefaultSideId=m.SideId,DefaultSideScope=m.SideScope,ParticipationVersion=1
- FROM dbo.CaseParties p JOIN #ParticipantReview m ON m.Id=p.Id AND m.CaseId=p.CaseId
- WHERE m.ReviewReason IS NULL AND p.ParticipantTenant IS NULL;
- INSERT dbo.CasePartyAssignments(ShaleClientId,CaseId,CasePartyId,PartyRoleId,RoleScope,AssignedLabel)
- SELECT @tenant,CaseId,Id,PartyRoleId,RoleScope,RoleLabel FROM #ParticipantReview WHERE ReviewReason IS NULL;
- SELECT @@ROWCOUNT AS MigratedAssignmentCount;
- IF EXISTS(SELECT 1 FROM #ParticipantReview m WHERE m.ReviewReason IS NULL AND NOT EXISTS(
-    SELECT 1 FROM dbo.CasePartyAssignments a WHERE a.CasePartyId=m.Id AND a.CaseId=m.CaseId
-    AND a.ShaleClientId=@tenant AND a.PartyRoleId=m.PartyRoleId AND a.RemovedAtUtc IS NULL))
- THROW 51401,'Missing assignment after conversion.',1;
- DROP TABLE #ParticipantReview;
+ IF ISNULL(IS_MEMBER('db_owner'),0)<>1 OR NOT EXISTS
+ (SELECT 1 FROM dbo.ParticipantRelease WITH(UPDLOCK,HOLDLOCK) WHERE Revision=2 AND Phase='CONVERTING')
+ OR NOT EXISTS(SELECT 1 FROM dbo.Users WHERE id=@actor AND ShaleClientId=@tenant)
+ THROW 51900,'Conversion checkpoint, migration owner and tenant actor required.',1;
+ -- Never infer a role from a label. Retain the exact scoped role identity.
+ DECLARE @unsafe bit=IIF(EXISTS(SELECT 1 FROM sys.foreign_keys WHERE referenced_object_id=OBJECT_ID('dbo.CaseParties')
+  AND parent_object_id NOT IN(OBJECT_ID('dbo.CasePartyAssignments'),OBJECT_ID('dbo.CasePartyHistory'))),1,0);
+ SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId,r.Name RoleLabel,r.ParticipantScope RoleScope,
+  d.Id SideId,d.ParticipantScope SideScope,ISNULL(c.IsDeleted,0) Historical,
+  COUNT(*) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId) SameRole,
+  FIRST_VALUE(p.Id) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId
+   ORDER BY IIF(NULLIF(LTRIM(RTRIM(p.Notes)),'') IS NULL,1,0),p.Id) ParentId,
+  HASHBYTES('SHA2_256',CONVERT(varbinary(max),NULLIF(CASE WHEN NULLIF(LTRIM(RTRIM(p.Notes)),'') IS NOT NULL THEN p.Notes END,''))) NoteHash,
+  CASE WHEN @unsafe=1 THEN 'Review dependencies'
+   WHEN (p.ContactId IS NULL AND p.OrganizationId IS NULL) OR (p.ContactId IS NOT NULL AND p.OrganizationId IS NOT NULL)
+    OR p.ContactId IS NOT NULL AND ct.Id IS NULL OR p.OrganizationId IS NOT NULL AND org.Id IS NULL THEN 'Review identity'
+   WHEN r.Id IS NULL OR r.Name IS NULL OR DATALENGTH(r.Name)>1024 OR r.ParticipantActive=0
+    OR p.ContactId IS NOT NULL AND r.AllowsContact=0 OR p.OrganizationId IS NOT NULL AND r.AllowsOrganization=0 THEN 'Review role'
+   WHEN d.Id IS NULL OR d.ParticipantActive=0 THEN 'Review affiliation'
+   WHEN p.RemovedAtUtc IS NOT NULL OR p.ParticipantTenant IS NOT NULL OR p.MergedIntoPartyId IS NOT NULL THEN 'Review state'
+  END Problem
+ INTO #src
+ FROM dbo.CaseParties p WITH(UPDLOCK,HOLDLOCK) JOIN dbo.Cases c ON c.Id=p.CaseId AND c.ShaleClientId=@tenant
+ LEFT JOIN dbo.Contacts ct ON ct.Id=p.ContactId AND ct.ShaleClientId=@tenant
+ LEFT JOIN dbo.Organizations org ON org.Id=p.OrganizationId AND org.ShaleClientId=@tenant
+ LEFT JOIN dbo.PartyRoles r ON r.Id=p.PartyRoleId AND (r.ShaleClientId=@tenant OR r.ShaleClientId IS NULL)
+ OUTER APPLY(SELECT TOP(1) s.Id,s.ParticipantScope,s.ParticipantActive FROM dbo.PartySides s
+   WHERE (s.ShaleClientId=@tenant OR s.ShaleClientId IS NULL)
+   AND s.SystemKey=COALESCE(NULLIF(LOWER(LTRIM(RTRIM(p.Side))),''),'unspecified')
+   ORDER BY s.ShaleClientId DESC,s.Id) d
+ WHERE NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap t WHERE t.ShaleClientId=@tenant AND t.Kind='Party' AND t.OriginalId=p.Id);
+ CREATE UNIQUE CLUSTERED INDEX ix ON #src(Id);
+ ;WITH groups AS (
+  SELECT ParentId,CASE WHEN MAX(SameRole)>1 THEN 'Review repeated role'
+    WHEN COUNT(DISTINCT NoteHash)>1 THEN 'Review notes' ELSE MAX(Problem) END Problem
+  FROM #src GROUP BY ParentId)
+ INSERT dbo.ParticipantMigrationMap
+ SELECT o.*,s.ParentId,NULL,CASE WHEN s.Historical=1 THEN 'Historical' WHEN g.Problem IS NOT NULL THEN g.Problem
+  WHEN s.ParentId=s.Id THEN 'Converted' ELSE 'Merged' END
+ FROM #src s JOIN groups g ON g.ParentId=s.ParentId JOIN dbo.ParticipantOriginals o
+  ON o.ShaleClientId=@tenant AND o.Kind='Party' AND o.OriginalId=s.Id;
+ SELECT s.* INTO #ok FROM #src s JOIN dbo.ParticipantMigrationMap t
+  ON t.ShaleClientId=@tenant AND t.Kind='Party' AND t.OriginalId=s.Id AND t.Disposition IN('Converted','Merged');
+ UPDATE p SET ParticipantTenant=@tenant,DefaultSideId=s.SideId,DefaultSideScope=s.SideScope,ParticipationVersion=1
+ FROM dbo.CaseParties p JOIN #ok s ON s.Id=p.Id WHERE s.ParentId=s.Id;
+ UPDATE p SET MergedIntoPartyId=s.ParentId FROM dbo.CaseParties p JOIN #ok s ON s.Id=p.Id WHERE s.ParentId<>s.Id;
+ INSERT dbo.CasePartyAssignments(ShaleClientId,CaseId,CasePartyId,PartyRoleId,RoleScope,AssignedLabel,OverrideSideId,OverrideScope,CreatedByUserId)
+ SELECT @tenant,s.CaseId,s.ParentId,s.PartyRoleId,s.RoleScope,s.RoleLabel,
+  IIF(s.SideId=p.SideId,NULL,s.SideId),IIF(s.SideId=p.SideId,NULL,s.SideScope),@actor
+ FROM #ok s JOIN #ok p ON p.Id=s.ParentId;
+ UPDATE t SET AssignmentId=a.Id FROM dbo.ParticipantMigrationMap t JOIN #ok s ON s.Id=t.OriginalId
+ JOIN dbo.CasePartyAssignments a ON a.CasePartyId=s.ParentId AND a.PartyRoleId=s.PartyRoleId AND a.ShaleClientId=@tenant AND a.RemovedAtUtc IS NULL
+ WHERE t.Kind='Party' AND t.ShaleClientId=@tenant;
+ IF @@ROWCOUNT<>(SELECT COUNT(*) FROM #ok) THROW 51401,'Missing assignment after conversion.',1;
+ INSERT dbo.EntityActionAuditLog(ShaleClientId,ActorUserId,EntityType,EntityId,Action,OccurredAt,ParentEntityType,ParentEntityId,Source)
+ SELECT @tenant,@actor,v.Kind,v.Id,v.Action,SYSUTCDATETIME(),'CASE',s.CaseId,'ParticipantV2'
+ FROM #ok s JOIN dbo.ParticipantMigrationMap t ON t.ShaleClientId=@tenant AND t.Kind='Party' AND t.OriginalId=s.Id
+ CROSS APPLY(VALUES ('CASE_PARTY',t.OriginalId,'UPDATED'),('CASE_PARTY_ASSIGNMENT',t.AssignmentId,'ADDED')) v(Kind,Id,Action);
+ SELECT Disposition,COUNT_BIG(*) Records FROM dbo.ParticipantMigrationMap WHERE Kind='Party' AND ShaleClientId=@tenant GROUP BY Disposition;
+ SELECT OriginalId,CaseId,Disposition FROM dbo.ParticipantMigrationMap WHERE Kind='Party' AND ShaleClientId=@tenant AND Disposition LIKE 'Review%';
+ DROP TABLE #ok,#src;
  IF @apply=1 COMMIT TRANSACTION;
  ELSE ROLLBACK TRANSACTION;
 END TRY

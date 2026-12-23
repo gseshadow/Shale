@@ -39,4 +39,18 @@ class CaseTeamEditorStateTest {
         assertEquals(Set.of(21),state.members().get(0).roleIds(),"The dedicated assignment requires membership and the ordinary role");
         assertFalse(state.dirty(),"Opening a historical case must not prompt a save");
     }
+
+    @Test void dualMembershipRequiresBothOrdinaryRolesAndTheDesignation() {
+        var u=user(9,"Taylor");
+        var dual=new CaseTeamMembershipDto(7,90,9,"Taylor",null,true,true,new byte[]{1},List.of());
+        var state=new CaseTeamEditorState(List.of(u),List.of(dual),List.of(
+                def(1,"responsible_attorney","Lead",1,true,false),
+                def(2,"attorney","Lawyer",2,true,false),
+                def(3,"legal_assistant","Assistant",3,true,false)));
+        var only=state.members().getFirst();
+        assertSame(only,state.responsibleAttorney());
+        assertTrue(only.primaryAssistant());
+        assertEquals(Set.of(1,2,3),only.roleIds());
+        for(int role:only.roleIds()) assertTrue(state.required(only,role));
+    }
 }

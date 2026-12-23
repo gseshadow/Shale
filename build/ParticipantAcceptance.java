@@ -35,7 +35,7 @@ public class ParticipantAcceptance {
     static void primary(PrimaryResponsibility key,int a,int b) {
         var rows=api.listCaseTeamMemberships(1,1,1);
         int role=key==PrimaryResponsibility.RESPONSIBLE_ATTORNEY?4:11;
-        int current=rows.stream().filter(m->m.primary()&&Objects.equals(m.legacyRoleId(),role)).findFirst().orElseThrow().userId();
+        int current=rows.stream().filter(m->role==4?m.holdsAttorney():m.holdsAssistant()).findFirst().orElseThrow().userId();
         int next=current==a?b:a;
         var change=new PrimaryChange(1,1,1,key,next,current);
         api.changePrimary(change);
@@ -43,7 +43,7 @@ public class ParticipantAcceptance {
         var after=api.listCaseTeamMemberships(1,1,1);
         for(int id:new int[]{current,next}) {
             var m=after.stream().filter(row->row.userId()==id).findFirst().orElseThrow();
-            check(m.primary()==(id==next),"designation");
+            check((role==4?m.holdsAttorney():m.holdsAssistant())==(id==next),"designation");
             check(m.roles().stream().anyMatch(r->!r.assignmentDeleted()&&(role==4?"attorney":"legal_assistant").equals(r.systemKey())),"inheritance");
         }
         System.out.println(key+" passed");
@@ -106,7 +106,7 @@ public class ParticipantAcceptance {
     }
     static void primaryFailure(){
         var rows=api.listCaseTeamMemberships(1,1,1);
-        var current=rows.stream().filter(m->m.primary()&&Objects.equals(m.legacyRoleId(),4)).findFirst().orElseThrow();
+        var current=rows.stream().filter(m->m.holdsAttorney()).findFirst().orElseThrow();
         int next=current.userId()==2?3:2;
         try{
             api.changePrimary(new PrimaryChange(1,1,1,PrimaryResponsibility.RESPONSIBLE_ATTORNEY,next,current.userId()));
@@ -136,6 +136,16 @@ public class ParticipantAcceptance {
             System.out.println("audit rollback passed");return;
         }
         check(api.listCaseTeamMemberships(1,1,1).stream().anyMatch(m->m.userId()==1&&m.roles().isEmpty()),"roleless");
+        var team=api.listCaseTeamMemberships(1,1,1);
+        int lawyer=team.stream().filter(m->m.holdsAttorney()).findFirst().orElseThrow().userId();
+        int assistant=team.stream().filter(m->m.holdsAssistant()).findFirst().orElseThrow().userId();
+        var designation=PrimaryResponsibility.LEGAL_ASSISTANT;
+        api.changePrimary(new PrimaryChange(1,1,1,designation,lawyer,assistant));
+        check(api.listCaseTeamMemberships(1,1,1).stream().filter(m->m.holdsAttorney()&&m.holdsAssistant()).count()==1,"dual");
+        api.changePrimary(new PrimaryChange(1,1,1,designation,null,lawyer));
+        check(api.listCaseTeamMemberships(1,1,1).stream().anyMatch(m->m.holdsAttorney()&&!m.holdsAssistant()
+                && m.roles().stream().anyMatch(r->"legal_assistant".equals(r.systemKey())&&!r.assignmentDeleted())),"independent clear");
+        api.changePrimary(new PrimaryChange(1,1,1,designation,assistant,null));
         primary(PrimaryResponsibility.RESPONSIBLE_ATTORNEY,2,3);
         primary(PrimaryResponsibility.LEGAL_ASSISTANT,4,5);
         teamLifecycle();

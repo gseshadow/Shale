@@ -6323,24 +6323,22 @@ public class CaseController {
 			var keys = new java.util.HashSet<String>();
             List<String> labels=new java.util.ArrayList<>();
             FlowPane roleLabels=new FlowPane(4,4);
-            String required=member.primary() && java.util.Objects.equals(member.legacyRoleId(),RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY)
-                    ? "attorney" : member.primary() && java.util.Objects.equals(member.legacyRoleId(),RoleSemantics.ROLE_LEGAL_ASSISTANT)
-                    ? "legal_assistant" : null;
+            var required=member.requiredKeys();
             member.roles().stream().filter(r->!r.assignmentDeleted()).forEach(r -> {
                 if(r.systemKey()!=null && !keys.add(r.systemKey()))return;
                 var definition=overviewTeamRoles.stream().filter(d->d.id()==r.roleDefinitionId()).findFirst().orElse(null);
-                boolean inherited=required!=null && (required.equals(r.systemKey()) || "responsible_attorney".equals(r.systemKey()));
+                boolean inherited=required.contains(r.systemKey());
                 addOverviewBadge(roleLabels,labels,r.name(),definition==null?null:definition.color(),
                         !r.definitionActive()||r.definitionDeleted(),inherited);
             });
-            if(required!=null) {
-                for(String key:"attorney".equals(required)?List.of(required,"responsible_attorney"):List.of(required)) {
+            if(!required.isEmpty()) {
+                for(String key:required) {
                     if(!keys.add(key))continue;
                     var definition=overviewTeamRoles.stream().filter(d->key.equals(d.systemKey())).findFirst().orElse(null);
                     String fallback=switch(key){case "attorney"->"Attorney";case "responsible_attorney"->"Responsible Attorney";default->"Legal Assistant";};
                     addOverviewBadge(roleLabels,labels,definition==null?fallback:definition.name(),definition==null?null:definition.color(),false,true);
                 }
-                if("legal_assistant".equals(required))addOverviewBadge(roleLabels,labels,"Primary Legal Assistant",null,false,true);
+                if(member.holdsAssistant())addOverviewBadge(roleLabels,labels,"Primary Legal Assistant",null,false,true);
             }
             Tooltip.install(card,new Tooltip(labels.isEmpty()?"No roles assigned":String.join(", ",labels)));
             if(labels.isEmpty()){Label none=new Label("No roles assigned");none.getStyleClass().add("case-team-no-roles");roleLabels.getChildren().add(none);}

@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ParticipantReadinessTest {
     @Test void onlyAnAttestedSupportedRevisionAdmitsTraffic() {
-        assertEquals(VERIFIED, decode(1, "VERIFIED", true));
-        assertEquals(INCOMPLETE, decode(1, "VERIFIED", false));
-        assertEquals(INCOMPLETE, decode(2, "VERIFIED", true));
-        assertEquals(INCOMPLETE, decode(1, "CONVERTING", false));
-        assertEquals(INCOMPLETE, decode(1, null, false));
-        assertEquals(EXPANDED, decode(1, "EXPANDED", false));
-        assertEquals(MAINTENANCE, decode(1, "MAINTENANCE", true));
+        assertEquals(VERIFIED, decode(2, "VERIFIED", true));
+        assertEquals(INCOMPLETE, decode(2, "VERIFIED", false));
+        assertEquals(INCOMPLETE, decode(1, "VERIFIED", true));
+        assertEquals(INCOMPLETE, decode(2, "CONVERTING", false));
+        assertEquals(INCOMPLETE, decode(2, null, false));
+        assertEquals(EXPANDED, decode(2, "EXPANDED", false));
+        assertEquals(MAINTENANCE, decode(2, "MAINTENANCE", true));
     }
 }

@@ -292,7 +292,7 @@ public final class NotificationDao {
 				LEFT JOIN dbo.Cases c ON c.Id=COALESCE(t.CaseId,mr.CaseId) AND c.ShaleClientId=n.ShaleClientId
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId
 				OUTER APPLY (SELECT TOP (1) s.Name CurrentStatusName,s.Color PrimaryStatusColor FROM dbo.CaseStatuses cs INNER JOIN dbo.Statuses s ON s.Id=cs.StatusId WHERE cs.CaseId=c.Id AND cs.IsPrimary=1 ORDER BY cs.UpdatedAt DESC,cs.CreatedAt DESC,cs.Id DESC) current_status
-				OUTER APPLY (SELECT TOP (1) LTRIM(RTRIM(COALESCE(u.name_first,'')+CASE WHEN COALESCE(u.name_first,'')='' OR COALESCE(u.name_last,'')='' THEN '' ELSE ' ' END+COALESCE(u.name_last,''))) DisplayName,u.Color FROM dbo.ActiveCaseUsers cu INNER JOIN dbo.Users u ON u.id=cu.UserId AND u.ShaleClientId=c.ShaleClientId WHERE cu.CaseId=c.Id AND cu.RoleId=? AND cu.IsPrimary=1 ORDER BY cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) caseAttorney
+				OUTER APPLY (SELECT TOP (1) LTRIM(RTRIM(COALESCE(u.name_first,'')+CASE WHEN COALESCE(u.name_first,'')='' OR COALESCE(u.name_last,'')='' THEN '' ELSE ' ' END+COALESCE(u.name_last,''))) DisplayName,u.Color FROM dbo.CasePrimaryResponsibilities cu INNER JOIN dbo.Users u ON u.id=cu.UserId AND u.ShaleClientId=c.ShaleClientId WHERE cu.CaseId=c.Id AND cu.RoleId=? AND cu.IsPrimary=1 ORDER BY cu.UpdatedAt DESC,cu.CreatedAt DESC,cu.Id DESC) caseAttorney
 				WHERE n.Id=? AND n.ShaleClientId=? AND n.UserId=?
 				""";
 		try(PreparedStatement ps=con.prepareStatement(sql)){
@@ -419,7 +419,7 @@ public final class NotificationDao {
 				      COALESCE(u.name_last, '')
 				    )) AS DisplayName,
 				    u.Color
-				  FROM dbo.ActiveCaseUsers cu
+				  FROM dbo.CasePrimaryResponsibilities cu
 				  INNER JOIN dbo.Users u
 				    ON u.id = cu.UserId
 				   AND u.ShaleClientId = c.ShaleClientId

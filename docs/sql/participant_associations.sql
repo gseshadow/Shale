@@ -17,6 +17,7 @@ BEGIN TRY
   THROW 51302,'Review unexpected lookup or association identity type.',1;
  IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CaseParties') AND name='PartyRoleId' AND is_nullable=0)
   EXEC(N'ALTER TABLE dbo.CaseParties ALTER COLUMN PartyRoleId '+@roleType+N' NULL;');
+ IF COL_LENGTH('dbo.CaseParties','MergedIntoPartyId') IS NULL ALTER TABLE dbo.CaseParties ADD MergedIntoPartyId int NULL;
  IF COL_LENGTH('dbo.CaseParties','ParticipantTenant') IS NULL
  BEGIN
   EXEC(N'ALTER TABLE dbo.CaseParties ADD ParticipantTenant int NULL,DefaultSideId '+@sideType+N' NULL,
@@ -83,7 +84,7 @@ BEGIN TRY
  EXEC(N'CREATE OR ALTER VIEW dbo.ActiveCaseParties AS
     SELECT Id,CaseId,ContactId,OrganizationId,PartyRoleId,Side,IsPrimary,Notes,CreatedAt,UpdatedAt,
         ParticipantTenant,DefaultSideId,DefaultSideScope,ParticipationVersion
-    FROM dbo.CaseParties WHERE RemovedAtUtc IS NULL;');
+    FROM dbo.CaseParties WHERE RemovedAtUtc IS NULL AND MergedIntoPartyId IS NULL;');
  -- Read-only projection for role-sensitive consumers. Only the original legacy role may carry its primary flag.
  EXEC(N'CREATE OR ALTER VIEW dbo.EffectiveCasePartyRoles AS
    SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,

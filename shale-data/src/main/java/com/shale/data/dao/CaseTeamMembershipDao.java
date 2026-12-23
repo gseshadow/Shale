@@ -29,11 +29,11 @@ public final class CaseTeamMembershipDao {
 		try(Connection c=db.requireConnection()) { requireContext(c,tenant); requireActor(c,tenant,actor); requireCase(c,tenant,caseId);
 			var members=new LinkedHashMap<Long,Mutable>();
 			try(var p=c.prepareStatement("""
-				SELECT cu.Id,cu.CaseId,cu.UserId,cu.RoleId,cu.IsPrimary,cu.RowVer,
+				SELECT cu.Id,cu.CaseId,cu.UserId,cu.RoleId,cu.HoldsAttorney,cu.HoldsAssistant,cu.RowVer,
 				 LTRIM(RTRIM(CONCAT(u.name_first,' ',u.name_last))) DisplayName
 				FROM dbo.CaseUsers cu JOIN dbo.Users u ON u.id=cu.UserId AND u.ShaleClientId=cu.ShaleClientId
-				WHERE cu.ShaleClientId=? AND cu.CaseId=? AND cu.TeamRemovedAt IS %s NULL ORDER BY cu.Id""".formatted(removed?"NOT":""))) {
-				p.setInt(1,tenant);p.setLong(2,caseId);try(var r=p.executeQuery()){while(r.next()){long id=r.getLong("Id");members.put(id,new Mutable(id,r.getLong("CaseId"),r.getInt("UserId"),r.getString("DisplayName"),(Integer)r.getObject("RoleId"),r.getBoolean("IsPrimary"),r.getBytes("RowVer")));}}
+				WHERE cu.ShaleClientId=? AND cu.CaseId=? AND cu.TeamMergedIntoId IS NULL AND cu.TeamRemovedAt IS %s NULL ORDER BY cu.Id""".formatted(removed?"NOT":""))) {
+				p.setInt(1,tenant);p.setLong(2,caseId);try(var r=p.executeQuery()){while(r.next()){long id=r.getLong("Id");members.put(id,new Mutable(id,r.getLong("CaseId"),r.getInt("UserId"),r.getString("DisplayName"),(Integer)r.getObject("RoleId"),r.getBoolean("HoldsAttorney"),r.getBoolean("HoldsAssistant"),r.getBytes("RowVer")));}}
 			}
 			if(!members.isEmpty())try(var p=c.prepareStatement("""
 				SELECT a.Id,a.CaseUserId,a.CaseTeamRoleDefinitionId,d.SystemKey,d.Name,d.IsActive,d.IsDeleted,
@@ -56,14 +56,14 @@ public final class CaseTeamMembershipDao {
 			Long deleted=null;try(var p=c.prepareStatement("SELECT Id FROM dbo.CaseTeamMemberRoles WHERE ShaleClientId=? AND CaseUserId=? AND CaseTeamRoleDefinitionId=?")){p.setInt(1,x.tenantId());p.setLong(2,x.membershipId());p.setInt(3,x.roleDefinitionId());try(var r=p.executeQuery()){if(r.next())deleted=r.getLong(1);}}
 			long id;if(deleted!=null){try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=0,DeletedAt=NULL,DeletedByUserId=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND IsDeleted=1")){p.setInt(1,x.actorUserId());p.setLong(2,deleted);if(p.executeUpdate()!=1)throw new IllegalStateException("Role is already assigned.");}id=deleted;event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,RESTORED,x.caseId());}
 			else try(var p=c.prepareStatement("INSERT dbo.CaseTeamMemberRoles(ShaleClientId,CaseId,CaseUserId,CaseTeamRoleDefinitionId,RoleDefinitionTenantKey,CreatedByUserId) OUTPUT inserted.Id VALUES(?,?,?,?,?,?)")){p.setInt(1,x.tenantId());p.setLong(2,x.caseId());p.setLong(3,x.membershipId());p.setInt(4,x.roleDefinitionId());p.setInt(5,d.owner==null?0:d.owner);p.setInt(6,x.actorUserId());try(var r=p.executeQuery()){r.next();id=r.getLong(1);}event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,ADDED,x.caseId());}
-			if(d.legacy!=null)syncLegacyOnAssign(c,x.membershipId(),d.legacy,RESPONSIBLE_ATTORNEY.equals(d.key));
+
 			timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(d.key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_ASSIGNED,RESPONSIBLE_ATTORNEY.equals(d.key)?"Responsible Attorney changed":"Team role assigned");return null;});}
 
 	public void removeRole(CaseTeamMemberRoleLifecycleCommand x){tx(x.tenantId(),c->{requireActor(c,x.tenantId(),x.actorUserId());membership(c,x.tenantId(),x.caseId(),x.membershipId(),null);String key;Integer legacy;
 		try(var p=c.prepareStatement("SELECT d.SystemKey,d.LegacyRoleId FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId WHERE a.Id=? AND a.ShaleClientId=? AND a.CaseUserId=? AND a.IsDeleted=0 AND a.RowVer=?")){p.setLong(1,x.assignmentId());p.setInt(2,x.tenantId());p.setLong(3,x.membershipId());p.setBytes(4,x.rowVer());try(var r=p.executeQuery()){if(!r.next())throw new IllegalStateException("Role assignment changed or was removed.");key=r.getString(1);legacy=(Integer)r.getObject(2);}}
         protect(c,x.tenantId(),x.caseId(),x.membershipId(),key);
 		try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND RowVer=?")){p.setInt(1,x.actorUserId());p.setInt(2,x.actorUserId());p.setLong(3,x.assignmentId());p.setBytes(4,x.rowVer());if(p.executeUpdate()!=1)throw new IllegalStateException("Role assignment changed or was removed.");}
-		if(legacy!=null)try(var p=c.prepareStatement("UPDATE dbo.CaseUsers SET RoleId=NULL,IsPrimary=0,UpdatedAt=SYSUTCDATETIME() WHERE Id=? AND RoleId=?")){p.setLong(1,x.membershipId());p.setInt(2,legacy);p.executeUpdate();}
+
 		event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,x.assignmentId(),REMOVED,x.caseId());timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_REMOVED,RESPONSIBLE_ATTORNEY.equals(key)?"Responsible Attorney changed":"Team role removed");return null;});}
 
 	public void removeMember(CaseTeamMemberLifecycleCommand x) { lifecycle(x,false); }
@@ -87,7 +87,7 @@ public final class CaseTeamMembershipDao {
             AND EXISTS(SELECT 1 FROM dbo.Users u WHERE u.id=m.UserId AND u.ShaleClientId=m.ShaleClientId AND ISNULL(u.is_deleted,0)=0)
             AND NOT EXISTS(SELECT 1 FROM dbo.ActiveCaseUsers a WHERE a.ShaleClientId=m.ShaleClientId
                  AND a.CaseId=m.CaseId AND a.UserId=m.UserId)
-            """ : "AND m.TeamRemovedAt IS NULL AND ISNULL(m.IsPrimary,0)=0";
+            """ : "AND m.TeamRemovedAt IS NULL AND m.HoldsAttorney=0 AND m.HoldsAssistant=0 AND m.TeamMergedIntoId IS NULL";
         try(var p=c.prepareStatement("UPDATE m SET "+operation+",UpdatedAt=SYSUTCDATETIME() FROM dbo.CaseUsers m "
                 +"WHERE m.ShaleClientId=? AND m.CaseId=? AND m.Id=? AND m.RowVer=? "+condition)) {
             int i=1;
@@ -129,8 +129,8 @@ public final class CaseTeamMembershipDao {
 	private void reconcileRoles(Connection c,CaseTeamUpdateCommand x,long memberId,List<Integer> desiredIds)throws SQLException{
 		Map<Integer,RoleCurrent> current=new HashMap<>();try(var p=c.prepareStatement("SELECT a.Id,a.CaseTeamRoleDefinitionId,a.IsDeleted,d.SystemKey,d.LegacyRoleId FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId WHERE a.ShaleClientId=? AND a.CaseUserId=? ORDER BY a.IsDeleted DESC,a.Id")){p.setInt(1,x.tenantId());p.setLong(2,memberId);try(var r=p.executeQuery()){while(r.next())current.put(r.getInt(2),new RoleCurrent(r.getLong(1),r.getBoolean(3),r.getString(4),(Integer)r.getObject(5)));}}
 		Set<Integer> desired=new LinkedHashSet<>(desiredIds);
-		for(var e:current.entrySet())if(!e.getValue().deleted&&!desired.contains(e.getKey())){RoleCurrent old=e.getValue();try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND IsDeleted=0")){p.setInt(1,x.actorUserId());p.setInt(2,x.actorUserId());p.setLong(3,old.id);p.executeUpdate();}if(old.legacy!=null)try(var p=c.prepareStatement("UPDATE dbo.CaseUsers SET RoleId=NULL,IsPrimary=0,UpdatedAt=SYSUTCDATETIME() WHERE Id=? AND RoleId=?")){p.setLong(1,memberId);p.setInt(2,old.legacy);p.executeUpdate();}event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,old.id,REMOVED,x.caseId());timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(old.key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_REMOVED,RESPONSIBLE_ATTORNEY.equals(old.key)?"Responsible Attorney changed":"Team role removed");}
-		for(int roleId:desired){RoleCurrent old=current.get(roleId);if(old!=null&&!old.deleted)continue;Def d=effectiveDefinition(c,x.tenantId(),roleId);long id;if(old!=null){try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=0,DeletedAt=NULL,DeletedByUserId=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND IsDeleted=1")){p.setInt(1,x.actorUserId());p.setLong(2,old.id);p.executeUpdate();}id=old.id;event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,RESTORED,x.caseId());}else{try(var p=c.prepareStatement("INSERT dbo.CaseTeamMemberRoles(ShaleClientId,CaseId,CaseUserId,CaseTeamRoleDefinitionId,RoleDefinitionTenantKey,CreatedByUserId) OUTPUT inserted.Id VALUES(?,?,?,?,?,?)")){p.setInt(1,x.tenantId());p.setLong(2,x.caseId());p.setLong(3,memberId);p.setInt(4,roleId);p.setInt(5,d.owner==null?0:d.owner);p.setInt(6,x.actorUserId());try(var r=p.executeQuery()){r.next();id=r.getLong(1);}}event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,ADDED,x.caseId());}if(d.legacy!=null)syncLegacyOnAssign(c,memberId,d.legacy,RESPONSIBLE_ATTORNEY.equals(d.key));timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(d.key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_ASSIGNED,RESPONSIBLE_ATTORNEY.equals(d.key)?"Responsible Attorney changed":"Team role assigned");}
+		for(var e:current.entrySet())if(!e.getValue().deleted&&!desired.contains(e.getKey())){RoleCurrent old=e.getValue();try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=1,DeletedAt=SYSUTCDATETIME(),DeletedByUserId=?,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND IsDeleted=0")){p.setInt(1,x.actorUserId());p.setInt(2,x.actorUserId());p.setLong(3,old.id);p.executeUpdate();}event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,old.id,REMOVED,x.caseId());timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(old.key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_REMOVED,RESPONSIBLE_ATTORNEY.equals(old.key)?"Responsible Attorney changed":"Team role removed");}
+		for(int roleId:desired){RoleCurrent old=current.get(roleId);if(old!=null&&!old.deleted)continue;Def d=effectiveDefinition(c,x.tenantId(),roleId);long id;if(old!=null){try(var p=c.prepareStatement("UPDATE dbo.CaseTeamMemberRoles SET IsDeleted=0,DeletedAt=NULL,DeletedByUserId=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND IsDeleted=1")){p.setInt(1,x.actorUserId());p.setLong(2,old.id);p.executeUpdate();}id=old.id;event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,RESTORED,x.caseId());}else{try(var p=c.prepareStatement("INSERT dbo.CaseTeamMemberRoles(ShaleClientId,CaseId,CaseUserId,CaseTeamRoleDefinitionId,RoleDefinitionTenantKey,CreatedByUserId) OUTPUT inserted.Id VALUES(?,?,?,?,?,?)")){p.setInt(1,x.tenantId());p.setLong(2,x.caseId());p.setLong(3,memberId);p.setInt(4,roleId);p.setInt(5,d.owner==null?0:d.owner);p.setInt(6,x.actorUserId());try(var r=p.executeQuery()){r.next();id=r.getLong(1);}}event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE,id,ADDED,x.caseId());}timeline(c,x.caseId(),x.tenantId(),x.actorUserId(),RESPONSIBLE_ATTORNEY.equals(d.key)?CaseTimelineWriter.RESPONSIBLE_ATTORNEY_CHANGED:CaseTimelineWriter.CASE_TEAM_ROLE_ASSIGNED,RESPONSIBLE_ATTORNEY.equals(d.key)?"Responsible Attorney changed":"Team role assigned");}
 	}
 	private record RoleCurrent(long id,boolean deleted,String key,Integer legacy){}
 
@@ -143,7 +143,7 @@ public final class CaseTeamMembershipDao {
             requireActor(c,tenant,actor);
             requireCase(c,tenant,id);
             Integer expected=seats(c,tenant,id).stream()
-                    .filter(s->s.primary && "attorney".equals(requiredKey(s.role)))
+                .filter(Seat::attorney)
                     .map(Seat::user).findFirst().orElse(null);
             try(var p=c.prepareStatement("""
                 UPDATE dbo.Cases SET PracticeAreaId=?,UpdatedAt=SYSUTCDATETIME()
@@ -176,7 +176,7 @@ public final class CaseTeamMembershipDao {
     private static void protect(Connection c,int tenant,long caseId,long member,String key) throws SQLException {
         if (RESPONSIBLE_ATTORNEY.equals(key)) throw new IllegalArgumentException("Change Responsible Attorney in Overview.");
         for (Seat seat:seats(c,tenant,caseId)) {
-            if (seat.id==member && seat.primary && key!=null && Objects.equals(key,requiredKey(seat.role)))
+            if (seat.id==member && key!=null && seat.requires(key))
                 throw new IllegalArgumentException("Change the primary assignment in Overview first.");
         }
     }
@@ -215,14 +215,14 @@ public final class CaseTeamMembershipDao {
         var seats=seats(c,x.tenantId(),x.caseId());
         for (Seat seat:seats) {
             var desired=x.members().stream().filter(m->m.membershipId()==seat.id).findFirst().orElse(null);
-            if (desired==null && seat.primary) throw new IllegalArgumentException("Change the primary assignment in Overview first.");
+            if (desired==null && (seat.attorney || seat.assistant)) throw new IllegalArgumentException("Change the primary assignment in Overview first.");
             if (x.members().stream().anyMatch(m->m.membershipId()==0 && m.userId()==seat.user))
                 throw new IllegalStateException("This member is already on the case. Reload the team.");
         }
         for(var m:x.members()) {
             Seat seat=seats.stream().filter(row->row.id==m.membershipId()).findFirst().orElse(null);
-            String required=seat!=null && seat.primary ? requiredKey(seat.role) : null;
-            boolean responsible=false, ordinary=false;
+            boolean attorney=seat!=null && seat.attorney, assistant=seat!=null && seat.assistant;
+            boolean responsible=false, ordinary=false, legal=false;
             for(int id:m.roleDefinitionIds()) {
                 try(var p=c.prepareStatement("SELECT SystemKey FROM dbo.CaseTeamRoleDefinitions WHERE Id=? AND (ShaleClientId=? OR ShaleClientId IS NULL)")) {
                     p.setInt(1,id);
@@ -230,27 +230,33 @@ public final class CaseTeamMembershipDao {
                     try(var r=p.executeQuery()) {
                         if(!r.next()) throw new IllegalArgumentException("A staged role is inaccessible.");
                         responsible |= RESPONSIBLE_ATTORNEY.equals(r.getString(1));
-                        ordinary |= required!=null && required.equals(r.getString(1));
+                        ordinary |= "attorney".equals(r.getString(1));
+                        legal |= "legal_assistant".equals(r.getString(1));
                     }
                 }
             }
-            if (responsible != "attorney".equals(required) || (required!=null && !ordinary))
+            if (responsible != attorney || (attorney && !ordinary) || (assistant && !legal))
                 throw new IllegalArgumentException("Change primary assignments in Overview first.");
         }
     }
 
-    private record Seat(long id, int user, Integer role, boolean primary) {}
+    private record Seat(long id,int user,boolean attorney,boolean assistant) {
+        boolean requires(String key) {
+            return (attorney && ("attorney".equals(key) || RESPONSIBLE_ATTORNEY.equals(key)))
+                    || (assistant && "legal_assistant".equals(key));
+        }
+    }
 
     private static List<Seat> seats(Connection c, int tenant, long caseId) throws SQLException {
         lockResponsible(c,tenant,caseId);
         List<Seat> rows = new ArrayList<>();
         try (var p = c.prepareStatement("""
-                SELECT Id,UserId,RoleId,IsPrimary FROM dbo.ActiveCaseUsers WITH (UPDLOCK,HOLDLOCK)
+                SELECT Id,UserId,HoldsAttorney,HoldsAssistant FROM dbo.ActiveCaseUsers WITH (UPDLOCK,HOLDLOCK)
                 WHERE ShaleClientId=? AND CaseId=? ORDER BY Id""")) {
             p.setInt(1,tenant);
             p.setLong(2,caseId);
             try (var r = p.executeQuery()) {
-                while (r.next()) rows.add(new Seat(r.getLong(1),r.getInt(2),(Integer)r.getObject(3),r.getBoolean(4)));
+                while (r.next()) rows.add(new Seat(r.getLong(1),r.getInt(2),r.getBoolean(3),r.getBoolean(4)));
             }
         }
         return rows;
@@ -269,12 +275,12 @@ public final class CaseTeamMembershipDao {
         String ordinary=attorney ? "attorney" : "legal_assistant";
         Seat old=null, target=null;
         for (Seat row:seats(c,t,id)) {
-            if (row.primary && Objects.equals(row.role,role)) {
+            if (attorney ? row.attorney : row.assistant) {
                 if (old!=null) throw new IllegalStateException("Resolve duplicate primary assignments first.");
                 old=row;
             }
             if (Objects.equals(row.user,x.userId())) {
-                if (target!=null || (row.primary && !Objects.equals(row.role,role)))
+                if (target!=null)
                     throw new IllegalStateException("Review conflicting memberships before changing this assignment.");
                 target=row;
             }
@@ -294,7 +300,7 @@ public final class CaseTeamMembershipDao {
         }
         if (old!=null && old!=target) {
             inherit(c,context,old,ordinary,false);
-            project(c,t,id,old.id,attorney ? com.shale.core.semantics.RoleSemantics.ROLE_ATTORNEY : role,false);
+            project(c,t,id,old.id,role,false);
         }
         if (x.userId()!=null) {
             if (target==null) {
@@ -307,7 +313,7 @@ public final class CaseTeamMembershipDao {
                     p.setInt(3,x.userId());
                     try(var r=p.executeQuery()) {
                         if (!r.next()) throw new SQLException("Membership insert failed.");
-                        target=new Seat(r.getLong(1),x.userId(),null,false);
+                        target=new Seat(r.getLong(1),x.userId(),false,false);
                     }
                 }
                 event(c,t,actor,CASE_TEAM_MEMBER,target.id,ADDED,id);
@@ -334,14 +340,14 @@ public final class CaseTeamMembershipDao {
     }
 
     private static void project(Connection c,int tenant,long caseId,long member,int role,boolean primary) throws SQLException {
-        try(var p=c.prepareStatement("""
-                UPDATE dbo.CaseUsers SET RoleId=?,IsPrimary=?,UpdatedAt=SYSUTCDATETIME()
-                WHERE ShaleClientId=? AND CaseId=? AND Id=?""")) {
-            p.setInt(1,role);
-            p.setBoolean(2,primary);
-            p.setInt(3,tenant);
-            p.setLong(4,caseId);
-            p.setLong(5,member);
+        String column=role==com.shale.core.semantics.RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY
+                ? "HoldsAttorney" : "HoldsAssistant";
+        try(var p=c.prepareStatement("UPDATE dbo.CaseUsers SET "+column+"=?,UpdatedAt=SYSUTCDATETIME() "+
+                "WHERE ShaleClientId=? AND CaseId=? AND Id=? AND TeamMergedIntoId IS NULL AND TeamRemovedAt IS NULL")) {
+            p.setBoolean(1,primary);
+            p.setInt(2,tenant);
+            p.setLong(3,caseId);
+            p.setLong(4,member);
             if(p.executeUpdate()!=1) throw new SQLException("Membership changed.");
         }
     }
@@ -349,7 +355,6 @@ public final class CaseTeamMembershipDao {
     private void inherit(Connection c,CaseTeamUpdateCommand x,Seat seat,String ordinary,boolean responsible) throws SQLException {
         List<Integer> ids=new ArrayList<>();
         Set<String> keys=new HashSet<>();
-        boolean legacyCovered=seat.role==null || seat.primary;
         try(var p=c.prepareStatement("""
                 SELECT d.Id,d.SystemKey,d.LegacyRoleId FROM dbo.CaseTeamMemberRoles a
                 JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId
@@ -363,11 +368,9 @@ public final class CaseTeamMembershipDao {
                     if (RESPONSIBLE_ATTORNEY.equals(key) && !responsible && ordinary.equals("attorney")) continue;
                     ids.add(r.getInt(1));
                     keys.add(key);
-                    legacyCovered |= Objects.equals(seat.role,r.getObject(3));
                 }
             }
         }
-        if (!legacyCovered) ids.add(resolve(c,x.tenantId(),null,seat.role));
         if (!keys.contains(ordinary)) ids.add(resolve(c,x.tenantId(),ordinary,null));
         if (responsible && !keys.contains(RESPONSIBLE_ATTORNEY))
             ids.add(resolve(c,x.tenantId(),RESPONSIBLE_ATTORNEY,null));
@@ -390,7 +393,7 @@ public final class CaseTeamMembershipDao {
     }
 
     private static void lockResponsible(Connection c,int tenant,long caseId)throws SQLException{try(var p=c.prepareStatement("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=10000; IF @r<0 THROW 56641,'Responsible Attorney assignment is busy.',1;")){p.setString(1,"CASE_RESPONSIBLE_ATTORNEY:"+tenant+":"+caseId);p.executeUpdate();}}
-	private static void syncLegacyOnAssign(Connection c,long member,int role,boolean primary)throws SQLException{try(var p=c.prepareStatement("UPDATE dbo.CaseUsers SET RoleId=CASE WHEN ?=1 OR RoleId IS NULL OR RoleId=? THEN ? ELSE RoleId END,IsPrimary=CASE WHEN ?=1 THEN 1 ELSE IsPrimary END,UpdatedAt=SYSUTCDATETIME() WHERE Id=?")){p.setBoolean(1,primary);p.setInt(2,role);p.setInt(3,role);p.setBoolean(4,primary);p.setLong(5,member);p.executeUpdate();}}
+
 	private Def effectiveDefinition(Connection c,int t,int id)throws SQLException{try(var p=c.prepareStatement("""
 		SELECT d.ShaleClientId,d.SystemKey,d.LegacyRoleId FROM dbo.CaseTeamRoleDefinitions d WHERE d.Id=? AND (d.ShaleClientId=? OR d.ShaleClientId IS NULL) AND d.IsActive=1 AND d.IsDeleted=0
 		AND (d.ShaleClientId IS NOT NULL OR NOT EXISTS(SELECT 1 FROM dbo.CaseTeamRoleDefinitions o WHERE o.ShaleClientId=? AND o.SystemKey=d.SystemKey AND o.IsDeleted=0))""")){p.setInt(1,id);p.setInt(2,t);p.setInt(3,t);try(var r=p.executeQuery()){if(!r.next())throw new IllegalArgumentException("Role definition is inactive, deleted, inaccessible, or overridden.");return new Def((Integer)r.getObject(1),r.getString(2),(Integer)r.getObject(3));}}}
@@ -419,5 +422,5 @@ public final class CaseTeamMembershipDao {
 	private static Instant instant(ResultSet r,String n)throws SQLException{Timestamp t=r.getTimestamp(n);return t==null?null:t.toInstant();}
 	private interface SqlWork<T>{T run(Connection c)throws SQLException;}
 	private record Def(Integer owner,String key,Integer legacy){}
-	private static final class Mutable{final long id,caseId;final int user;final String name;final Integer legacy;final boolean primary;final byte[] version;final List<CaseTeamMemberRoleDto> roles=new ArrayList<>();Mutable(long i,long c,int u,String n,Integer l,boolean p,byte[]v){id=i;caseId=c;user=u;name=n;legacy=l;primary=p;version=v;}CaseTeamMembershipDto dto(){return new CaseTeamMembershipDto(id,caseId,user,name,legacy,primary,version,roles);}}
+	private static final class Mutable{final long id,caseId;final int user;final String name;final Integer legacy;final boolean attorney,assistant;final byte[] version;final List<CaseTeamMemberRoleDto> roles=new ArrayList<>();Mutable(long i,long c,int u,String n,Integer l,boolean p,boolean a,byte[]v){id=i;caseId=c;user=u;name=n;legacy=l;attorney=p;assistant=a;version=v;}CaseTeamMembershipDto dto(){return new CaseTeamMembershipDto(id,caseId,user,name,legacy,attorney,assistant,version,roles);}}
 }

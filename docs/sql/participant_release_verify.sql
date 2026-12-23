@@ -76,7 +76,7 @@ WHERE p.ParticipantTenant IS NOT NULL AND (p.ParticipantTenant<>c.ShaleClientId 
 SELECT a.Id AS InvalidChild FROM dbo.CasePartyAssignments a LEFT JOIN dbo.CaseParties p ON p.Id=a.CasePartyId
  AND p.ParticipantTenant=a.ShaleClientId AND p.CaseId=a.CaseId WHERE p.Id IS NULL;
 SELECT m.ShaleClientId,m.CaseId,m.Id AS MembershipId,k.SystemKey AS MissingRequiredRole
-FROM dbo.ActiveCaseUsers m JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
+FROM dbo.CasePrimaryResponsibilities m JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
 JOIN (VALUES(4,'attorney'),(4,'responsible_attorney'),(11,'legal_assistant')) k(RoleId,SystemKey) ON m.RoleId=k.RoleId
 WHERE m.IsPrimary=1 AND ISNULL(c.IsDeleted,0)=0 AND NOT EXISTS
  (SELECT 1 FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId
@@ -84,3 +84,7 @@ WHERE m.IsPrimary=1 AND ISNULL(c.IsDeleted,0)=0 AND NOT EXISTS
  AND a.IsDeleted=0 AND d.IsDeleted=0 AND d.IsActive=1 AND d.SystemKey=k.SystemKey);
 SELECT N'roles' AS Catalog,COUNT_BIG(*) AS GlobalDefinitions FROM dbo.PartyRoles WHERE ShaleClientId IS NULL
 UNION ALL SELECT N'affiliations',COUNT_BIG(*) FROM dbo.PartySides WHERE ShaleClientId IS NULL;
+
+-- Before opening traffic, under the all-tenant migration principal only
+SELECT ShaleClientId,Kind,Disposition,COUNT_BIG(*) Records FROM dbo.ParticipantMigrationMap GROUP BY ShaleClientId,Kind,Disposition;
+SELECT ShaleClientId,Kind,Reason,COUNT_BIG(*) Exceptions FROM dbo.ParticipantExceptions GROUP BY ShaleClientId,Kind,Reason;

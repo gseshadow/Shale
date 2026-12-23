@@ -7,10 +7,10 @@ IF SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR ISNULL(IS_MEMBER('db_owner')
 BEGIN TRY
  BEGIN TRANSACTION;
  IF NOT EXISTS(SELECT 1 FROM dbo.ParticipantRelease WITH(UPDLOCK,HOLDLOCK)
-   WHERE Revision=1 AND Phase IN ('CONVERTING','MAINTENANCE'))
+   WHERE Revision=2 AND Phase IN ('CONVERTING','MAINTENANCE'))
   THROW 51805,'Wrong verification checkpoint.',1;
  IF EXISTS(SELECT 1 FROM (VALUES
- ('CaseUsers','UX_CaseUsers_CurrentParticipant'),('CaseParties','UX_Participation_Identity'),
+ ('CaseUsers','UX_CaseUsers_Attorney'),('CaseUsers','UX_CaseUsers_Assistant'),('CaseUsers','UX_CaseUsers_CurrentParticipant'),('CaseParties','UX_Participation_Identity'),
  ('CaseParties','UX_Participation_Contact'),('CaseParties','UX_Participation_Organization'),
  ('PartyRoles','UX_PartyRoles_Scope'),('PartySides','UX_PartySides_Scope'),
  ('CasePartyAssignments','UX_PartyAssignment_Active')) v(tbl,idx)
@@ -50,7 +50,7 @@ WHERE p.ParticipantTenant IS NOT NULL AND (p.ParticipantTenant<>c.ShaleClientId 
  IF EXISTS(SELECT 1 FROM dbo.CasePartyAssignments a LEFT JOIN dbo.CaseParties p ON p.Id=a.CasePartyId
  AND p.ParticipantTenant=a.ShaleClientId AND p.CaseId=a.CaseId WHERE p.Id IS NULL)
   THROW 51816,'Invalid assignment.',1;
- IF EXISTS(SELECT 1 FROM dbo.ActiveCaseUsers m JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
+ IF EXISTS(SELECT 1 FROM dbo.CasePrimaryResponsibilities m JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
 JOIN (VALUES(4,'attorney'),(4,'responsible_attorney'),(11,'legal_assistant')) k(RoleId,SystemKey) ON m.RoleId=k.RoleId
 WHERE m.IsPrimary=1 AND ISNULL(c.IsDeleted,0)=0 AND NOT EXISTS
  (SELECT 1 FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId
@@ -63,13 +63,16 @@ WHERE m.IsPrimary=1 AND ISNULL(c.IsDeleted,0)=0 AND NOT EXISTS
    (OBJECT_ID('dbo.CaseParties'),OBJECT_ID('dbo.CasePartyAssignments'),OBJECT_ID('dbo.EntityActionAuditLog'))
    AND (is_disabled=1 OR is_not_trusted=1))
   THROW 51818,'Untrusted participant constraints.',1;
- IF EXISTS(SELECT 1 FROM dbo.ActiveCaseUsers WHERE IsPrimary=1 AND RoleId IN (4,11)
+ IF EXISTS(SELECT 1 FROM dbo.CasePrimaryResponsibilities WHERE IsPrimary=1 AND RoleId IN (4,11)
     GROUP BY ShaleClientId,CaseId,RoleId HAVING COUNT_BIG(*)>1)
   THROW 51819,'Conflicting primary assignments.',1;
  -- New parties can be roleless. Only require an assignment for a migrated legacy role.
  IF EXISTS(SELECT 1 FROM dbo.ActiveCaseParties p WHERE p.ParticipantTenant IS NOT NULL AND p.PartyRoleId IS NOT NULL AND p.ParticipationVersion=1
    AND NOT EXISTS(SELECT 1 FROM dbo.CasePartyAssignments a WHERE a.CasePartyId=p.Id AND a.RemovedAtUtc IS NULL))
   THROW 51820,'Missing active assignment.',1;
+ IF EXISTS(SELECT 1 FROM dbo.ParticipantExceptions)
+ OR EXISTS(SELECT 1 FROM dbo.CaseParties p WHERE NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap t WHERE t.Kind='Party' AND t.OriginalId=p.Id))
+ THROW 51930,'Review source, assignment and audit exceptions before certification.',1;
  SELECT TOP(0) Id,PartyRoleId,Side FROM dbo.EffectiveCasePartyRoles;
  UPDATE dbo.ParticipantRelease SET Phase='VERIFIED',VerifiedAt=SYSUTCDATETIME() WHERE SingletonId=1;
  COMMIT;

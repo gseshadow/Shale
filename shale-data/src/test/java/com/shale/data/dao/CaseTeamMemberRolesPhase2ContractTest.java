@@ -35,11 +35,11 @@ class CaseTeamMemberRolesPhase2ContractTest {
 
 	@Test void daoSupportsZeroOneManyRestoreHistoricalReadsAndIndependentRemoval()throws Exception{
 		String java=read("shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java");
-		assertTrue(java.contains("cu.RoleId,cu.IsPrimary,cu.RowVer"),"membership read must not require a role join");
+		assertTrue(java.contains("cu.RoleId,cu.HoldsAttorney,cu.HoldsAssistant,cu.RowVer"),"membership read must not require a role join");
 		assertTrue(java.contains("a.IsDeleted,a.CreatedAt"),"historical assignments including inactive definitions must remain readable");
 		assertTrue(java.contains("SET IsDeleted=0,DeletedAt=NULL"),"reassignment must restore a removed assignment");
 		assertTrue(java.contains("Role assignment changed or was removed."),"RowVer conflicts need an actionable result");
-		assertTrue(java.contains("UPDATE dbo.CaseUsers SET RoleId=NULL"),"removing the represented compatibility role must preserve membership");
+		assertFalse(java.contains("UPDATE dbo.CaseUsers SET RoleId=NULL"),"removing the represented compatibility role must preserve membership");
 	}
 
 	@Test void responsibleAttorneyUsesProtectedKeyAndAtomicReplacement()throws Exception{
@@ -74,7 +74,7 @@ class CaseTeamMemberRolesPhase2ContractTest {
 		assertTrue(java.contains("Arrays.equals(current,desired.membershipRowVer())"),"baseline membership RowVer must be validated");
 		assertTrue(java.contains("reconcileRoles(c,x,memberId"));
 		assertTrue(java.contains("event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE"));
-		assertTrue(java.contains("syncLegacyOnAssign"),"legacy compatibility must remain conservative");
+		assertFalse(java.contains("syncLegacyOnAssign"),"legacy compatibility must remain conservative");
 		String adapter=read("shale-data/src/main/java/com/shale/data/service/adapter/CaseServiceAdapter.java");
 		assertTrue(adapter.contains("updateCaseTeam(CaseTeamUpdateCommand c){return requireCaseTeamMembershipDao().updateTeam(c);}"),"production service adapter must delegate the aggregate operation to its DAO");
 	}

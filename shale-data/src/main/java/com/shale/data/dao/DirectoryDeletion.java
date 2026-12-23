@@ -58,7 +58,7 @@ public final class DirectoryDeletion {
         try (var p = c.prepareStatement("""
                 SELECT c.Id FROM dbo.CaseParties cp WITH(HOLDLOCK)
                 LEFT JOIN dbo.Cases c ON c.Id=cp.CaseId AND c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0
-                WHERE cp.%s=? AND cp.RemovedAtUtc IS NULL
+                WHERE cp.%s=? AND cp.RemovedAtUtc IS NULL AND cp.MergedIntoPartyId IS NULL
                 ORDER BY c.Id
                 """.formatted(column))) {
             p.setInt(1, tenant);

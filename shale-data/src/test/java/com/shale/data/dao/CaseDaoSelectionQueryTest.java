@@ -19,7 +19,7 @@ final class CaseDaoSelectionQueryTest {
         assertEquals(1, occurrences(method, "new CaseSelectionOptionDto("), "mapping is inline, not N+1");
         assertTrue(method.contains("WHERE c.ShaleClientId = ?"));
         assertTrue(method.contains("ISNULL(c.IsDeleted, 0) = 0"));
-        assertTrue(method.contains("FROM dbo.ActiveCaseUsers cu"));
+        assertTrue(method.contains("FROM dbo.CasePrimaryResponsibilities cu"));
         assertTrue(method.contains("cu.ShaleClientId = c.ShaleClientId"));
         assertFalse(method.contains("cu.IsDeleted"));
         assertTrue(method.contains("ORDER BY LOWER(COALESCE(c.Name, '')), c.Id"));

@@ -13,5 +13,5 @@ CREATE TABLE dbo.ParticipantRelease(
  VerifiedAt datetime2(7) NULL,
  CHECK (Phase<>'VERIFIED' OR VerifiedAt IS NOT NULL)
 );
-INSERT dbo.ParticipantRelease VALUES(1,1,'EXPANDING',NULL);
+INSERT dbo.ParticipantRelease VALUES(1,2,'EXPANDING',NULL);
 COMMIT;

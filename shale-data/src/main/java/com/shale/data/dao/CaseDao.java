@@ -1391,7 +1391,7 @@ public final class CaseDao {
 					FROM dbo.Cases c
 					OUTER APPLY (
 					  SELECT TOP (1) cu.UserId
-					  FROM dbo.ActiveCaseUsers cu
+					  FROM dbo.CasePrimaryResponsibilities cu
 					  WHERE cu.CaseId = c.Id
 					    AND cu.RoleId = ?
 					    AND cu.IsPrimary = 1
@@ -1634,7 +1634,7 @@ public final class CaseDao {
 						boundaryResponsibleAttorneyJoins, boundaryDateApply,
 						activeFilter(schema.deletedColumn(), "c"), userMembershipFilter + casesViewFilter,
 						boundaryOrderBy, migratedDateSelect, CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE,
-						CASE_USERS_TABLE, USERS_TABLE);
+						"CasePrimaryResponsibilities", USERS_TABLE);
 
 			long pageQueryStarted = System.nanoTime();
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -1741,7 +1741,7 @@ public final class CaseDao {
 	private static String boundaryResponsibleAttorneyJoinsSql() {
 		return """
 			OUTER APPLY (
-			  SELECT TOP (1) cu.UserId FROM dbo.ActiveCaseUsers cu
+			  SELECT TOP (1) cu.UserId FROM dbo.CasePrimaryResponsibilities cu
 			  WHERE cu.CaseId = c.Id AND cu.RoleId = ? AND cu.IsPrimary = 1
 			  ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 			) boundary_ra
@@ -2079,7 +2079,7 @@ public final class CaseDao {
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id = c.PracticeAreaId
 				OUTER APPLY (
 				    SELECT TOP (1) cu.UserId
-				    FROM dbo.ActiveCaseUsers cu
+				    FROM dbo.CasePrimaryResponsibilities cu
 				    WHERE cu.CaseId = c.Id
 				      AND cu.RoleId = ?
 				      AND cu.IsPrimary = 1
@@ -2091,7 +2091,7 @@ public final class CaseDao {
 				 AND %s
 				OUTER APPLY (
 				    SELECT TOP (1) pla_cu.UserId
-				    FROM dbo.ActiveCaseUsers pla_cu
+				    FROM dbo.CasePrimaryResponsibilities pla_cu
 				    INNER JOIN dbo.Users pla_user
 				      ON pla_user.id = pla_cu.UserId
 				     AND pla_user.ShaleClientId = c.ShaleClientId
@@ -2315,7 +2315,7 @@ public final class CaseDao {
 				 AND intake_user.ShaleClientId = c.ShaleClientId
 				WHERE c.Id = ?
 				  AND %s;
-				""".formatted(schema.rowVersionSelectExpression("c"), CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE, CASE_USERS_TABLE, USERS_TABLE, USERS_TABLE, activeFilter(
+				""".formatted(schema.rowVersionSelectExpression("c"), CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE, "CasePrimaryResponsibilities", USERS_TABLE, USERS_TABLE, activeFilter(
 				schema.deletedColumn(), "c"));
 
 		try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -3414,7 +3414,7 @@ public final class CaseDao {
 				FROM %s cu
 				INNER JOIN %s u ON u.Id = cu.UserId
 				WHERE cu.CaseId = ?
-				ORDER BY cu.RoleId, u.name_last, u.name_first;
+				ORDER BY cu.HoldsAttorney DESC,cu.HoldsAssistant DESC,u.name_last, u.name_first;
 				""".formatted(CASE_USERS_TABLE, USERS_TABLE);
 
 		try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -4275,7 +4275,7 @@ public final class CaseDao {
 					  ) ASC,
 					  cp.Id ASC;
 					""".formatted(
-					partyRoleSystemKeySelect, history ? "dbo.CaseParties" : "dbo.EffectiveCasePartyRoles",
+					partyRoleSystemKeySelect, history ? "(SELECT * FROM dbo.CaseParties WHERE MergedIntoPartyId IS NULL)" : "dbo.EffectiveCasePartyRoles",
 					PARTY_SIDE_KEY_REPRESENTED,
 					PARTY_SIDE_KEY_OPPOSING,
 					PARTY_SIDE_KEY_NEUTRAL);
@@ -6105,7 +6105,7 @@ public final class CaseDao {
 	public List<CaseUserRoleRow> listCaseUserRoles(long caseId) {
 		String sql = """
 				SELECT UserId, RoleId
-				FROM dbo.ActiveCaseUsers
+				FROM dbo.CaseTeamRoleRows
 				WHERE CaseId = ?
 				  AND RoleId IN (4,5,7,11,12,13,14);
 				""";
@@ -6211,7 +6211,7 @@ public final class CaseDao {
 				    CASE WHEN COALESCE(u.name_first, '') = '' OR COALESCE(u.name_last, '') = '' THEN '' ELSE ' ' END +
 				    COALESCE(u.name_last, '')
 				  )) AS DisplayName
-				FROM dbo.ActiveCaseUsers cu
+				FROM dbo.CaseTeamRoleRows cu
 				INNER JOIN dbo.Users u ON u.Id = cu.UserId
 				WHERE cu.CaseId = ?
 				ORDER BY

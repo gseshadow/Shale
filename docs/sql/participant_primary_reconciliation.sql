@@ -1,24 +1,28 @@
 -- Review only. Run per tenant while participant writers are quiesced.
 -- Defaults to rollback. Retain operator output with the migration record.
-SET NOCOUNT ON;
 SET XACT_ABORT ON;
-DECLARE @apply bit=0, @tenant int=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId'));
-IF @tenant IS NULL OR @tenant<1 THROW 51100,'Tenant session required.',1;
+SET NOCOUNT ON;
+DECLARE @apply bit=0, @tenant int=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId')),
+ @actor int=TRY_CONVERT(int,SESSION_CONTEXT(N'PrincipalUserId'));
 BEGIN TRY
  BEGIN TRANSACTION;
+ IF ISNULL(IS_MEMBER('db_owner'),0)<>1 OR NOT EXISTS
+ (SELECT 1 FROM dbo.ParticipantRelease WITH(UPDLOCK,HOLDLOCK) WHERE Revision=2 AND Phase='CONVERTING')
+ OR NOT EXISTS(SELECT 1 FROM dbo.Users WHERE id=@actor AND ShaleClientId=@tenant)
+ THROW 51900,'Conversion checkpoint, migration owner and tenant actor required.',1;
  DECLARE @required table(MembershipId bigint,CaseId bigint,SemanticKey nvarchar(100),
                          DefinitionId int,OwnerKey int,Active bit);
  IF EXISTS (
    SELECT 1 FROM dbo.ActiveCaseUsers WITH(UPDLOCK,HOLDLOCK)
    WHERE ShaleClientId=@tenant GROUP BY CaseId,UserId HAVING COUNT_BIG(*)>1
  ) OR EXISTS (
-   SELECT 1 FROM dbo.ActiveCaseUsers WHERE ShaleClientId=@tenant AND IsPrimary=1 AND RoleId IN (4,11)
+   SELECT 1 FROM dbo.CasePrimaryResponsibilities WHERE ShaleClientId=@tenant AND IsPrimary=1 AND RoleId IN (4,11)
    GROUP BY CaseId,RoleId HAVING COUNT_BIG(*)>1
  ) THROW 51101,'Review duplicate memberships or responsibilities before reconciliation.',1;
 
  INSERT @required
  SELECT m.Id,m.CaseId,k.SemanticKey,d.Id,ISNULL(d.ShaleClientId,0),d.IsActive
- FROM dbo.ActiveCaseUsers m
+ FROM dbo.CasePrimaryResponsibilities m
  JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
  JOIN (VALUES(4,N'attorney'),(4,N'responsible_attorney'),(11,N'legal_assistant')) k(RoleId,SemanticKey)
    ON k.RoleId=m.RoleId
@@ -46,6 +50,13 @@ BEGIN TRY
        AND a.CaseUserId=q.MembershipId AND a.CaseTeamRoleDefinitionId=q.DefinitionId AND a.IsDeleted=0
     )
  ) THROW 51103,'Postcondition failed.',1;
+ INSERT dbo.ParticipantMigrationMap
+ SELECT o.*,o.OriginalParent,NULL,'Inherited' FROM dbo.ParticipantOriginals o JOIN @required q ON q.MembershipId=o.OriginalParent
+ AND q.DefinitionId=o.OriginalRole WHERE o.Kind='Link' AND o.ShaleClientId=@tenant AND o.OriginalFlag=0;
+ INSERT dbo.EntityActionAuditLog(ShaleClientId,ActorUserId,EntityType,EntityId,Action,OccurredAt,ParentEntityType,ParentEntityId,Source)
+ SELECT @tenant,@actor,'CASE_TEAM_MEMBER_ROLE',a.Id,'ADDED',SYSUTCDATETIME(),'CASE',a.CaseId,'ParticipantV2'
+ FROM dbo.CaseTeamMemberRoles a JOIN @required q ON q.MembershipId=a.CaseUserId AND q.DefinitionId=a.CaseTeamRoleDefinitionId
+ WHERE a.ShaleClientId=@tenant AND a.IsDeleted=0;
  IF @apply=1 COMMIT TRANSACTION;
  ELSE ROLLBACK TRANSACTION;
 END TRY

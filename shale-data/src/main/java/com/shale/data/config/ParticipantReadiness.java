@@ -26,7 +26,7 @@ public final class ParticipantReadiness {
     }
 
     static State decode(int revision, String phase, boolean signed) {
-        if (revision != 1) return State.INCOMPLETE;
+        if (revision != 2) return State.INCOMPLETE;
         if ("VERIFIED".equals(phase) && signed) return State.VERIFIED;
         if ("EXPANDED".equals(phase) && !signed) return State.EXPANDED;
         if ("MAINTENANCE".equals(phase)) return State.MAINTENANCE;

@@ -53,11 +53,11 @@ final class ParticipantGroups {
                     def==null?null:def.color(),!assignment.definitionActive()||assignment.definitionDeleted()));
             }
             if(member.primary()) {
-                if(Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY)) {
+                if(member.holdsAttorney()) {
                     inherit(badges,keys,"attorney","Attorney",definitions);
                     inherit(badges,keys,"responsible_attorney","Responsible Attorney",definitions);
                 }
-                if(Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_LEGAL_ASSISTANT)) {
+                if(member.holdsAssistant()) {
                     inherit(badges,keys,"legal_assistant","Legal Assistant",definitions);
                     badges.add(new Badge(new Key("primary:assistant","Primary Legal Assistant"),TEAM,null,false));
                 }

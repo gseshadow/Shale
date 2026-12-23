@@ -8,5 +8,5 @@ IF OBJECT_ID('dbo.ActiveCaseUsers','V') IS NULL OR OBJECT_ID('dbo.ActiveCasePart
  OR OBJECT_ID('dbo.CasePartyHistory','U') IS NULL OR COL_LENGTH('dbo.CaseUsers','TeamRemovedAt') IS NULL
  OR COL_LENGTH('dbo.CaseParties','ParticipationVersion') IS NULL OR COL_LENGTH('dbo.PartyRoles','ParticipantColor') IS NULL
  THROW 51802,'Incomplete participant expansion.',1;
-UPDATE dbo.ParticipantRelease SET Phase='EXPANDED' WHERE Revision=1 AND Phase='EXPANDING';
+UPDATE dbo.ParticipantRelease SET Phase='EXPANDED' WHERE Revision=2 AND Phase='EXPANDING';
 IF @@ROWCOUNT<>1 THROW 51803,'Wrong expansion checkpoint.',1;
