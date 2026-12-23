@@ -1,5 +1,7 @@
 # Case participants review and cutover
 
+> Release hold. The [compatibility assessment and cutover runbook](../docs/participant-release.md) supersedes earlier sequencing and readiness guidance.
+
 [Dependency inventory](../docs/participant-impact.txt) · [Baseline](../docs/participant-baseline.md) · [SQL package](../docs/sql)
 
 See [SQL Express and desktop acceptance](../docs/participant-acceptance.md) for executed checks, the required runtime grants and the remaining review gates. The checklist below is for deployment rehearsal.

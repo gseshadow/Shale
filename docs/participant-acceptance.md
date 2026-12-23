@@ -1,5 +1,7 @@
 # Participant acceptance for PR 2037
 
+> Release hold. The [compatibility assessment and cutover runbook](../docs/participant-release.md) supersedes earlier sequencing and readiness guidance.
+
 ## Integration reconciliation after approval
 
 Merge commit 4e3d2ec2 preserves the feature history at 0ec3f3cc and the complete codex/latest history through d824f0a9. There were no conflicts. The previous detached integration rehearsal below is historical. The review target is still codex/latest and the PR remains draft.
