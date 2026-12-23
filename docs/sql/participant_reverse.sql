@@ -10,7 +10,7 @@ BEGIN TRY
  THROW 51900,'Conversion checkpoint, migration owner and tenant actor required.',1;
  -- Before traffic only. Uniqueness must be retired under the same maintenance outage.
  IF EXISTS(SELECT 1 FROM dbo.ParticipantExceptions WHERE ShaleClientId=@tenant AND Kind IN('Team','Link'))
- OR NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap WHERE ShaleClientId=@tenant AND Kind='Team')
+ OR NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap WHERE ShaleClientId=@tenant AND Kind='Team' AND Disposition='Retained')
  THROW 51920,'Team ledger mismatch or already reversed.',1;
  DROP INDEX IF EXISTS UX_CaseUsers_CurrentParticipant ON dbo.CaseUsers;
  DROP INDEX IF EXISTS UX_CaseUsers_Attorney ON dbo.CaseUsers;

@@ -4,7 +4,7 @@
 SELECT DB_NAME() AS TargetDatabase,TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId')) AS ContextTenant,
        USER_NAME() AS DatabasePrincipal;
 SELECT n.ObjectName,n.ExpectedType,OBJECT_ID('dbo.'+n.ObjectName,n.ExpectedType) AS ObjectId
-FROM (VALUES('ActiveCaseUsers','V'),('ActiveCaseParties','V'),('EffectiveCasePartyRoles','V'),
+FROM (VALUES('CasePrimaryResponsibilities','V'),('CaseTeamRoleRows','V'),('ActiveCaseUsers','V'),('ActiveCaseParties','V'),('EffectiveCasePartyRoles','V'),
  ('CasePartyAssignments','U'),('CasePartyHistory','U')) n(ObjectName,ExpectedType);
 SELECT o.name AS TableName,c.name AS ColumnName,TYPE_NAME(c.system_type_id) AS TypeName,
        c.max_length,c.scale,c.is_nullable,c.is_computed,dc.definition AS DefaultDefinition
@@ -13,7 +13,7 @@ LEFT JOIN sys.default_constraints dc ON c.default_object_id=dc.object_id
 WHERE o.schema_id=SCHEMA_ID('dbo') AND
  (o.name IN ('CasePartyAssignments','CasePartyHistory') OR
  (o.name IN ('PartyRoles','PartySides','CaseParties','CaseUsers') AND
- (c.name LIKE 'Participant%' OR c.name IN ('TeamRemovedAt','TeamRemovedByUserId','DefaultSideId','DefaultSideScope',
+ (c.name LIKE 'Participant%' OR c.name IN ('HoldsAttorney','HoldsAssistant','TeamMergedIntoId','MergedIntoPartyId','TeamRemovedAt','TeamRemovedByUserId','DefaultSideId','DefaultSideScope',
  'RemovedAtUtc','RemovedByUserId','ParticipationVersion','AllowsContact','AllowsOrganization','SuggestedSideKey','PartyRoleId'))))
 ORDER BY o.name,c.column_id;
 SELECT v.idx AS MissingOrDisabledUniqueIndex FROM (VALUES
@@ -52,7 +52,7 @@ SELECT TOP(0) Id,UserId,RowVer FROM dbo.ActiveCaseUsers;
 SELECT TOP(0) Id,ParticipantTenant,ParticipationVersion FROM dbo.ActiveCaseParties;
 SELECT TOP(0) Id,PartyRoleId,Side FROM dbo.EffectiveCasePartyRoles;
 SELECT v.obj,v.privilege,HAS_PERMS_BY_NAME('dbo.'+v.obj,'OBJECT',v.privilege) AS EffectivePermission
-FROM (VALUES('ActiveCaseUsers','SELECT'),('ActiveCaseParties','SELECT'),('EffectiveCasePartyRoles','SELECT'),
+FROM (VALUES('CasePrimaryResponsibilities','SELECT'),('CaseTeamRoleRows','SELECT'),('ActiveCaseUsers','SELECT'),('ActiveCaseParties','SELECT'),('EffectiveCasePartyRoles','SELECT'),
  ('CasePartyAssignments','SELECT'),('CasePartyAssignments','INSERT'),('CasePartyAssignments','UPDATE'),
  ('CasePartyHistory','INSERT'),('CaseUsers','UPDATE'),('CaseUsers','INSERT'),('CaseUsers','SELECT'),
  ('CaseTeamMemberRoles','SELECT'),('CaseTeamMemberRoles','INSERT'),('CaseTeamMemberRoles','UPDATE'),

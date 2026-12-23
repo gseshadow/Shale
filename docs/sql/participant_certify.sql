@@ -7,7 +7,7 @@ IF SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL OR ISNULL(IS_MEMBER('db_owner')
 BEGIN TRY
  BEGIN TRANSACTION;
  IF NOT EXISTS(SELECT 1 FROM dbo.ParticipantRelease WITH(UPDLOCK,HOLDLOCK)
-   WHERE Revision=2 AND Phase IN ('CONVERTING','MAINTENANCE'))
+   WHERE Revision=2 AND Phase='CONVERTING')
   THROW 51805,'Wrong verification checkpoint.',1;
  IF EXISTS(SELECT 1 FROM (VALUES
  ('CaseUsers','UX_CaseUsers_Attorney'),('CaseUsers','UX_CaseUsers_Assistant'),('CaseUsers','UX_CaseUsers_CurrentParticipant'),('CaseParties','UX_Participation_Identity'),
@@ -70,6 +70,13 @@ WHERE m.IsPrimary=1 AND ISNULL(c.IsDeleted,0)=0 AND NOT EXISTS
  IF EXISTS(SELECT 1 FROM dbo.ActiveCaseParties p WHERE p.ParticipantTenant IS NOT NULL AND p.PartyRoleId IS NOT NULL AND p.ParticipationVersion=1
    AND NOT EXISTS(SELECT 1 FROM dbo.CasePartyAssignments a WHERE a.CasePartyId=p.Id AND a.RemovedAtUtc IS NULL))
   THROW 51820,'Missing active assignment.',1;
+ -- A parent filter cannot protect a direct query against an unfiltered child.
+ IF EXISTS(SELECT 1 FROM (VALUES('CaseParties'),('Contacts'),('Organizations'),('PartyRoles'),('PartySides'),('ParticipantMigrationMap')) v(tbl)
+ CROSS JOIN (VALUES('FILTER'),('AFTER INSERT'),('AFTER UPDATE')) k(op)
+ WHERE NOT EXISTS(SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id=p.object_id
+ WHERE p.target_object_id=OBJECT_ID('dbo.'+v.tbl) AND s.is_enabled=1 AND s.is_schema_bound=1
+ AND CASE WHEN p.predicate_type_desc='FILTER' THEN 'FILTER' ELSE p.operation_desc END=k.op))
+ THROW 51931,'Missing direct tenant policy. Independently test predicate semantics and runtime grants.',1;
  IF EXISTS(SELECT 1 FROM dbo.ParticipantExceptions)
  OR EXISTS(SELECT 1 FROM dbo.CaseParties p WHERE NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap t WHERE t.Kind='Party' AND t.OriginalId=p.Id))
  THROW 51930,'Review source, assignment and audit exceptions before certification.',1;

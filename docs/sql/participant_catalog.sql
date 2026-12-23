@@ -15,7 +15,7 @@ BEGIN TRY
  OR EXISTS(SELECT 1 FROM dbo.PartySides WHERE SystemKey IS NOT NULL GROUP BY ShaleClientId,SystemKey HAVING COUNT_BIG(*)>1)
   THROW 51203,'Review duplicate lookup keys.',1;
 
- CREATE TABLE #RolesToSeed(SemanticKey nvarchar(64) PRIMARY KEY,Label nvarchar(128),Contacts bit,Organizations bit,
+ CREATE TABLE #RolesToSeed(SemanticKey nvarchar(64) COLLATE DATABASE_DEFAULT PRIMARY KEY,Label nvarchar(128) COLLATE DATABASE_DEFAULT,Contacts bit,Organizations bit,
                           DisplayOrder int,Color varchar(7),Suggestion nvarchar(64));
  INSERT #RolesToSeed VALUES
  (N'client',N'Client',1,1,10,'#2563EB',N'represented'),
@@ -49,7 +49,7 @@ BEGIN TRY
  (N'lienholder',N'Lienholder',1,1,290,'#BE123C',NULL),
  (N'investigator',N'Investigator',1,1,300,'#0369A1',NULL),
  (N'other',N'Other',1,1,310,'#2563EB',NULL);
- CREATE TABLE #SidesToSeed(SemanticKey nvarchar(64) PRIMARY KEY,Label nvarchar(128),DisplayOrder int,Color varchar(7));
+ CREATE TABLE #SidesToSeed(SemanticKey nvarchar(64) COLLATE DATABASE_DEFAULT PRIMARY KEY,Label nvarchar(128) COLLATE DATABASE_DEFAULT,DisplayOrder int,Color varchar(7));
  INSERT #SidesToSeed VALUES (N'represented',N'Represented',10,'#0F766E'),(N'opposing',N'Opposing',20,'#BE123C'),
  (N'neutral',N'Neutral',30,'#2563EB'),(N'unspecified',N'Unspecified',40,'#64748B');
 
@@ -74,6 +74,13 @@ BEGIN TRY
     AllowsContact bit NOT NULL DEFAULT(1),AllowsOrganization bit NOT NULL DEFAULT(1),
     SuggestedSideKey nvarchar(64) NULL,ParticipantScope AS ISNULL(ShaleClientId,0) PERSISTED;
 
+ -- Preserve existing lookup customizations before inserting any new defaults.
+ IF COL_LENGTH('dbo.PartyRoles','IsActive') IS NOT NULL
+  EXEC(N'UPDATE dbo.PartyRoles SET ParticipantActive=ISNULL(IsActive,0) WHERE ParticipantOrder IS NULL;');
+ IF COL_LENGTH('dbo.PartyRoles','Description') IS NOT NULL
+  EXEC(N'IF EXISTS(SELECT 1 FROM dbo.PartyRoles WHERE ParticipantOrder IS NULL AND DATALENGTH(CONVERT(nvarchar(max),Description))>2000)
+   THROW 51205,''Review long custom descriptions before conversion.'',1;
+   UPDATE dbo.PartyRoles SET ParticipantDescription=Description WHERE ParticipantOrder IS NULL AND ParticipantDescription IS NULL;');
  INSERT dbo.PartySides(ShaleClientId,Name,SystemKey)
  SELECT NULL,s.Label,s.SemanticKey FROM #SidesToSeed s
  WHERE NOT EXISTS(SELECT 1 FROM dbo.PartySides d WHERE d.ShaleClientId IS NULL AND d.SystemKey=s.SemanticKey);

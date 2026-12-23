@@ -9,6 +9,10 @@ BEGIN TRY
  OR NOT EXISTS(SELECT 1 FROM dbo.Users WHERE id=@actor AND ShaleClientId=@tenant)
  THROW 51900,'Conversion checkpoint, migration owner and tenant actor required.',1;
  -- Never infer a role from a label. Retain the exact scoped role identity.
+ IF EXISTS(SELECT 1 FROM dbo.CaseParties p JOIN dbo.Cases c ON c.Id=p.CaseId
+  JOIN dbo.ParticipantMigrationMap t ON t.Kind='Party' AND t.OriginalId=p.Id AND t.ShaleClientId=c.ShaleClientId
+  WHERE c.ShaleClientId=@tenant AND t.Disposition LIKE 'Review%' AND p.RowVer<>t.OriginalVersion)
+ THROW 51906,'Reviewed source changed. Rebaseline from backup before proceeding.',1;
  DECLARE @unsafe bit=IIF(EXISTS(SELECT 1 FROM sys.foreign_keys WHERE referenced_object_id=OBJECT_ID('dbo.CaseParties')
   AND parent_object_id NOT IN(OBJECT_ID('dbo.CasePartyAssignments'),OBJECT_ID('dbo.CasePartyHistory'))),1,0);
  SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId,r.Name RoleLabel,r.ParticipantScope RoleScope,

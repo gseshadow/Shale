@@ -9,7 +9,10 @@ BEGIN
   OriginalVersion binary(8) NULL, Payload binary(32) NULL,
   CanonicalId bigint NULL, AssignmentId bigint NULL, Disposition varchar(48) NOT NULL,
   PRIMARY KEY(ShaleClientId,Kind,OriginalId));
- EXEC(N'ALTER SECURITY POLICY sec.TenantFilter
+ DECLARE @policy nvarchar(517)=(SELECT QUOTENAME(SCHEMA_NAME(schema_id))+N'.'+QUOTENAME(name)
+  FROM sys.security_policies WHERE name=N'TenantFilter' AND is_enabled=1);
+ IF @policy IS NULL THROW 51909,'Tenant policy required.',1;
+ EXEC(N'ALTER SECURITY POLICY '+@policy+N'
  ADD FILTER PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.ParticipantMigrationMap,
  ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.ParticipantMigrationMap AFTER INSERT,
  ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.ParticipantMigrationMap AFTER UPDATE;');

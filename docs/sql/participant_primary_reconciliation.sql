@@ -10,6 +10,9 @@ BEGIN TRY
  (SELECT 1 FROM dbo.ParticipantRelease WITH(UPDLOCK,HOLDLOCK) WHERE Revision=2 AND Phase='CONVERTING')
  OR NOT EXISTS(SELECT 1 FROM dbo.Users WHERE id=@actor AND ShaleClientId=@tenant)
  THROW 51900,'Conversion checkpoint, migration owner and tenant actor required.',1;
+ IF EXISTS(SELECT 1 FROM dbo.CaseUsers m WHERE m.ShaleClientId=@tenant AND NOT EXISTS
+ (SELECT 1 FROM dbo.ParticipantMigrationMap t WHERE t.Kind='Team' AND t.ShaleClientId=@tenant AND t.OriginalId=m.Id AND t.Disposition IN('Merged','Retained')))
+ THROW 51905,'Consolidate memberships first.',1;
  DECLARE @required table(MembershipId bigint,CaseId bigint,SemanticKey nvarchar(100),
                          DefinitionId int,OwnerKey int,Active bit);
  IF EXISTS (
