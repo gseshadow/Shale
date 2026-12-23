@@ -83,3 +83,25 @@ function Initialize-Fixtures {
     }
     Invoke-LocalScript Seed $hashes
 }
+function Show-Inventory {
+    $db=Open-LocalDb
+    try{
+        $cmd=$db.CreateCommand()
+        $cmd.CommandText=@"
+SELECT type,COUNT(*) AS objects FROM sys.objects WHERE is_ms_shipped=0 AND type IN ('U','P','TR','F','C','D','PK','UQ','IF','FN','V') GROUP BY type;
+"@
+        $reader=$cmd.ExecuteReader()
+        while($reader.Read()){Write-Host "$($reader[0].Trim())=$($reader[1])"}
+        $reader.Close()
+        foreach($object in 'ShaleClients','Users','Cases','UserSessions','DesktopRememberCredentials','CaseDateTypes','CaseDateSemanticRoles','MaterialItems','MaterialInventoryHistory','ApplicationInstances'){
+            $cmd.CommandText="SELECT OBJECT_ID('dbo.$object')"
+            if($cmd.ExecuteScalar() -is [DBNull]){throw "Missing schema object $object"}
+        }
+        foreach($role in 'ShaleAuthTableFenceV1','ShaleRuntimeHashFenceV1','shale_runtime_role'){
+            $cmd.CommandText="SELECT DATABASE_PRINCIPAL_ID('$role')"
+            if($cmd.ExecuteScalar() -is [DBNull]){throw "Missing database role $role"}
+        }
+        $cmd.CommandText="SELECT COUNT(*) FROM sys.security_policies WHERE is_enabled=1"
+        Write-Host "Enabled policies=$($cmd.ExecuteScalar())"
+    }finally{$db.Dispose()}
+}

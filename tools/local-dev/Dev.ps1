@@ -1,5 +1,5 @@
 [CmdletBinding()]param(
- [ValidateSet('Preflight','Permissions','Seed','Init','Verify','Api','Desktop','Start','Stop','Health','Acceptance','Reset')][string]$Action='Start',
+ [ValidateSet('Preflight','Permissions','Seed','Init','Verify','Api','Desktop','Start','Stop','PauseApi','Health','Acceptance','Reset')][string]$Action='Start',
  [string]$Source=(Resolve-Path "$PSScriptRoot\..\..").Path,
  [ValidateSet('cedar','lumen')][string]$Firm='cedar',
  [ValidateSet('admin','attorney1','attorney2','assistant1','assistant2','employee')][string]$Account='admin',
@@ -11,6 +11,7 @@
 $Source=(Resolve-Path -LiteralPath $Source).Path
 if($Source -notmatch '^[A-Za-z]:\\' -or $Source -match '[;"]'){throw 'Local source path required'}
 if($Action -eq 'Stop'){Stop-Local;return}
+if($Action -eq 'PauseApi'){Assert-Api; (Get-Instance Api).Kill();return}
 if($Action -eq 'Reset' -and $ConfirmReset -cne 'RESET-SHALEDEV-SAMPLE-FIELDS'){throw 'Explicit sample-field reset phrase required'}
 $inherited=@{}
 try{
@@ -20,6 +21,7 @@ try{
     }
     Assert-Local
     if($Action -eq 'Preflight'){
+        Show-Inventory
         foreach($name in 'java.exe','javac.exe','mvn.cmd'){$null=Get-Command $name}
         if((javac -version) -notmatch '^javac 21\.'){throw 'JDK 21 is required'}
         if(!(Test-Path "$Source\shale-server\pom.xml")){throw 'Missing Shale source'}

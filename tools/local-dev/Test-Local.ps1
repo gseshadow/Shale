@@ -28,4 +28,3 @@ Require-Check ((Get-LocalValue "SELECT COUNT(*) FROM sys.security_policies WHERE
 & "$PSScriptRoot\Dev.ps1" Verify -Source $Source
 if($Integration){& "$PSScriptRoot\Dev.ps1" Acceptance -Source $Source}
 Write-Host 'Local guard, fixture and JDBC checks passed'
-

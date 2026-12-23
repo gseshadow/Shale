@@ -67,4 +67,3 @@ GRANT SELECT ON dbo.ApplicationPolicy TO shale_runtime_role;
 GRANT SELECT ON dbo.ApplicationReleases TO shale_runtime_role;
 GRANT SELECT ON dbo.ApplicationReleaseItems TO shale_runtime_role;
 COMMIT;
-

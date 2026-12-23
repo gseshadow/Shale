@@ -10,9 +10,9 @@ public final class DevDesktop extends Application {
     private Timeline marker;
     private boolean attempted;
     @Override public void start(Stage stage) throws Exception {
-        String prefix="[DEVELOPMENT | ShaleDev] ";
+        String suffix="  [DEVELOPMENT | ShaleDev]";
         stage.titleProperty().addListener((o,old,title)->{
-            if(title!=null&&!title.startsWith(prefix))stage.setTitle(prefix+title.replace(prefix,""));
+            if(title!=null&&!title.endsWith(suffix))stage.setTitle(title.replace(suffix,"")+suffix);
         });
         Thread.setDefaultUncaughtExceptionHandler((thread,error)->error.printStackTrace());
         app.start(stage);
@@ -34,7 +34,7 @@ public final class DevDesktop extends Application {
         }));
         marker.setCycleCount(Animation.INDEFINITE);
         marker.play();
-        if(!stage.getTitle().startsWith(prefix))stage.setTitle(prefix+stage.getTitle());
+        if(!stage.getTitle().endsWith(suffix))stage.setTitle(stage.getTitle()+suffix);
     }
     @Override public void stop() throws Exception {if(marker!=null)marker.stop();app.stop();}
     public static void main(String[] args){launch(args);}

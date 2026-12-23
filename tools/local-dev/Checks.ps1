@@ -54,6 +54,7 @@ function Test-Authentication {
         $limit=if((Get-Content "$state\Api.json" -Raw|ConvertFrom-Json).accelerated){240}else{28800}
         if($remaining -le ($limit-60) -or $remaining -gt $limit+2){throw 'Unexpected token lifetime'}
         Write-Host "Synthetic employee login succeeded ($limit second profile)"
+        $null=Send-Local GET /api/admin/sessions $null $user.accessToken @(403)
         $old=$user.accessToken
         $sid=$user.sessionId
         $deadline=$user.rememberExpiresAt
@@ -74,7 +75,10 @@ function Test-Authentication {
         $null=Send-Local POST "/api/admin/sessions/$sid/revoke" $null $adminLogin.accessToken @(204)
         $null=Send-Local GET /api/sessions $null $user.accessToken @(401)
         $null=Send-Local POST /api/auth/desktop-session/restore @{credential=$user.rememberCredential;replacementCredential=[guid]::NewGuid().ToString('N')+'01234567890';installationId=$install} '' @(401)
-        Write-Host 'Administrator revocation and saved credential rejection verified'
+        $null=Send-Local POST /api/auth/logout $null $adminLogin.accessToken @(200,204)
+        $null=Send-Local GET /api/sessions $null $adminLogin.accessToken @(401)
+        $adminLogin=$null
+        Write-Host 'Administrator revocation, saved credential rejection and explicit logout verified'
     }finally{
         foreach($login in $user,$adminLogin){
             if($login){$null=Send-Local POST /api/auth/logout $null $login.accessToken @(200,204,401)}

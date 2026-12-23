@@ -25,6 +25,7 @@ INSERT dbo.CaseDateSemanticRoles(RoleKey,IsProtected)
 INSERT dbo.CaseDateTypeSemanticRoleMappings(ShaleClientId,SemanticRoleKey,CaseDateTypeId)
  SELECT NULL,r.RoleKey,d.Id FROM dbo.CaseDateSemanticRoles r JOIN dbo.CaseDateTypes d ON d.SystemKey=LOWER(r.RoleKey)
  WHERE d.ShaleClientId IS NULL AND NOT EXISTS(SELECT 1 FROM dbo.CaseDateTypeSemanticRoleMappings m WHERE m.ShaleClientId IS NULL AND m.SemanticRoleKey=r.RoleKey);
+IF NOT EXISTS(SELECT 1 FROM dbo.ApplicationPolicy WHERE ReleaseChannel='DEVELOPMENT') INSERT dbo.ApplicationPolicy(ReleaseChannel,RevisionNumber,IsCurrent,PublishedAt) VALUES('DEVELOPMENT',1,1,SYSUTCDATETIME());
 IF NOT EXISTS(SELECT 1 FROM dbo.AuthConfig) INSERT dbo.AuthConfig DEFAULT VALUES;
 IF NOT EXISTS(SELECT 1 FROM dbo.Counters WHERE CounterName='CaseNumber') INSERT dbo.Counters(CounterName,NextId) VALUES('CaseNumber',10001);
 DECLARE @i int=0,@code varchar(10),@tenant int,@actor int,@lawyer int,@assistant int,@org int,@contact int,@case int,@task int,@area int,@status int,@priority int,@type int,@role int,@request bigint,@location int,@now datetime2=SYSUTCDATETIME();

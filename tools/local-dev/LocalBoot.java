@@ -26,14 +26,17 @@ public final class LocalBoot extends SecurityManager {
             var s=c.createStatement()){
             try(var r=s.executeQuery("SELECT DB_NAME(),USER_NAME(),IS_MEMBER('db_owner'),IS_SRVROLEMEMBER('sysadmin'),"+
                   "HAS_PERMS_BY_NAME('dbo.LookupAuthenticationCredentialV1','OBJECT','EXECUTE'),"+
-                  "HAS_PERMS_BY_NAME('dbo.Users','OBJECT','SELECT','password_hash','COLUMN')")){
+                  "HAS_PERMS_BY_NAME('dbo.Users','OBJECT','SELECT','password_hash','COLUMN'),IS_MEMBER('ShaleAdmins'),"+
+                  "HAS_PERMS_BY_NAME('dbo.ResolveDesktopRememberCredentialV2','OBJECT','EXECUTE')")){
                 boolean app=role.equals("APP");
                 if(!r.next()||!"ShaleDev".equals(r.getString(1))||!(app?"shale_app":"shale_runtime").equals(r.getString(2))
-                       ||r.getInt(3)!=0||r.getInt(4)!=0||r.getInt(5)!=(app?1:0)||r.getInt(6)!=0)
+                       ||r.getInt(3)!=0||r.getInt(4)!=0||r.getInt(5)!=(app?1:0)||r.getInt(6)!=0||r.getInt(7)!=0||r.getInt(8)!=(app?1:0))
                     throw new IllegalStateException("Unexpected authority");
             }
             if(role.equals("RT")){
-                for(String id:System.getenv("DEV_TENANTS").split(",")){
+                String[] ids=System.getenv("DEV_TENANTS").split(",");
+                if(ids.length!=2 || ids[0].equals(ids[1]))throw new IllegalStateException("Unexpected authority");
+                for(String id:ids){
                     int tenant=Integer.parseInt(id);
                     s.execute("EXEC sys.sp_set_session_context N'ShaleClientId',"+tenant);
                     for(String table:List.of("Cases","Contacts","Organizations","Users","Tasks","CalendarEvents","MaterialItems")){
