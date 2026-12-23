@@ -51,4 +51,11 @@ class PartyAssignmentContractTest {
         assertThrows(IllegalArgumentException.class,()->PartyAssignmentDao.withRole(both,person,caller,represented,null,catalog));
         assertThrows(IllegalArgumentException.class,()->PartyAssignmentDao.withRole(both,person,client,represented,"different",catalog));
     }
+
+    @Test void legacySideColumnOnlyReceivesSupportedKeys() {
+        for(String key:List.of("represented","opposing","neutral","unspecified","custom_12345678901234567890123456789012")) {
+            var side=new Side(1,key,key,null,null,0,true);
+            assertEquals(Set.of("represented","opposing","neutral").contains(key)?key:null,PartyAssignmentDao.legacySide(side));
+        }
+    }
 }

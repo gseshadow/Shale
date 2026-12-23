@@ -1,0 +1,119 @@
+import java.sql.*;
+import java.util.*;
+import java.util.concurrent.*;
+import com.shale.core.service.PartyAssignments.*;
+import com.shale.core.service.CaseServicePort.*;
+import com.shale.data.dao.CaseDao;
+import com.shale.data.service.adapter.CaseServiceAdapter;
+
+/** Opt-in test for the two synthetic acceptance tenants only. */
+public class ParticipantAcceptance {
+    static final Context X=new Context(1,1,1);
+    static Connection open(int tenant,int actor) {
+        try {
+            var c=DriverManager.getConnection("jdbc:sqlserver://127.0.0.1:51433;databaseName=ShaleDev_Participants;encrypt=true;trustServerCertificate=true;loginTimeout=5",
+                "ShaleDev_Participants_runtime",Objects.requireNonNull(System.getenv("PARTICIPANT_TEST_PASSWORD")));
+            try(var p=c.createStatement()) {
+                p.execute("IF DB_NAME()<>'ShaleDev_Participants' OR USER_NAME()<>'shale_runtime' OR SERVERPROPERTY('InstanceName')<>'SQLEXPRESS' OR IS_MEMBER('db_owner')<>0 THROW 51999,'Unexpected identity',1;");
+                p.execute("EXEC sys.sp_set_session_context N'ShaleClientId',"+tenant+";EXEC sys.sp_set_session_context N'PrincipalUserId',"+actor);
+                try(var r=p.executeQuery("SELECT 1 FROM dbo.Cases WHERE Id="+tenant+" AND CaseNumber='DEV-"+(tenant==1?"cedar":"lumen")+"-001'")){
+                    check(r.next(),"fixture");
+                }
+            }
+            return c;
+        } catch(SQLException e){throw new IllegalStateException(e);}
+    }
+    static CaseServiceAdapter service(int t,int a){return new CaseServiceAdapter(new CaseDao(()->open(t,a)));}
+    static final CaseServiceAdapter api=service(1,1);
+    static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
+    static void rejected(Runnable task){
+        try{task.run();}catch(IllegalArgumentException|IllegalStateException|SecurityException e){return;}
+        throw new AssertionError("Expected rejection");
+    }
+    static Entry contact(){return api.participants(X).stream().filter(e->e.value().entity().kind()==Kind.CONTACT).findFirst().orElseThrow();}
+    static void update(Entry e,Operation op,Participation v){api.changeParticipant(new Change(X,op,e.id(),e.version(),v));}
+    static void primary(PrimaryResponsibility key,int a,int b) {
+        var rows=api.listCaseTeamMemberships(1,1,1);
+        int role=key==PrimaryResponsibility.RESPONSIBLE_ATTORNEY?4:11;
+        int current=rows.stream().filter(m->m.primary()&&Objects.equals(m.legacyRoleId(),role)).findFirst().orElseThrow().userId();
+        int next=current==a?b:a;
+        var change=new PrimaryChange(1,1,1,key,next,current);
+        api.changePrimary(change);
+        rejected(()->api.changePrimary(change));
+        var after=api.listCaseTeamMemberships(1,1,1);
+        for(int id:new int[]{current,next}) {
+            var m=after.stream().filter(row->row.userId()==id).findFirst().orElseThrow();
+            check(m.primary()==(id==next),"designation");
+            check(m.roles().stream().anyMatch(r->!r.assignmentDeleted()&&(role==4?"attorney":"legal_assistant").equals(r.systemKey())),"inheritance");
+        }
+        System.out.println(key+" passed");
+    }
+    static DefinitionChange definition(int actor,Lookup lookup,String name,Role old,boolean active){
+        return new DefinitionChange(1,actor,lookup,old,null,name,"Synthetic","#2563EB",901,active,true,true,null);
+    }
+    static void race(Runnable one,Runnable two)throws Exception{
+        var gate=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var attempts=List.of(one,two).stream().map(task->pool.submit(()->{
+                gate.await(10,TimeUnit.SECONDS);
+                try{task.run();return 1;}
+                catch(IllegalStateException|IllegalArgumentException expected){
+                    if(expected.getCause()!=null)throw expected;
+                    return 0;
+                }
+            })).toList();
+            check(attempts.getFirst().get()+attempts.getLast().get()==1,"exactly one concurrent writer");
+        }
+    }
+    static void concurrency()throws Exception{
+        var row=contact();
+        var v=row.value();
+        var replacement=new Participation(v.entity(),v.defaultId(),v.roles(),"race");
+        race(()->update(row,Operation.EDIT,replacement),()->update(row,Operation.EDIT,replacement));
+        update(contact(),Operation.EDIT,v);
+        var org=new Participation(new Entity(Kind.ORGANIZATION,1),v.defaultId(),List.of(),"org");
+        var add=new Change(X,Operation.ADD,0,0,org);
+        race(()->api.changeParticipant(add),()->api.changeParticipant(add));
+        var matches=api.participants(X).stream().filter(e->e.value().entity().equals(org.entity())).toList();
+        check(matches.size()==1,"duplicate prevented");
+        var added=matches.getFirst();
+        update(added,Operation.REMOVE,null);
+        rejected(()->api.changeParticipant(add));
+        System.out.println("concurrent edits and duplicate additions passed");
+    }
+    public static void main(String[] args)throws Exception{
+        if(args.length>0 && args[0].equals("race")){concurrency();return;}
+        var before=contact();
+        if(args.length>0 && args[0].equals("rollback")){
+            try{update(before,Operation.REMOVE,null);throw new AssertionError("expected audit failure");}
+            catch(RuntimeException e){Throwable cause=e;while(cause.getCause()!=null)cause=cause.getCause();check(cause.getMessage().contains("acceptance audit failure"),"wrong failure "+cause);}
+            check(contact().equals(before),"audit rollback");
+            System.out.println("audit rollback passed");return;
+        }
+        check(api.listCaseTeamMemberships(1,1,1).stream().anyMatch(m->m.userId()==1&&m.roles().isEmpty()),"roleless");
+        primary(PrimaryResponsibility.RESPONSIBLE_ATTORNEY,2,3);
+        primary(PrimaryResponsibility.LEGAL_ASSISTANT,4,5);
+        rejected(()->service(2,7).participants(new Context(2,7,1)));
+        rejected(()->service(1,6).configurePartyLookup(definition(6,Lookup.ROLE,"Denied",null,true)));
+        String name="Test "+UUID.randomUUID().toString().substring(0,8);
+        api.configurePartyLookup(definition(1,Lookup.AFFILIATION,name,null,true));
+        api.configurePartyLookup(definition(1,Lookup.ROLE,name,null,true));
+        var cat=api.partyCatalog(1,1);
+        var role=cat.roles().values().stream().filter(r->name.equals(r.name())).findFirst().orElseThrow();
+        long side=cat.sides().values().stream().filter(s->name.equals(s.name())).findFirst().orElseThrow().id();
+        long neutral=cat.sides().values().stream().filter(s->"neutral".equals(s.key())).findFirst().orElseThrow().id();
+        check(service(2,7).partyCatalog(2,7).roles().get(role.id())==null,"tenant leakage");
+        var original=before.value();
+        var value=new Participation(original.entity(),side,List.of(original.roles().getFirst(),new Assignment(role.id(),neutral)),"synthetic notes");
+        update(before,Operation.EDIT,value);
+        check(contact().value().equals(value),"roundtrip");
+        rejected(()->update(before,Operation.EDIT,value));
+        api.configurePartyLookup(definition(1,Lookup.ROLE,name,role,false));
+        update(contact(),Operation.REMOVE,null);
+        check(contact().removed(),"removed");
+        update(contact(),Operation.RESTORE,null);
+        check(contact().value().equals(value)&&!contact().removed(),"restore inactive");
+        update(contact(),Operation.EDIT,original);
+        System.out.println("external lifecycle passed");
+    }
+}

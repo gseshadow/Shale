@@ -3419,10 +3419,7 @@ public class CaseController {
 		if (genericTitleLabel != null)
 			genericTitleLabel.setText("Parties");
 
-		setVisibleManaged(addOrganizationButton, true);
-		if (addOrganizationButton != null) {
-			addOrganizationButton.setText("Add Party");
-		}
+		setVisibleManaged(addOrganizationButton, false);
 		setVisibleManaged(placeholderTextArea, false);
 		setVisibleManaged(organizationsScrollPane, false);
 		setVisibleManaged(organizationsFlow, false);

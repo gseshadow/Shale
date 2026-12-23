@@ -424,6 +424,15 @@ public final class PartyAssignmentDao {
                 Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,x.caseId())));
     }
 
+    // The original CK_CaseParties_Side permits only these values or NULL.
+    // DefaultSideId remains authoritative for every managed affiliation.
+    static String legacySide(Side side) {
+        return switch (Objects.toString(side.key(), "").toLowerCase(Locale.ROOT)) {
+            case "represented", "opposing", "neutral" -> side.key().toLowerCase(Locale.ROOT);
+            default -> null;
+        };
+    }
+
     private static long writeParent(Connection c,Change change,Participation value,Lookups lookup) throws SQLException {
         var x=change.context();
         var side=lookup.catalog.sides().get(value.defaultId());
@@ -437,7 +446,7 @@ public final class PartyAssignmentDao {
                 p.setObject(2,contact ? value.entity().id() : null,Types.BIGINT);
                 p.setObject(3,contact ? null : value.entity().id(),Types.BIGINT);
                 p.setObject(4,value.roles().isEmpty() ? null : value.roles().get(0).roleId(),Types.BIGINT);
-                p.setString(5,side.key());
+                p.setString(5,legacySide(side));
                 p.setString(6,value.notes());
                 p.setInt(7,x.tenant());
                 p.setLong(8,value.defaultId());
@@ -472,7 +481,7 @@ public final class PartyAssignmentDao {
             if(change.operation()==Operation.EDIT) {
                 p.setLong(i++,value.defaultId());
                 p.setInt(i++,lookup.sideScopes.get(value.defaultId()));
-                p.setString(i++,side.key());
+                p.setString(i++,legacySide(side));
                 p.setString(i++,value.notes());
             } else if(change.operation()==Operation.REMOVE) p.setInt(i++,x.actor());
             p.setLong(i++,change.id());
