@@ -2,6 +2,8 @@
 
 [Dependency inventory](../docs/participant-impact.txt) · [Baseline](../docs/participant-baseline.md) · [SQL package](../docs/sql)
 
+See [SQL Express and desktop acceptance](../docs/participant-acceptance.md) for executed checks, the required runtime grants and the remaining review gates. The checklist below is for deployment rehearsal.
+
 ## Findings at 4e285892
 
 Overview selected a single legacy CaseUsers row while the team editor used separate role links. Matching by role as well as user could miss an existing roleless membership. Full team replacement checked member versions but could miss concurrent role edits and physically delete members and their links. The legacy assistant identifier also represents an ordinary role. Only the dedicated case assignment may confer primary responsibility. Application permissions and firm roles stay separate.
@@ -25,7 +27,7 @@ Legacy IsPrimary is visible only for the original projected role. No new per-rol
 ## Deployment gates
 
 1. Use a restored, isolated tenant clone. Verify existing CaseUsers tenant security, RowVer, team role migrations, and canonical entity-action audit constraints. Take a restorable snapshot. Stop legacy writers. Run participant_preflight.sql per tenant before changing the schema. Inventory inactive cases too. Resolve duplicate memberships, conflicting primaries and referenced party IDs with the data owner.
-2. Review and apply participant_team_history.sql, participant_catalog.sql, participant_associations.sql and participant_audit.sql in that order in the clone. The catalog step requires the approved migration principal outside tenant context. Check existing column types, grants, security policies and user-defined lookup collisions. Verify tenant isolation using restricted app identities.
+2. Review and apply participant_team_history.sql, participant_catalog.sql, participant_associations.sql and participant_audit.sql in that order in the clone. The catalog step requires the approved migration principal outside tenant context. Apply the reviewed [participant object grants](../docs/participant-acceptance.md#migration-observations) to the restricted runtime role. Check existing column types, grants, security policies and user-defined lookup collisions. Verify tenant isolation using restricted app identities.
 3. Set tenant context for participant_primary_reconciliation.sql and participant_conversion.sql. Both default to rollback. Review exceptions and counts before testing apply mode in the clone. Preserve operator identity, counts, original IDs and exception decisions in the migration record. Repeat expecting no further changes. Confirm no history was reactivated.
 4. Test the upgraded service and desktop together. Verify search, summaries, timeline, related cases, directory cards, exports and minimized API projections. Keep old writers disabled. Roll back by quiescing writes and restoring a verified consistent snapshot with a plan to replay later changes. Retain audit history. Do not resume destructive legacy writes over converted data.
 
