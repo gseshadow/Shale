@@ -3578,7 +3578,7 @@ public class CaseController {
                 if(person.member()==null)return createPartyEntityCard(person.party(),260,PartyRenderMode.READ_ONLY_MINI);
                 var user=tenantUserById==null?null:tenantUserById.get(person.member().userId());
                 return userCardFactory.create(new UserCardModel(person.member().userId(),person.name(),
-                        user==null?null:user.color(),null),Variant.MINI);
+                        participantCardColor(user),null),Variant.MINI);
             },person->{
                 if(person.member()!=null)onEditTeam();
                 else openParticipant(person.party());
@@ -6311,13 +6311,18 @@ public class CaseController {
 		}, "case-team-load-" + activeCaseId).start();
 	}
 
-	private void renderAuthoritativeTeam(List<CaseTeamMembershipDto> rows) {
+	private static String participantCardColor(CaseDao.UserRow user) {
+        String color = user == null ? null : com.shale.ui.util.ColorUtil.toCssBackgroundColorOrNull(user.color());
+        return color == null ? "#E2E8F0" : color;
+    }
+
+    private void renderAuthoritativeTeam(List<CaseTeamMembershipDto> rows) {
 		if (teamFlow == null) return;
 		teamFlow.getChildren().clear();
 		if (rows == null || rows.isEmpty()) { teamFlow.getChildren().add(new Label("—")); return; }
 		for (CaseTeamMembershipDto member : rows.stream().sorted(java.util.Comparator.comparing(CaseTeamMembershipDto::displayName,String.CASE_INSENSITIVE_ORDER)).toList()) {
 			CaseDao.UserRow user = tenantUserById == null ? null : tenantUserById.get(member.userId());
-			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), user==null?null:user.color(), null), Variant.MINI);
+			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), participantCardColor(user), null), Variant.MINI);
 			var keys = new java.util.HashSet<String>();
             List<String> labels=new java.util.ArrayList<>();
             FlowPane roleLabels=new FlowPane(4,4);

@@ -33,8 +33,10 @@ class ParticipantVisualTest {
     static CaseTeamRoleDefinitionDto def(int id,String key,String name) {
         return new CaseTeamRoleDefinitionDto(id,null,key,null,name,null,"#2563EB",id,true,false,true,false,null,null,null,null,null,null,null);
     }
+    final List<Change> writes=new ArrayList<>();
     final CaseServicePort service=(CaseServicePort)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{CaseServicePort.class},
         (proxy,method,args)->switch(method.getName()) {
+            case "changeParticipant"->{writes.add((Change)args[0]);yield null;}
             case "partyCatalog"->ParticipantGroupsTest.catalog();
             case "participants"->sample.people.stream().map(ParticipantGroups.Person::entry).toList();
             case "listCaseTeamMemberships"->team;
@@ -105,7 +107,27 @@ class ParticipantVisualTest {
                                 }
                                 picker.hide();
                             }
-                        } else capture(root,selected.getContactId()!=null?"contact":"organization",theme);
+                        } else {
+                            capture(root,selected.getContactId()!=null?"contact":"organization",theme);
+                            if(selected.getContactId()!=null) {
+                                writes.clear();
+                                var body=(VBox)field(editor,"body");
+                                var remove=body.getChildren().stream().filter(FlowPane.class::isInstance)
+                                        .map(FlowPane.class::cast).flatMap(row->row.getChildren().stream())
+                                        .filter(Button.class::isInstance).map(Button.class::cast)
+                                        .filter(button->"Remove role".equals(button.getText())).findFirst().orElseThrow();
+                                remove.fire();
+                                org.junit.jupiter.api.Assertions.assertTrue(writes.isEmpty(),"Role removal must stay staged");
+                                var save=(Button)field(editor,"save");
+                                org.junit.jupiter.api.Assertions.assertTrue(save.isFocusTraversable());
+                                save.fire();
+                                org.junit.jupiter.api.Assertions.assertEquals(1,writes.size());
+                                var change=writes.get(0);
+                                org.junit.jupiter.api.Assertions.assertEquals(Operation.EDIT,change.operation());
+                                org.junit.jupiter.api.Assertions.assertEquals(1,change.expectedVersion());
+                                org.junit.jupiter.api.Assertions.assertEquals(List.of(new Assignment(2,3L)),change.value().roles());
+                            }
+                        }
                     } finally {stage.hide();}
                 });
             }
