@@ -54,7 +54,7 @@ public class DesktopSessionEnrollmentClient {
                     throw new EnrollmentException(Failure.MALFORMED_RESPONSE);
                 var c=new DesktopServerSession.Credential(value.accessToken,java.util.UUID.fromString(value.sessionId),java.util.UUID.fromString(value.currentJti),effectiveExpiry(value));return new EnrollmentResult(c,value.rememberCredential,value.userId,value.shaleClientId,value.email,Boolean.TRUE.equals(value.admin),Boolean.TRUE.equals(value.attorney));}
             catch(RuntimeException bad){throw new EnrollmentException(Failure.MALFORMED_RESPONSE,bad);}
-        }catch(EnrollmentException e){throw e;}catch(IOException e){logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}catch(InterruptedException e){Thread.currentThread().interrupt();logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}
+        }catch(EnrollmentException e){throw e;}catch(IOException | SecurityException e){logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}catch(InterruptedException e){Thread.currentThread().interrupt();logTransportFailure(e,started);throw new EnrollmentException(Failure.TRANSIENT,e);}
     }
     public void logout(String token){
         if(token==null||token.isBlank())return;
@@ -62,7 +62,7 @@ public class DesktopSessionEnrollmentClient {
         try{
             var response=http.send(HttpRequest.newBuilder(endpoint.resolve("/api/auth/logout")).timeout(Duration.ofSeconds(4)).header("Authorization","Bearer "+token).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.discarding());
             log.info("Desktop durable session logout response status={} elapsedMs={}.",response.statusCode(),elapsedMillis(started));
-        }catch(IOException e){logLogoutTransportFailure(e,started);}
+        }catch(IOException | SecurityException e){logLogoutTransportFailure(e,started);}
         catch(InterruptedException e){Thread.currentThread().interrupt();logLogoutTransportFailure(e,started);}
     }
 	public Validation validate(String token) {
@@ -85,7 +85,7 @@ public class DesktopSessionEnrollmentClient {
                 if (row == null || row.sessionId() == null || row.userId() <= 0) return Validation.UNKNOWN;
             }
             return Validation.VALID;
-        } catch (IOException | com.google.gson.JsonParseException e) {
+        } catch (IOException | SecurityException | com.google.gson.JsonParseException e) {
             return Validation.UNKNOWN;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

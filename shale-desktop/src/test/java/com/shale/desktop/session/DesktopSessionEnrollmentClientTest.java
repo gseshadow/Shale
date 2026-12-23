@@ -18,7 +18,25 @@ import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
 
 class DesktopSessionEnrollmentClientTest {
-	@Test void transportDiagnosticsDistinguishTimeoutConnectionAndTlsWithoutMessages() {
+	@Test void deniedTransportCannotInterruptLogoutOrProveRevocation() throws Exception {
+        var http = HttpClient.newBuilder().proxy(new java.net.ProxySelector() {
+            @Override public java.util.List<java.net.Proxy> select(URI uri) {
+                throw new SecurityException("Synthetic policy denial");
+            }
+            @Override public void connectFailed(URI uri, java.net.SocketAddress address, IOException failure) {}
+        }).build();
+        try (http) {
+            var client = new DesktopSessionEnrollmentClient(URI.create("http://127.0.0.1:1/api/auth/desktop-session"), http);
+            client.logout("synthetic");
+            assertEquals(DesktopSessionEnrollmentClient.Validation.UNKNOWN, client.validate("synthetic"));
+            var failure = org.junit.jupiter.api.Assertions.assertThrows(
+                    DesktopSessionEnrollmentClient.EnrollmentException.class,
+                    () -> client.restore("synthetic", "replacement", java.util.UUID.randomUUID()));
+            assertEquals(DesktopSessionEnrollmentClient.Failure.TRANSIENT, failure.failure());
+        }
+    }
+
+    @Test void transportDiagnosticsDistinguishTimeoutConnectionAndTlsWithoutMessages() {
 		assertEquals("REQUEST_TIMEOUT",DesktopSessionEnrollmentClient.transportFailureKind(new HttpTimeoutException("sensitive")));
 		assertEquals("CONNECTION_FAILURE",DesktopSessionEnrollmentClient.transportFailureKind(new IOException("sensitive",new ConnectException("sensitive"))));
 		assertEquals("TLS_FAILURE",DesktopSessionEnrollmentClient.transportFailureKind(new SSLHandshakeException("sensitive")));
