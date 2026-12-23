@@ -148,3 +148,23 @@ delta requires desktop distribution, no API/server deployment, no SQL migration,
 ## Signing helper host selection — 2026-11-28
 
 The batch builders call `sign-windows-artifact.bat` with `call` so control and failure codes return to the packaging script. When signing is disabled, this launcher returns without starting PowerShell. Required signing prefers `pwsh.exe` and otherwise uses `powershell.exe`, with each host's existing execution policy; no policy override or system policy change is made. Final MSI executable-source signing follows the same mode and host rules. Required signing still runs the unchanged signing, timestamp and publisher-verification helper and fails if a host or signing prerequisite is unavailable. The x64 developer prompt supplies compiler tools and does not itself configure PowerShell execution policy.
+
+## Production Windows signing
+
+From an x64 Visual Studio Developer Command Prompt in a clean approved release checkout, use the build-only command below. It changes local versions and creates review artifacts. It does not publish.
+
+    pwsh.exe -NoProfile -File build\scripts\release-signed.ps1 1.1.140 false
+
+Use the next approved version for subsequent releases. Supply the reviewed notes, ignored JavaFX jmods and normal Windows packaging prerequisites. Use x64 PowerShell 7, Windows SDK 10.0.26100.0, x64 .NET 10 SDK/runtime and authenticated Azure CLI on Shale Subscription. Check with az account show --query name. Use az login if necessary. The operator needs Artifact Signing Certificate Profile Signer on shalesigning/ShaleProduction in resource group Shale (West US 2). No client secret, local private key or fixed leaf thumbprint is required.
+
+The wrapper verifies a pinned Microsoft.ArtifactSigning.Client 1.0.151 NuGet archive by SHA-256 and NuGet signatures, extracts a temporary x64 DLIB, and removes the stage afterward. Review Microsoft author and repository signatures before updating the pin. Use the [Microsoft integration guide](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations). Metadata excludes alternative credentials. Keep CLI, SDK and package sources trusted. Do not enable debug output or log environments. Short-lived certificates rotate in Azure. Monitor profile and identity validation expiry and renew there. A publisher change requires policy review.
+
+The production wrapper sets SHALE_SIGN_PROVIDER=ShaleProduction and requires signing. It selects RFC 3161 at http://timestamp.acs.microsoft.com with SHA-256 for both digests. SignTool verifies all signatures under Authenticode policy and Windows verifies trust, timestamp and exact Brian Downing publisher. The signed updater is reverified after copying. Generated unsigned x64 jpackage launchers with a stale security directory inside .rsrc and no overlay have just that directory zeroed before signing. Other unexpected certificate data stops the build. Signing happens before ZIP compression and WiX linking, then on the final MSI before manifest generation.
+
+The release-and-publish workflow invokes the signed wrapper. Direct publish-update also verifies the final MSI and ZIP launchers and requires a matching Mac ZIP and digest before upload. Run the same check offline from publication with
+
+    pwsh.exe -NoProfile -File build\scripts\verify-shale-release.ps1 1.1.140 -ForPublication
+
+A Windows-only draft may still carry previous Mac fields. Never publish it. Verify installed launchers on a clean protected VM and complete the Mac handoff before approval. Keep the previous stable packages and manifest. On failure quarantine partial outputs, check CLI login, profile role propagation, timestamp connectivity, trust roots and SDK architecture. Retry in a fresh pinned checkout because local POM versions may already be bumped. Never skip timestamp or trust checks. Follow the release rollback procedure if a published version needs withdrawal.
+
+For unsigned development use release.bat with signing variables unset. With no provider, the existing required-signing thumbprint and certificate-file modes remain available for separate builds. Use the exact certificate simple name or full subject. Prefer the certificate store because the legacy PFX password option passes a process argument. The production wrapper clears legacy settings. Release signing touches no tenant data or application transactions. Use Azure signing history and release records for audit.

@@ -210,7 +210,7 @@ class ReleaseGitSyncTest(unittest.TestCase):
 
     def test_orchestrator_syncs_after_release_and_before_publication(self):
         source = Path(__file__).with_name("release-and-publish.bat").read_text(encoding="utf-8")
-        release = source.index('release.bat"')
+        release = source.index('release-signed.ps1"')
         sync = source.index('release_git_sync.py" sync')
         publish = source.index('publish-update.bat"')
         self.assertLess(release, sync)

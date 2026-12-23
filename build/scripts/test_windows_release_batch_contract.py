@@ -220,8 +220,8 @@ class WindowsReleaseBatchContractTest(unittest.TestCase):
         self.assertIn("%SOURCE_REVISION%", full)
         self.assertIn('"%MAC_REMOTE%" "codex/latest" "%VERSION%" "%SOURCE_REVISION%"', full)
         self.assertNotIn('./build/scripts/prepare-shale-mac-release.sh', full)
-        self.assertLess(publish.index("release_git_sync.py\" preflight"), publish.index('release.bat"'))
-        self.assertLess(publish.index('release.bat"'), publish.index("release_git_sync.py\" sync"))
+        self.assertLess(publish.index("release_git_sync.py\" preflight"), publish.index('release-signed.ps1"'))
+        self.assertLess(publish.index('release-signed.ps1"'), publish.index("release_git_sync.py\" sync"))
         self.assertLess(publish.index("release_git_sync.py\" sync"), publish.index('publish-update.bat"'))
         self.assertIn("retry publication only", publish)
 
