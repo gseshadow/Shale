@@ -28,7 +28,7 @@ final class CaseSummaryRelatedCasesContractTest {
 	@Test void oneRowPerRelationshipUsesAuthoritativeIdsAndDeterministicOrder() throws Exception {
 		String sql = method();
 		assertTrue(sql.contains("cp.Id RelationshipId,cp.PartyRoleId"));
-		assertTrue(sql.contains("FROM dbo.CaseParties cp"));
+		assertTrue(sql.contains("FROM dbo.ActiveCaseParties cp"));
 		assertTrue(sql.contains("CASE WHEN ISNULL(cp.IsPrimary,0)=1 THEN 0 ELSE 1 END,c.Name ASC,c.Id ASC,cp.Id ASC"));
 		assertTrue(sql.contains("mapGridSummary(rs)"));
 		assertFalse(sql.contains("DISTINCT"));

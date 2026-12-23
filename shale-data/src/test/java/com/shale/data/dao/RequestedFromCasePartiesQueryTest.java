@@ -9,7 +9,7 @@ final class RequestedFromCasePartiesQueryTest {
     @Test void queryUsesAuthoritativeCasePartiesWithTenantEligibilityAndIdDeduplication() throws Exception {
         String source=Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseDao.java"));
         String method=source.substring(source.indexOf("public List<CasePartyEntityOptionDto> listRequestedFromCaseParties"),source.indexOf("private static String caseLinkShareContactDisplayNameExpression"));
-        assertTrue(method.contains("FROM dbo.CaseParties"));
+        assertTrue(method.contains("FROM dbo.ActiveCaseParties"));
         assertTrue(method.contains("JOIN dbo.Contacts"));
         assertTrue(method.contains("JOIN dbo.Organizations"));
         assertTrue(method.contains("c.ShaleClientId=?"));

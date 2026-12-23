@@ -57,7 +57,7 @@ public final class PartyAssignmentDao {
 
     private record Lookups(Catalog catalog,Map<Long,Integer> roleScopes,Map<Long,Integer> sideScopes) {}
 
-    private static Catalog loadCatalog(Connection c,int tenant) throws SQLException { return lookups(c,tenant).catalog(); }
+    static Catalog loadCatalog(Connection c,int tenant) throws SQLException { return lookups(c,tenant).catalog(); }
 
     private static Lookups lookups(Connection c,int tenant) throws SQLException {
         Map<Long,Side> sides=new LinkedHashMap<>();

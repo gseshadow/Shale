@@ -30,7 +30,7 @@ CREATE TABLE dbo.Organizations(Id int PRIMARY KEY,ShaleClientId int);
 CREATE TABLE dbo.PartyRoles(Id int IDENTITY PRIMARY KEY,ShaleClientId int,Name nvarchar(128),SystemKey nvarchar(64));
 CREATE TABLE dbo.PartySides(Id bigint IDENTITY PRIMARY KEY,ShaleClientId int,Name nvarchar(128),SystemKey nvarchar(64));
 CREATE TABLE dbo.CaseParties(Id bigint IDENTITY PRIMARY KEY,CaseId int,ContactId int,OrganizationId int,
- PartyRoleId int NOT NULL,Side nvarchar(64),IsPrimary bit,Notes nvarchar(128));
+ PartyRoleId int NOT NULL,Side nvarchar(64),IsPrimary bit,Notes nvarchar(128),CreatedAt datetime2,UpdatedAt datetime2);
 CREATE TABLE dbo.CaseUsers(Id int PRIMARY KEY,ShaleClientId int,CaseId int,UserId int,RoleId int,IsPrimary bit,Notes nvarchar(200),CreatedAt datetime2,UpdatedAt datetime2,RowVer rowversion);
 CREATE TABLE dbo.CaseTeamRoleDefinitions(Id int PRIMARY KEY,ShaleClientId int,SystemKey nvarchar(64),IsActive bit,IsDeleted bit);
 CREATE TABLE dbo.CaseTeamMemberRoles(ShaleClientId int,CaseId int,CaseUserId int,CaseTeamRoleDefinitionId int,RoleDefinitionTenantKey int,IsDeleted bit DEFAULT 0);
@@ -41,7 +41,7 @@ INSERT dbo.Cases VALUES(1,7,0),(2,8,0);
 INSERT dbo.Contacts VALUES(1,7),(2,7),(3,8);
 INSERT dbo.Organizations VALUES(1,7);
 INSERT dbo.PartyRoles VALUES(7,'Custom witness','witness'),(NULL,'Party','party');
-INSERT dbo.CaseParties VALUES(1,1,NULL,2,'represented',1,'retain'),(1,NULL,1,1,NULL,0,'organization'),
+INSERT dbo.CaseParties(CaseId,ContactId,OrganizationId,PartyRoleId,Side,IsPrimary,Notes) VALUES(1,1,NULL,2,'represented',1,'retain'),(1,NULL,1,1,NULL,0,'organization'),
  (1,2,NULL,1,'neutral',0,'first'),(1,2,NULL,2,'opposing',0,'second'),(2,3,NULL,2,'neutral',1,'other tenant');
 INSERT dbo.CaseUsers(Id,ShaleClientId,CaseId,UserId,RoleId,IsPrimary) VALUES(1,7,1,1,4,1),(2,7,1,2,11,1),(3,8,2,3,4,1);
 INSERT dbo.CaseTeamRoleDefinitions VALUES(1,NULL,'attorney',1,0),(2,7,'legal_assistant',1,0),(3,NULL,'responsible_attorney',1,0);
@@ -71,6 +71,10 @@ IF EXISTS(SELECT 1 FROM dbo.CaseParties WHERE Id>=3 AND ParticipantTenant IS NOT
 IF NOT EXISTS(SELECT 1 FROM dbo.CaseParties WHERE Id=1 AND IsPrimary=1 AND Notes='retain') THROW 51504,'Primary metadata lost.',1;
 IF NOT EXISTS(SELECT 1 FROM dbo.PartyRoles WHERE Id=1 AND Name='Custom witness' AND AllowsOrganization=0) THROW 51505,'Custom role changed.',1;
 IF (SELECT COUNT(*) FROM dbo.PartyRoles WHERE ShaleClientId IS NULL)<>32 THROW 51506,'Seed count changed.',1;
+UPDATE dbo.CaseParties SET RemovedAtUtc=SYSUTCDATETIME(),RemovedByUserId=1 WHERE Id=1;
+IF EXISTS(SELECT 1 FROM dbo.ActiveCaseParties WHERE Id=1) THROW 51511,'Removed association visible.',1;
+UPDATE dbo.CaseParties SET RemovedAtUtc=NULL,RemovedByUserId=NULL WHERE Id=1;
+IF NOT EXISTS(SELECT 1 FROM dbo.ActiveCaseParties WHERE Id=1 AND Notes='retain') THROW 51512,'Association not restored.',1;
 EXEC sys.sp_set_session_context N'ShaleClientId',8;
 IF EXISTS(SELECT 1 FROM dbo.CasePartyAssignments) THROW 51507,'Tenant leak.',1;
 "@

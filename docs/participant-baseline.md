@@ -9,3 +9,5 @@ The normal process environment reproduced all three McpProductionOffBootTest fai
     Get-ChildItem Env:SHALE* | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name,$null,'Process') }
 
 These match the participant branch critical runs with the corresponding environments. The second procedure does not guarantee Java sees null rather than an empty variable. Both signatures predate the participant changes. No server configuration or security behavior changed. Never publish the raw assertion logs because they may contain inherited secrets.
+
+The detached baseline also failed CaseDaoCasesGridQueryTest.allSortFamiliesUseTheSameBoundedQueryContract line 85. The test looked for an if statement and the base uses a conditional expression. The branch asserts that only date sorts add the date projection. Settings tests previously expected a 17-row directory and exact whitespace around the result check. RequestedFrom selector CSS stores the same RGB components as decimals. No date ordering or Requested From behavior was changed.

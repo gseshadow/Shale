@@ -80,6 +80,10 @@ BEGIN TRY
  IF (SELECT COUNT(*) FROM sys.security_predicates WHERE target_object_id=OBJECT_ID('dbo.CasePartyAssignments')
     AND object_id=OBJECT_ID(@policy) AND predicate_definition LIKE '%fn_FilterByTenant%')<>3
   THROW 51303,'Check role assignment tenant predicates.',1;
+ EXEC(N'CREATE OR ALTER VIEW dbo.ActiveCaseParties AS
+    SELECT Id,CaseId,ContactId,OrganizationId,PartyRoleId,Side,IsPrimary,Notes,CreatedAt,UpdatedAt,
+        ParticipantTenant,DefaultSideId,DefaultSideScope,ParticipationVersion
+    FROM dbo.CaseParties WHERE RemovedAtUtc IS NULL;');
  COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

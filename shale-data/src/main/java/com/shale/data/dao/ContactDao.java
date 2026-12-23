@@ -1093,7 +1093,7 @@ public final class ContactDao {
 
             String cleanupCasePartiesSql = """
                     DELETE cp
-                    FROM dbo.CaseParties cp
+                    FROM dbo.ActiveCaseParties cp
                     WHERE cp.ContactId = ?
                       AND EXISTS (
                           SELECT 1

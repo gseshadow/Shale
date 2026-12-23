@@ -17,7 +17,7 @@ final class CaseDaoRelatedContactsQueryTest {
                 source.indexOf("private static String relatedCasePartyContactsSql"),
                 source.indexOf("public List<RelatedContactRow> findRelatedContacts"));
 
-        assertTrue(method.contains("FROM dbo.CaseParties cp"),
+        assertTrue(method.contains("FROM dbo.ActiveCaseParties cp"),
                 "Case detail related contacts should come from the case-party contact relationship used by the desktop app");
         assertTrue(method.contains("INNER JOIN dbo.PartyRoles pr"));
         assertTrue(method.contains("INNER JOIN dbo.Contacts ct"));
