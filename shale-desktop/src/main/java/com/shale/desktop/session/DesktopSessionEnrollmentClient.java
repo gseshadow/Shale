@@ -65,11 +65,35 @@ public class DesktopSessionEnrollmentClient {
         }catch(IOException e){logLogoutTransportFailure(e,started);}
         catch(InterruptedException e){Thread.currentThread().interrupt();logLogoutTransportFailure(e,started);}
     }
-	public Validation validate(String token){if(token==null||token.isBlank())return Validation.UNAUTHENTICATED;try{var response=http.send(HttpRequest.newBuilder(endpoint.resolve("/api/sessions")).timeout(Duration.ofSeconds(6)).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.discarding());if(response.statusCode()!=200)log.warn("session validation status={}",response.statusCode());
-        if(response.statusCode()==401)return response.headers().firstValue("X-Shale-Session-State")
-                .filter("security-revoked"::equals).isPresent()?Validation.REVOKED:Validation.UNAUTHENTICATED;
-        if(response.statusCode()==403)return Validation.DENIED;
-        return response.statusCode()/100==2?Validation.VALID:Validation.UNKNOWN;}catch(IOException e){return Validation.UNKNOWN;}catch(InterruptedException e){Thread.currentThread().interrupt();return Validation.UNKNOWN;}}
+	public Validation validate(String token) {
+        if (token == null || token.isBlank()) return Validation.UNAUTHENTICATED;
+        try {
+            var request = HttpRequest.newBuilder(endpoint.resolve("/api/sessions"))
+                    .timeout(Duration.ofSeconds(6)).header("Authorization", "Bearer " + token).GET().build();
+            var response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) log.warn("session validation status={}", response.statusCode());
+            if (response.statusCode() == 401) return response.headers().firstValue("X-Shale-Session-State")
+                    .filter("security-revoked"::equals).isPresent() ? Validation.REVOKED : Validation.UNAUTHENTICATED;
+            if (response.statusCode() == 403) return Validation.DENIED;
+            if (response.statusCode() != 200) return Validation.UNKNOWN;
+
+            // A gateway can return a successful status with an empty or unrelated body.
+            // Personal history is capped at 100 rows, so the current row can be outside the page.
+            var rows = gson.fromJson(response.body(), SessionRow[].class);
+            if (rows == null || rows.length == 0) return Validation.UNKNOWN;
+            for (var row : rows) {
+                if (row == null || row.sessionId() == null || row.userId() <= 0) return Validation.UNKNOWN;
+            }
+            return Validation.VALID;
+        } catch (IOException | com.google.gson.JsonParseException e) {
+            return Validation.UNKNOWN;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Validation.UNKNOWN;
+        }
+    }
+
+    private record SessionRow(java.util.UUID sessionId, int userId) {}
     private static String trim(String value){if(value==null||value.isBlank())throw new IllegalArgumentException("apiBaseUrl");return value.trim().replaceAll("/+$","");}
     static String transportFailureKind(Throwable failure){if(hasCause(failure,HttpTimeoutException.class))return "REQUEST_TIMEOUT";if(hasCause(failure,SSLException.class))return "TLS_FAILURE";if(hasCause(failure,ConnectException.class))return "CONNECTION_FAILURE";return "TRANSPORT_FAILURE";}
     private static void logTransportFailure(Throwable failure,long started){log.warn("Desktop durable session enrollment transport failure kind={} exceptionClass={} elapsedMs={}.",transportFailureKind(failure),failure.getClass().getSimpleName(),elapsedMillis(started));}

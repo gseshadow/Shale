@@ -133,11 +133,29 @@ class DesktopRememberedRecoveryTest {
         }
     }
 
+    @Test void gatewaySuccessWithoutSessionHistoryCannotResumeAccess() throws Exception {
+        try (var f = new Fixture()) {
+            var client = new DesktopSessionEnrollmentClient("http://127.0.0.1:" + f.server.getAddress().getPort());
+            var bodies = new java.util.concurrent.ConcurrentLinkedQueue<>(java.util.List.of(
+                    "", "<html>maintenance</html>", "[]", "[{}]", "[null]", "[{\"sessionId\":\"bad\",\"userId\":1}]",
+                    "[{\"sessionId\":\"00000000-0000-0000-0000-000000000001\",\"userId\":1}]"));
+            f.server.createContext("/api/sessions", x -> {
+                byte[] body = bodies.remove().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                x.sendResponseHeaders(200, body.length);
+                try (var out = x.getResponseBody()) { out.write(body); }
+            });
+            for (int i = 0; i < 6; i++) {
+                assertEquals(DesktopSessionEnrollmentClient.Validation.UNKNOWN, client.validate("synthetic"));
+            }
+            assertEquals(DesktopSessionEnrollmentClient.Validation.VALID, client.validate("synthetic"));
+        }
+    }
+
     @Test void genericHttpFailuresNeverProveRevocation() throws Exception {
         try(var f=new Fixture()){
             var client=new DesktopSessionEnrollmentClient("http://127.0.0.1:"+f.server.getAddress().getPort());
             f.server.createContext("/api/sessions",x->{x.sendResponseHeaders(f.forced,-1);x.close();});
-            for(int status:new int[]{401,403,500,502,503,504}){
+            for(int status:new int[]{204,401,403,500,502,503,504}){
                 f.forced=status;
                 var expected=status==401?DesktopSessionEnrollmentClient.Validation.UNAUTHENTICATED:
                         status==403?DesktopSessionEnrollmentClient.Validation.DENIED:DesktopSessionEnrollmentClient.Validation.UNKNOWN;
