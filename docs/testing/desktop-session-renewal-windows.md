@@ -1,5 +1,33 @@
 # Windows desktop authentication acceptance
 
+## Repeatable same-machine check
+
+Follow [local development](../local-development.md) to initialize ShaleDev once.
+Use the merged tooling with the **same clean checkout** for both processes.
+The commands below assume the default Cedar employee. Start with no managed
+processes running and a signed-out synthetic profile for the login check.
+
+~~~powershell
+$dev = 'C:\ShaleDev\workspace\tools\local-dev\Dev.ps1'
+$src = (git rev-parse --show-toplevel)
+pwsh -NoProfile -File $dev Start -Source $src -Accelerated -Account employee -ExerciseLogin
+# Open the synthetic case, type a unique unsent update and observe two renewals.
+pwsh -NoProfile -File $dev PauseApi
+# Leave SQL running. Wait over four minutes after the last successful rotation.
+pwsh -NoProfile -File $dev Api -Source $src -Accelerated -SkipBuild
+# Allow up to five minutes for backoff and polling. Verify the same unsent text.
+# Discard only the synthetic draft, close normally and test remembered reopening.
+pwsh -NoProfile -File $dev Stop
+pwsh -NoProfile -File $dev Start -Source $src -Accelerated -Account employee
+~~~
+
+Check the window title during interruption and after recovery. Run the local
+integration checks while the API is available. They create their own sessions.
+Do not use SkipBuild after changing source. Stop the managed pair when done.
+See the [PR 2036 acceptance record](desktop-session-renewal-2036.md).
+
+## Separate sleep and resume lab
+
 Use a disposable Windows VM and Windows user, JDK 21, Maven, and this branch.
 Use a seeded, isolated Shale test installation with the existing desktop-session migrations,
 a synthetic case, two nonproduction accounts (employee and administrator) and a stable
