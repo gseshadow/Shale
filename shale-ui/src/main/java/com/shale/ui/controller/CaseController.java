@@ -878,7 +878,7 @@ public class CaseController {
 	private CaseDetailsDraft detailsBaseline;
 	private CaseDetailsDraft detailsLocalViewOverride;
 	private long pageLoadStartNanos;
-	private static volatile List<PartySideOption> cachedPartySideOptions;
+
 	private static final Map<Integer, List<CaseDao.StatusRow>> statusesByTenantCache = new ConcurrentHashMap<>();
 	private static final Map<Integer, List<CaseDao.PracticeAreaRow>> practiceAreasByTenantCache = new ConcurrentHashMap<>();
 
@@ -3618,7 +3618,10 @@ public class CaseController {
 						LinkedHashMap::new,
 						Collectors.toList()));
 		Map<String, String> sideLabelsByKey = loadPartySideLabelMap();
-		for (String sideKey : List.of("represented", "opposing", "neutral", "unclassified")) {
+		var orderedSides = new java.util.LinkedHashSet<>(List.of("represented", "opposing", "neutral"));
+		orderedSides.addAll(sideLabelsByKey.keySet());
+		orderedSides.addAll(grouped.keySet());
+		for (String sideKey : orderedSides) {
 			List<CasePartyDto> group = grouped.get(sideKey);
 			if (group == null || group.isEmpty()) {
 				continue;
@@ -3754,13 +3757,8 @@ public class CaseController {
 	}
 
 	private List<PartySideOption> loadPartySideOptions() {
-		List<PartySideOption> cached = cachedPartySideOptions;
-		if (cached != null && !cached.isEmpty()) {
-			return cached;
-		}
 		if (caseDao == null) {
 			List<PartySideOption> defaults = defaultPartySideOptions();
-			cachedPartySideOptions = defaults;
 			return defaults;
 		}
 		try {
@@ -3779,28 +3777,20 @@ public class CaseController {
 			}
 			if (out.isEmpty()) {
 				List<PartySideOption> defaults = defaultPartySideOptions();
-				cachedPartySideOptions = defaults;
 				return defaults;
 			}
 			out.add(new PartySideOption("Unaffiliated", null));
 			List<PartySideOption> loaded = List.copyOf(out);
-			cachedPartySideOptions = loaded;
 			return loaded;
 		} catch (Exception ignored) {
 			List<PartySideOption> defaults = defaultPartySideOptions();
-			cachedPartySideOptions = defaults;
 			return defaults;
 		}
 	}
 
 	private String normalizedPartySideKey(String side) {
 		String normalized = safeText(side).trim().toLowerCase(Locale.ROOT);
-		return switch (normalized) {
-		case "represented" -> "represented";
-		case "opposing" -> "opposing";
-		case "neutral" -> "neutral";
-		default -> "unclassified";
-		};
+		return normalized.isEmpty() ? "unclassified" : normalized;
 	}
 
 	private List<CaseDao.StatusRow> statusesForTenantCached(int tenantId) {
@@ -3845,7 +3835,8 @@ public class CaseController {
 		case "represented" -> "Represented";
 		case "opposing" -> "Opposing";
 		case "neutral" -> "Neutral";
-		default -> "Unaffiliated";
+		case "", "unclassified" -> "Unaffiliated";
+		default -> normalized;
 		};
 	}
 

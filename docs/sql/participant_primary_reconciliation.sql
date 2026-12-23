@@ -9,16 +9,16 @@ BEGIN TRY
  DECLARE @required table(MembershipId bigint,CaseId bigint,SemanticKey nvarchar(100),
                          DefinitionId int,OwnerKey int,Active bit);
  IF EXISTS (
-   SELECT 1 FROM dbo.CaseUsers WITH(UPDLOCK,HOLDLOCK)
+   SELECT 1 FROM dbo.ActiveCaseUsers WITH(UPDLOCK,HOLDLOCK)
    WHERE ShaleClientId=@tenant GROUP BY CaseId,UserId HAVING COUNT_BIG(*)>1
  ) OR EXISTS (
-   SELECT 1 FROM dbo.CaseUsers WHERE ShaleClientId=@tenant AND IsPrimary=1 AND RoleId IN (4,11)
+   SELECT 1 FROM dbo.ActiveCaseUsers WHERE ShaleClientId=@tenant AND IsPrimary=1 AND RoleId IN (4,11)
    GROUP BY CaseId,RoleId HAVING COUNT_BIG(*)>1
  ) THROW 51101,'Review duplicate memberships or responsibilities before reconciliation.',1;
 
  INSERT @required
  SELECT m.Id,m.CaseId,k.SemanticKey,d.Id,ISNULL(d.ShaleClientId,0),d.IsActive
- FROM dbo.CaseUsers m
+ FROM dbo.ActiveCaseUsers m
  JOIN dbo.Cases c ON c.Id=m.CaseId AND c.ShaleClientId=m.ShaleClientId
  JOIN (VALUES(4,N'attorney'),(4,N'responsible_attorney'),(11,N'legal_assistant')) k(RoleId,SemanticKey)
    ON k.RoleId=m.RoleId

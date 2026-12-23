@@ -4,7 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static com.shale.data.dao.EntityActionAuditEvent.EntityType.*;
 import static com.shale.data.dao.EntityActionAuditEvent.Action.*;
 import java.nio.file.*;
-import java.util.Map;
+import java.util.*;
+import com.shale.core.service.PartyAssignments.*;
 import org.junit.jupiter.api.Test;
 
 class PartyAssignmentContractTest {
@@ -33,5 +34,21 @@ class PartyAssignmentContractTest {
                         EntityActionAuditEvent.MetadataKey.SEMANTIC_ROLE,"LEGAL_ASSISTANT",EntityActionAuditEvent.MetadataKey.PRIMARY,false));
         assertEquals("false",event.metadata().get(EntityActionAuditEvent.MetadataKey.PRIMARY));
         assertEquals("4",event.metadata().get(EntityActionAuditEvent.MetadataKey.TARGET_USER_ID));
+    }
+
+    @Test void intakeCombinesCallerAndClientAndPreservesExplicitAffiliation() {
+        var client=new Role(1,"party","Client",null,null,0,true,true,true,null);
+        var caller=new Role(2,"caller","Caller",null,null,1,true,true,false,null);
+        var represented=new Side(3,"represented","Represented",null,null,0,true);
+        var other=new Side(4,"other","Other",null,null,1,true);
+        var catalog=new Catalog(Map.of(1L,client,2L,caller),Map.of(3L,represented,4L,other),Set.of(1L,2L),Set.of(3L,4L));
+        var person=new Entity(Kind.CONTACT,7);
+        var first=PartyAssignmentDao.withRole(null,person,client,represented,"original",catalog);
+        var both=PartyAssignmentDao.withRole(first,person,caller,other,null,catalog);
+        assertEquals(List.of(new Assignment(1,null),new Assignment(2,4L)),both.roles());
+        assertEquals("original",both.notes());
+        assertEquals(both,PartyAssignmentDao.withRole(both,person,caller,other,null,catalog));
+        assertThrows(IllegalArgumentException.class,()->PartyAssignmentDao.withRole(both,person,caller,represented,null,catalog));
+        assertThrows(IllegalArgumentException.class,()->PartyAssignmentDao.withRole(both,person,client,represented,"different",catalog));
     }
 }

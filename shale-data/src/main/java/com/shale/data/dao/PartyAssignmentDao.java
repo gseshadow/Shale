@@ -224,7 +224,7 @@ public final class PartyAssignmentDao {
         });
     }
 
-    private void persist(Connection c,Change change) throws SQLException {
+    private long persist(Connection c,Change change) throws SQLException {
         var x=change.context();
             requireCase(c,x,true);
             var lookup=lookups(c,x.tenant());
@@ -254,6 +254,7 @@ public final class PartyAssignmentDao {
                 p.setInt(2,x.tenant());
                 if(p.executeUpdate()!=1) throw stale();
             }
+        return id;
     }
 
     // Upgrade only unambiguous legacy associations during an authorized case write.
@@ -302,6 +303,89 @@ public final class PartyAssignmentDao {
             insertRole(c,x,candidate.id,new Assignment(candidate.role,null),lookup);
             event(c,x,CASE_PARTY,candidate.id,ADDED);
         }
+    }
+
+    // Intake and the older Overview contact pickers must share the typed association.
+    static Participation withRole(Participation previous, Entity entity, Role role, Side side, String notes, Catalog catalog) {
+        if (previous == null)
+            return new Participation(entity, side.id(), List.of(new Assignment(role.id(), null)), notes);
+        if (notes != null && !notes.isBlank() && previous.notes() != null && !previous.notes().isBlank()
+                && !previous.notes().equals(notes))
+            throw new IllegalArgumentException("Review conflicting participant notes before combining roles.");
+        var roles = new ArrayList<>(previous.roles());
+        boolean exists = false;
+        for (var assigned : roles) {
+            if (!Objects.equals(catalog.roles().get(assigned.roleId()).key(), role.key()) && assigned.roleId()!=role.id()) continue;
+            if (assigned.roleId()!=role.id() && (role.key()==null || role.key().isBlank())) continue;
+            if (assigned.effective(previous.defaultId()) != side.id())
+                throw new IllegalArgumentException("Edit the existing role affiliation in Parties first.");
+            exists = true;
+        }
+        if (!exists) roles.add(new Assignment(role.id(), previous.defaultId()==side.id() ? null : side.id()));
+        return new Participation(entity, previous.defaultId(), roles,
+                notes == null || notes.isBlank() ? previous.notes() : notes);
+    }
+
+    long attach(Connection c, Context x, Entity entity, long roleId, String sideKey, String notes, boolean initialFlag) throws SQLException {
+        adoptUnique(c,x);
+        var catalog = loadCatalog(c,x.tenant());
+        var role = catalog.roles().get(roleId);
+        var old = read(c,x).stream().filter(e -> !e.removed() && e.value().entity().equals(entity)).findFirst().orElse(null);
+        var side = sideKey == null && old != null ? catalog.sides().get(old.value().defaultId())
+                : catalog.effectiveSides().stream().map(catalog.sides()::get)
+                    .filter(d -> (sideKey == null ? "unspecified" : sideKey).equalsIgnoreCase(d.key()))
+                    .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown affiliation."));
+        var value = withRole(old == null ? null : old.value(),entity,role,side,notes,catalog);
+        if (old != null) return persist(c,new Change(x,Operation.EDIT,old.id(),old.version(),value));
+        long id = persist(c,new Change(x,Operation.ADD,0,0,value));
+        if (initialFlag) {
+            try (var p=c.prepareStatement("UPDATE dbo.CaseParties SET IsPrimary=1 WHERE ParticipantTenant=? AND CaseId=? AND Id=?")) {
+                p.setInt(1,x.tenant());
+                p.setLong(2,x.caseId());
+                p.setLong(3,id);
+                if (p.executeUpdate()!=1) throw stale();
+            }
+        }
+        return id;
+    }
+
+    void selectLegacyContact(Context x, int contact, String key, String side, String notes) {
+        transact(x.tenant(),x.actor(),c -> {
+            requireCase(c,x,true);
+            var catalog=loadCatalog(c,x.tenant());
+            var role=catalog.effectiveRoles().stream().map(catalog.roles()::get)
+                    .filter(r -> key.equals(r.key())).findFirst().orElseThrow();
+            long id=attach(c,x,new Entity(Kind.CONTACT,contact),role.id(),side,notes,false);
+            // Keep the original flag on a conflicting legacy bucket. Never overwrite another designation.
+            try (var p=c.prepareStatement("""
+                    UPDATE dbo.CaseParties SET PartyRoleId=?,IsPrimary=1
+                    WHERE ParticipantTenant=? AND CaseId=? AND Id=? AND (ISNULL(IsPrimary,0)=0 OR PartyRoleId=?)""")) {
+                p.setLong(1,role.id());
+                p.setInt(2,x.tenant());
+                p.setLong(3,x.caseId());
+                p.setLong(4,id);
+                p.setLong(5,role.id());
+                if (p.executeUpdate()!=1) throw new IllegalStateException("This participant already holds another legacy designation. Review the case before changing it.");
+            }
+            try (var p=c.prepareStatement("""
+                    UPDATE p SET IsPrimary=0,ParticipationVersion=ParticipationVersion+1,UpdatedAt=SYSUTCDATETIME()
+                    OUTPUT inserted.Id
+                    FROM dbo.CaseParties p JOIN dbo.EffectiveCasePartyRoles e ON e.Id=p.Id
+                    JOIN dbo.PartyRoles r ON r.Id=e.PartyRoleId
+                    WHERE p.ParticipantTenant=? AND p.CaseId=? AND p.Id<>? AND e.IsPrimary=1
+                    AND r.SystemKey=? AND (? IS NULL OR e.Side=?)""")) {
+                p.setInt(1,x.tenant());
+                p.setLong(2,x.caseId());
+                p.setLong(3,id);
+                p.setString(4,key);
+                p.setString(5,side);
+                p.setString(6,side);
+                var changed=new ArrayList<Long>();
+                try (var rows=p.executeQuery()) { while(rows.next()) changed.add(rows.getLong(1)); }
+                for (long previous:changed) event(c,x,CASE_PARTY,previous,UPDATED);
+            }
+            return null;
+        });
     }
 
     void syncRepresented(Context x,List<Integer> desired) {
