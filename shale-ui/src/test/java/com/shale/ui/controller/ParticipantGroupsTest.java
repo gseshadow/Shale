@@ -52,4 +52,12 @@ class ParticipantGroupsTest {
         assertEquals(0,data.project(Group.ROLE,"reeves",defendant,new Key("side:neutral","Neutral"),CONTACT,false).total());
         assertEquals(1,data.project(Group.ROLE,"REEVES",defendant,new Key("side:opposing","Opposing"),CONTACT,false).total());
     }
+
+    @Test void renamedDefinitionsKeepOneFilterIdentity() {
+        var original=new Key("side:opposing","Opposing");
+        var renamed=new Key("side:opposing","Other side");
+        assertEquals(1,new HashSet<>(List.of(original,renamed)).size());
+        assertEquals(1,fixture().project(Group.AFFILIATION,"",null,renamed,null,false).total());
+        assertNotEquals(renamed,new Key("role:opposing","Other side"));
+    }
 }

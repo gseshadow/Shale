@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 final class ParticipantGroups {
     enum Group { AFFILIATION, ROLE, ENTITY }
     record Key(String id,String label) {
+        @Override public boolean equals(Object other){return other instanceof Key key && id.equals(key.id);}
+        @Override public int hashCode(){return id.hashCode();}
         @Override public String toString(){return label;}
     }
     record Badge(Key role,Key side,String color,boolean historical) {}

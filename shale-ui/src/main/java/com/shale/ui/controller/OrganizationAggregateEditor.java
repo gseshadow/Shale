@@ -39,6 +39,10 @@ import javafx.scene.layout.VBox;
 /** Shared staged Organization editor body used by both create and edit lifecycles. */
 public final class OrganizationAggregateEditor extends VBox {
     private final TextField name = field();
+    void prefillName(String value) {
+        if (name.getText().isBlank() && !value.isBlank() && !value.contains("@")
+                && value.codePoints().anyMatch(Character::isLetter)) name.setText(value);
+    }
     private final EnhancedTextArea notes = new EnhancedTextArea();
     private final OrganizationTypeAssignmentPane assignments = new OrganizationTypeAssignmentPane();
     private final String baselineName;

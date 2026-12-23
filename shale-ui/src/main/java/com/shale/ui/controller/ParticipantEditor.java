@@ -422,6 +422,7 @@ final class ParticipantEditor {
             dialog.initModality(Modality.WINDOW_MODAL);
             dialog.setTitle("New Organization");
             NewOrganizationController controller=loader.getController();
+            controller.prefillName(search.getText());
             controller.init(app,organizationService,dialog,id->work(()->organizations.findById(id),o->
                     select(new Hit(Type.ORGANIZATION,id,o.getName(),o.getEmail(),o.getPhone(),null))));
             Scene scene=new Scene(content);

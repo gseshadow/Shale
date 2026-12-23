@@ -607,7 +607,7 @@ public final class NewIntakeController {
 			String roleLabel = partyRoleLabelsById.getOrDefault(party.partyRoleId(), "Role " + party.partyRoleId());
 			String sideKey = safeTrim(party.side()).toLowerCase();
 			String sideLabel = partySideLabelsByKey.getOrDefault(sideKey, sideKey.isBlank() ? "Unaffiliated" : sideKey);
-			Label meta = new Label(roleLabel + " · " + sideLabel + (party.primary() ? " · Primary" : ""));
+			Label meta = new Label(roleLabel + " · " + sideLabel);
 			meta.getStyleClass().add("shale-person-metadata");
 			VBox text = new VBox(4, title, meta);
 			if (!safeTrim(party.notes()).isBlank()) {
