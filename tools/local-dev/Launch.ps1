@@ -20,7 +20,7 @@ function Start-Local($kind) {
     if($kind -eq 'Api' -and (Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 8080)){throw 'Port 8080 in use'}
     $module=if($kind -eq 'Desktop'){'shale-desktop'}else{'shale-server'}
     $target="$Source\$module\target"
-    $classes="$state\$kind-classes"
+    $classes="$state\$kind-isolated-classes"
     $null=New-Item -ItemType Directory -Force $classes
     $cp="$classes;$target\classes;"+(Get-Content "$target\dev.cp" -Raw).Trim()
     $sources=@("$PSScriptRoot\LocalBoot.java","$PSScriptRoot\DevWorkers.java")
@@ -28,7 +28,7 @@ function Start-Local($kind) {
     if($kind -eq 'Desktop'){
         $router=Get-Content "$Source\shale-desktop\src\main\java\com\shale\desktop\navigation\SceneRouter.java" -Raw
         $anchor='var serverSession=new DesktopServerSession();'
-        if(!$router.Contains($anchor)){throw 'Review changed desktop composition'}
+        if(!$router.Contains($anchor) -or !$router.Contains('dispatcher, dbProvider, negotiateEndpointUrl,')){throw 'Review changed desktop composition'}
         $router.Replace($anchor,$anchor+' localdev.LocalHints.start(dispatcher,serverSession);').Replace('dispatcher, dbProvider, negotiateEndpointUrl,','dispatcher, dbProvider, null,') | Set-Content "$classes\SceneRouter.java"
         $sources+=@("$PSScriptRoot\DevDesktop.java","$PSScriptRoot\LocalHints.java","$classes\SceneRouter.java","$PSScriptRoot\..\..\build\local-recovery\substitutes\DesktopUiUpdateLauncher.java")
     }
@@ -38,22 +38,13 @@ function Start-Local($kind) {
     $pin='c.addDataSourceProperty("hostNameInCertificate", "*.database.windows.net");'
     if(([regex]::Matches($original,[regex]::Escape($pin))).Count -ne 1){throw 'Review changed Hikari TLS configuration'}
     $replacement='if (!url.equals("'+$jdbc+'")) throw new IllegalStateException("Nonlocal database"); c.addDataSourceProperty("trustServerCertificate","true");'
-    $original.Replace($pin,$replacement) | Set-Content "$state\$kind-classes\DataSources.java"
+    $original.Replace($pin,$replacement) | Set-Content "$state\$kind-isolated-classes\DataSources.java"
     $sources+="$classes\DataSources.java"
     if($kind -eq 'Api'){
-        # SQL Server rejects bare OUTPUT against tables with enabled triggers (error 334).
-        # Return exactly the same affected IDs after the statement and trigger have run.
-        $service=Get-Content "$Source\shale-server\src\main\java\com\shale\server\runtime\SessionManagementService.java" -Raw
-        $publish='invalidations.sessionInvalidated(actor.shaleClientId(),session);'
-        if(!$service.Contains($publish)){throw 'Review changed server invalidation path'}
-        $service=$service.Replace($publish,'try{java.nio.file.Files.writeString(java.nio.file.Path.of("hint-"+session),Integer.toString(actor.shaleClientId()));}catch(java.io.IOException ignored){}')
-        if($service.Contains('OUTPUT INSERTED.SessionId WHERE')){
-            $anchor='Integer targetUser=null;'
-            if(!$service.Contains($anchor)){throw 'Review changed session management query'}
-            $service=$service.Replace($anchor,'sql="DECLARE @changed table (sid uniqueidentifier); "+sql.replace("OUTPUT INSERTED.SessionId WHERE","OUTPUT INSERTED.SessionId INTO @changed WHERE")+"; SELECT sid FROM @changed;"; '+$anchor)
-        }
-        $service | Set-Content "$classes\SessionManagementService.java"
-        $sources+="$classes\SessionManagementService.java"
+        $sources+="$PSScriptRoot\LocalInvalidations.java"
+        $null=New-Item -ItemType Directory -Force "$classes\META-INF"
+        'org.springframework.context.ApplicationContextInitializer=localdev.LocalInvalidations' |
+            Set-Content "$classes\META-INF\spring.factories" -Encoding ascii
     }
     $argsFile="$state\$kind.args"
     if($cp -match '["\r\n]'){throw 'Invalid classpath'}
@@ -91,6 +82,7 @@ function Start-Local($kind) {
         $info.Environment['SHALE_AUTH_SESSION_BINDING_CUTOVER_AT']='2025-01-01T00:00:00Z'
         $info.Environment['SERVER_ADDRESS']='127.0.0.1'
         $info.Environment['SERVER_PORT']='8080'
+        $info.Environment['DEV_SERVER_CLASSES']="$target\classes"
         $info.Environment['SPRING_PROFILES_ACTIVE']='prod'
     }elseif($kind -eq 'Desktop'){
         if($ExerciseLogin){$info.Environment['DEV_EXERCISE']='1'}

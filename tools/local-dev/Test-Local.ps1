@@ -10,6 +10,9 @@ foreach($file in Get-ChildItem $PSScriptRoot -Filter '*.ps1'){
     $null=[Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
     Require-Check (!$errors.Count) "PowerShell syntax error in $($file.Name)"
 }
+$launcher=Get-Content "$PSScriptRoot\Launch.ps1" -Raw
+Require-Check ($launcher -notmatch 'SessionManagementService\.java|OUTPUT\s+INSERTED') 'The local launcher must not rewrite session SQL'
+Require-Check ($launcher.Contains('LocalInvalidations.java')) 'Missing development notification transport'
 foreach($name in 'Permissions','Seed','Reset'){
     $sql=Get-Content "$PSScriptRoot\$name.sql" -Raw
     Require-Check ($sql.Contains("DB_NAME()<>N'ShaleDev'") -and $sql.Contains('Shared memory') -and $sql.Contains('SQLEXPRESS')) 'Missing local SQL guard'

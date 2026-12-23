@@ -54,13 +54,20 @@ public final class LocalBoot extends SecurityManager {
         System.setSecurityManager(new LocalBoot());
         if("Probe".equals(args[0])){
             try{
-                try{System.getSecurityManager().checkConnect("outside.invalid",443);throw new AssertionError();}
-                catch(SecurityException expected){}
+                for (int port : new int[]{-1, 443, 8080, 51433})
+                    try{System.getSecurityManager().checkConnect("outside.invalid",port);throw new AssertionError();}
+                    catch(SecurityException expected){}
                 probe("APP");probe("RT");
                 if(System.getenv("DEV_SMOKE")!=null)Class.forName("DevSmoke").getMethod("main",String[].class).invoke(null,(Object)new String[0]);
                 System.out.println("JDBC and tenant isolation verified");
             }catch(SQLException e){System.out.println("SQL error "+e.getErrorCode());System.exit(1);}
             return;
+        }
+        if ("Api".equals(args[0])) {
+            var service = Class.forName("com.shale.server.runtime.SessionManagementService", false, LocalBoot.class.getClassLoader());
+            var actual = java.nio.file.Path.of(service.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (!java.nio.file.Files.isSameFile(actual, java.nio.file.Path.of(System.getenv("DEV_SERVER_CLASSES"))))
+                throw new IllegalStateException("Session service must load from the selected worktree");
         }
         // Do not retain raw application logs or exception messages.
         var status=new PrintStream(new FileOutputStream(args[0]+".events",true),true);

@@ -169,6 +169,33 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>${failsafe.version}</version>
+                    <configuration>
+                        <enablePropertiesElement>false</enablePropertiesElement>
+                        <excludedEnvironmentVariables>
+                            <excludedEnvironmentVariable>SHALE_AUTH_TOKEN_SECRET</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_AUTH_TOKEN_TTL_SECONDS</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_AUTH_SESSION_BINDING_CUTOVER_AT</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_DB_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_JDBC_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_DB_USER</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_USER</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_DB_PASSWORD</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_APP_PASS</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_DB_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_JDBC_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_DB_USER</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_USER</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_DB_PASSWORD</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RT_PASS</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_AI_DATA_JDBC_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_AI_DATA_USERNAME</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_AI_DATA_PASSWORD</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_DB_USER</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_DB_PASS</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_DB_URL</excludedEnvironmentVariable>
+                            <excludedEnvironmentVariable>SHALE_RELEASE_CONTROL_PLANE_TOKEN</excludedEnvironmentVariable>
+                        </excludedEnvironmentVariables>
+                    </configuration>
                 </plugin>
 
                 <!-- JavaFX plugin -->
@@ -191,6 +218,31 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <enablePropertiesElement>false</enablePropertiesElement>
+                    <excludedEnvironmentVariables>
+                        <excludedEnvironmentVariable>SHALE_AUTH_TOKEN_SECRET</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_AUTH_TOKEN_TTL_SECONDS</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_AUTH_SESSION_BINDING_CUTOVER_AT</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_DB_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_JDBC_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_DB_USER</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_USER</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_DB_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_APP_PASS</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_DB_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_JDBC_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_DB_USER</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_USER</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_DB_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RT_PASS</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_AI_DATA_JDBC_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_AI_DATA_USERNAME</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_AI_DATA_PASSWORD</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_DB_USER</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_DB_PASS</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_DB_URL</excludedEnvironmentVariable>
+                        <excludedEnvironmentVariable>SHALE_RELEASE_CONTROL_PLANE_TOKEN</excludedEnvironmentVariable>
+                    </excludedEnvironmentVariables>
                     <includesFile>${shale.test.includesFile}</includesFile>
                     <excludesFile>${shale.test.excludesFile}</excludesFile>
                     <failIfNoTests>false</failIfNoTests>

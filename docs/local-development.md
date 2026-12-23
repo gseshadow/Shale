@@ -35,7 +35,7 @@ pwsh -NoProfile -File $dev Stop
 pwsh -NoProfile -File $dev Start -Source 'C:\path\to\another-trusted-worktree' -Firm lumen -Account attorney1
 ~~~
 
-The window title starts with **[DEVELOPMENT | ShaleDev]**. Login fields are populated in
+The window title ends with **[DEVELOPMENT | ShaleDev]**. Login fields are populated in
 the development wrapper only. Select Sign in, or add -ExerciseLogin to submit the
 ordinary password form once with Stay logged in. No password or token is passed as a
 command-line argument. Each firm uses its own generated training password. Only use the
@@ -64,22 +64,45 @@ classpaths between checkouts. Keep the infrastructure checkout on a reviewed rev
 Maven builds execute repository code. This is a development launcher for trusted source,
 not a sandbox for untrusted plugins or native libraries.
 
-## Accelerated PR 2036 session checks
+## Accelerated API and desktop verification
 
-The independent acceptance worktree is pinned to e99bc17. Stop any prior local pair first.
-These commands are also valid from outside the repository.
+Use a trusted worktree containing #2039 and #2040, such as d824f0a9. Older sources with
+bare OUTPUT still fail on the enabled trigger. The launcher no longer repairs application
+SQL. Stop the previous pair first. These commands also work outside the repository.
 
 ~~~powershell
 $dev = 'C:\ShaleDev\workspace\tools\local-dev\Dev.ps1'
-$src = 'C:\ShaleDev\acceptance-2036'
+$src = 'C:\ShaleDev\local-baseline'
 pwsh -NoProfile -File $dev Start -Source $src -Accelerated -ExerciseLogin
 pwsh -NoProfile -File $dev Acceptance -Source $src
 pwsh -NoProfile -File 'C:\ShaleDev\workspace\tools\local-dev\Test-Local.ps1' -Source $src
 ~~~
 
 The accelerated flag applies only to the new API process. It leaves the absolute
-30-day deadline unchanged. The background interval is one minute. At four minutes per
-bearer, expect routine renewal roughly every two minutes. No need to change the system clock.
+30-day deadline unchanged. Acceptance exercises the real API, including two remembered-credential rotations, stale
+bearer rejection, revocation, the tenant hint and refused restore. The baseline supports
+remembered startup. Its desktop does not include #2036's proactive timer or offline recovery.
+For that additional matrix use a reviewed checkout containing both the fixed server and
+the desktop renewal changes. For a reproducible local composition without merging branches,
+use a **new detached worktree** and copy only the changed desktop and UI sources. Do not run
+restore in an active checkout. This leaves a modified disposable tree for inspection.
+
+~~~powershell
+$repo = 'C:\Eclipse\Workspace\shale-parent'
+$src = 'C:\ShaleDev\renewal-lab'
+git -C $repo fetch origin fix/desktop-overnight
+git -C $repo worktree add --detach $src d824f0a9
+if ($LASTEXITCODE) { throw 'Choose a new worktree path' }
+$files = @(git -C $repo diff --name-only 4e285892 e99bc17 -- 'shale-desktop/src/main/*' 'shale-ui/src/main/*')
+if ($LASTEXITCODE -or !$files.Count) { throw 'Missing desktop comparison' }
+git -C $src restore --source=e99bc17 --worktree -- $files
+if ($LASTEXITCODE) { throw 'Unable to prepare desktop comparison' }
+pwsh -NoProfile -File $dev Stop
+pwsh -NoProfile -File $dev Start -Source $src -Accelerated -ExerciseLogin
+~~~
+
+For #2036, expect a one-minute poll and renewal roughly every two minutes. No need to
+change the system clock. The following UI and suspension steps apply to that desktop.
 
 1. Open the synthetic case and type a distinctive unsaved line. Minimize for seven minutes.
    Review the allowlisted events in C:\ShaleDev\private\Desktop.events. Expect at least
@@ -126,9 +149,9 @@ mirror. Do not copy a production environment file, database backup, account, pas
 
 ~~~powershell
 $repo = 'C:\Eclipse\Workspace\shale-parent'
-git -C $repo fetch origin codex/local-development-environment fix/desktop-overnight
+git -C $repo fetch origin codex/local-development-environment codex/latest
 git -C $repo worktree add --detach C:\ShaleDev\workspace origin/codex/local-development-environment
-git -C $repo worktree add --detach C:\ShaleDev\acceptance-2036 e99bc17
+git -C $repo worktree add --detach C:\ShaleDev\local-baseline d824f0a9
 ~~~
 
 ### Schema transfer
@@ -220,27 +243,51 @@ and obtain approval for a separate restart. No automated rollback touches other 
   that needs them. Do not export, display or commit the directory. If DPAPI state is lost,
   recover under the original Windows account or explicitly reprovision a new lab. The
   initializer does not silently reset existing server passwords.
-- The production Hikari configuration hard-codes Azure certificate identity. The launcher
-  compiles a private classpath adapter that requires the exact local JDBC URL. Encryption
-  stays enabled and self-signed trust applies only on loopback. The local API adapter uses
-  OUTPUT INTO plus SELECT in the same transaction for triggered UserSessions. Direct
-  OUTPUT fails with the enabled AiCascade_Web trigger. This compatibility issue remains
-  in unmodified source and merits separate review before a release.
-- The launcher uses the repository's no-update substitute, a separate machine identity,
-  private update paths, and a local-only Java 21 network guard. External APIs, Azure SQL,
-  Azure LiveBus, production updates, email, SMS, external storage and MCP credentials are
-  unavailable. Server prod profile exercises normal bearer enforcement with local settings.
-  There is no development identity-header bypass. Do not replace JDK 21 without retesting
-  the guard. Its deprecation warning is expected. Keep this environment offline or on a
-  restricted development network for defense in depth.
-- Instead of the legacy recovery sandbox's older authentication contract, a post-commit
-  file hint in private storage carries only a public session UUID and tenant ID. The
-  matching desktop feeds it into the real dispatcher and validates with the local API.
-  Hints are never authorization. The normal timer remains the fallback. General multi-PC
-  LiveBus, browser OAuth and production integrations are intentionally not emulated.
-- The launch scripts do not modify the selected tree's tracked code or production artifacts.
-  They compile private adapters from the selected worktree. If upstream anchors change,
-  review the adapters. Acceptance results cover that source plus those adapters.
+## Development adapters
+
+These changes apply only on the private launcher classpath. The selected checkout supplies
+its Maven target classes and dependency list. Always rebuild after changing checkouts or
+source. Avoid running Maven in the same checkout while an application is running.
+
+| Component | Local behavior |
+|---|---|
+| Launch.ps1 | Starts Java with an environment allowlist, private user home and profile paths, private update paths, synthetic login fields, local DPAPI-backed database and signing secrets, a fixed test cutover, loopback URLs, port 8080 and the prod Spring profile. The prod profile exercises normal bearer enforcement. The accelerated option changes only this API process. |
+| DataSources | Compiles a private copy replacing the Azure certificate hostname pin with an exact encrypted ShaleDev URL check and loopback-only self-signed trust. No other connection URL passes. |
+| LocalBoot | Requires JDK 21, rejects external Java connections, unexpected listener ports and child process execution. Checks the session service code source against the selected server target directory. Filters logs to event codes and diagnostics. Probe verifies both SQL identities and RLS. |
+| DevWorkers and loopback.policy | Supply common-pool workers and loopback permissions for Java HTTP and SQL under the JDK 21 guard. Its deprecation warning is expected. This is not a native-code sandbox. |
+| LocalInvalidations | An API-only Spring initializer registered through private META-INF/spring.factories substitutes the outbound InvalidationPublisher bean. Session hints contain only the public session UUID and tenant ID. Policy notifications are ignored. No session service, SQL or audit code is copied or rewritten. |
+| SceneRouter and LocalHints | A private router copy starts the listener beside the real dispatcher and passes null instead of the live negotiation endpoint to the desktop bridge. Every 500 ms the listener checks for a matching hint and dispatches SESSION_INVALIDATED. The API remains authoritative. Hints grant no access. |
+| DesktopUiUpdateLauncher | The existing local-recovery substitute reports no update, rejects installer launch and uses private attempt/lock paths. |
+| DevDesktop | Delegates to MainApp, adds a DEVELOPMENT suffix, prefills synthetic credentials and optionally submits the real form once with Stay logged in. |
+| FixtureHash and DevSmoke | Use the repository BCrypt dependency for seeding and the real CaseDao for the acceptance note and audit check. |
+
+Production APIs, Azure SQL, cloud LiveBus, live MCP, external email, storage and updates are
+outside this lab. The local guard is for trusted code only. Never enable integrations by
+injecting real keys. The launcher ignores older private overlay directories.
+
+## Regression and credential isolation
+
+From the tools checkout in a dedicated PowerShell 7 process run the following after Init.
+Stop services that use this checkout before compiling tests. Sign out Cedar assistant2 first.
+
+~~~powershell
+pwsh -NoProfile -File tools/local-dev/Test-AuthIsolation.ps1
+pwsh -NoProfile -File build/test-role-output.ps1
+pwsh -NoProfile -File build/test-session-revocation.ps1
+~~~
+
+The role suite exercises actual UserDetailService, adapter and DAO assignment, soft removal,
+restoration, row versions and audit using rollback-only fixtures. The session suite retains
+synthetic audit history. Neither suite needs production credentials or trigger changes.
+
+Surefire and Failsafe forks exclude workstation signing, database and related configuration
+variables. Boot tests supply synthetic properties and assert only presence or absence of
+inherited settings. XML system-property listings are disabled. The isolation script supplies
+a random parent-only marker and checks Maven output and reports without printing values.
+Direct IDE launches, nonforked tests, other worktrees with older POMs, Python scripts and
+the parent Maven process do not inherit these fork protections. Use a clean environment.
+Never pass credentials through -D, JVM options, debug logs or command-line arguments.
+
 - If the API is unavailable, inspect the sanitized Api.events and Desktop.events files.
   Never enable HTTP body logging or dump process environments. A managed process can be
   stopped after a failed start with Stop. Resolve port conflicts without killing unrelated

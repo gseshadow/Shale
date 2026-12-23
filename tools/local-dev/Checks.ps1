@@ -73,6 +73,11 @@ function Test-Authentication {
         Write-Host 'Case and inventory loading and cross-tenant denial verified'
         $adminLogin=Send-Local POST /api/auth/desktop-session @{email='admin@cedar.example.test';password=(Get-LocalSecret cedar)}
         $null=Send-Local POST "/api/admin/sessions/$sid/revoke" $null $adminLogin.accessToken @(204)
+        $hint=Join-Path $state "hint-$([guid]$sid)"
+        $tenant=Get-LocalValue "SELECT TenantId FROM dbo.ShaleDevFixtures WHERE Code='cedar'"
+        if(!(Test-Path -LiteralPath $hint) -or [IO.File]::ReadAllText($hint) -ne [string]$tenant){throw 'Missing local post-commit hint'}
+        Remove-Item -LiteralPath $hint
+        Write-Host 'Tenant-scoped post-commit notification verified'
         $null=Send-Local GET /api/sessions $null $user.accessToken @(401)
         $null=Send-Local POST /api/auth/desktop-session/restore @{credential=$user.rememberCredential;replacementCredential=[guid]::NewGuid().ToString('N')+'01234567890';installationId=$install} '' @(401)
         $null=Send-Local POST /api/auth/logout $null $adminLogin.accessToken @(200,204)
