@@ -6,6 +6,10 @@
 
 See [SQL Express and desktop acceptance](../docs/participant-acceptance.md) for executed checks, the required runtime grants and the remaining review gates. The checklist below is for deployment rehearsal.
 
+## Release boundary and audit review
+
+The database owner controls revision 1 certification. Auth and runtime pool checkouts require the verified checkpoint. Ordinary background work uses these same pools. Deployment changes belong in the restricted operator change log and require no tenant audit event. Session revocation retains the existing session security audit. The new deletion boundary reads only directory and association keys under tenant policy and returns only currently visible navigation targets to the initiating administrator. It introduces no additional clinical fields or audit payloads. Case opening follows existing navigation and read-audit paths. A blocked deletion mutates nothing. A successful archive writes one CONTACT or ORGANIZATION DELETED event with tenant, SQL actor and stable entity identifier on the mutation connection. No association is removed. Existing audit storage supports both combinations.
+
 ## Findings at 4e285892
 
 Overview selected a single legacy CaseUsers row while the team editor used separate role links. Matching by role as well as user could miss an existing roleless membership. Full team replacement checked member versions but could miss concurrent role edits and physically delete members and their links. The legacy assistant identifier also represents an ordinary role. Only the dedicated case assignment may confer primary responsibility. Application permissions and firm roles stay separate.
