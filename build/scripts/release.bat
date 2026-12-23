@@ -108,7 +108,8 @@ if exist "%MAC_META_FILE%" (
 
 echo.
 echo Step 4: Updating manifest
-if not "!MAC_ZIP_NAME!"=="" if not "!MAC_SHA256!"=="" (
+if defined MAC_ZIP_NAME (
+    if not defined MAC_SHA256 goto :fail
     call "%SCRIPT_DIR%\update-manifest.bat" --mac-zip "!MAC_ZIP_NAME!" --mac-sha "!MAC_SHA256!" --mandatory=%MANDATORY_UPDATE% || goto :fail
 ) else (
     call "%SCRIPT_DIR%\update-manifest.bat" --mandatory=%MANDATORY_UPDATE% || goto :fail

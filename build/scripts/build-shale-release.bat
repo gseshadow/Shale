@@ -82,7 +82,9 @@ call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\Shale.ex
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\ShaleRegistrationDiagnostic.exe" || goto :fail
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\app\updater\ShaleUpdater.exe" || goto :fail
 
-powershell -NoProfile -Command "Compress-Archive -Path '%DIST_APP%\Shale\*' -DestinationPath '%DIST%\ShaleApp-%VERSION%.zip' -Force" || goto :fail
+set "ZIP_HOST=powershell"
+where pwsh.exe >nul 2>&1 && set "ZIP_HOST=pwsh.exe"
+%ZIP_HOST% -NoProfile -Command "Compress-Archive -Path '%DIST_APP%\Shale\*' -DestinationPath '%DIST%\ShaleApp-%VERSION%.zip' -Force" || goto :fail
 
 echo Starting validated Windows MSI build...
 call "%ROOT%\build\scripts\build-shale-windows-msi.bat" || goto :fail

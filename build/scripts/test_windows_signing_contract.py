@@ -17,10 +17,10 @@ class WindowsSigningContractTest(unittest.TestCase):
         release = (ROOT / "build/scripts/build-shale-release.bat").read_text()
         updater = (ROOT / "build/scripts/build-updater.bat").read_text()
         msi = (ROOT / "build/scripts/build-shale-windows-msi.bat").read_text()
-        self.assertLess(updater.index("sign-windows-artifact.ps1"), updater.index("xcopy"))
-        self.assertLess(release.index("sign-windows-artifact.ps1"), release.index("Compress-Archive"))
+        self.assertLess(updater.index("sign-windows-artifact.bat"), updater.index("xcopy"))
+        self.assertLess(release.index("sign-windows-artifact.bat"), release.index("Compress-Archive"))
         self.assertLess(release.index("Compress-Archive"), release.index("build-shale-windows-msi.bat"))
-        self.assertLess(msi.index("sign-windows-artifact.ps1"), msi.index("artifact-finalization"))
+        self.assertLess(msi.index("sign-windows-artifact.bat"), msi.index("artifact-finalization"))
         orchestrator = (ROOT / "build/scripts/release.bat").read_text()
         self.assertLess(orchestrator.index("build-shale-release.bat"), orchestrator.index("update-manifest.bat"))
 

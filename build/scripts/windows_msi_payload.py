@@ -337,6 +337,8 @@ def sign_source(wxs):
                for name, directory in (("Shale.exe", ()), (DIAGNOSTIC_LAUNCHER, ()),
                                        ("ShaleUpdater.exe", ("app", "updater")))]
     if os.environ.get("SHALE_WINDOWS_SIGNING_REQUIRED", "").lower() != "true":
+        if os.environ.get("SHALE_SIGN_PROVIDER"):
+            raise ValueError("Signing profile requires signing")
         return
     host = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
     if host is None:

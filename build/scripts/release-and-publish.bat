@@ -39,7 +39,7 @@ echo ====================================
 echo.
 
 echo Step 1: Release build
-call "%SCRIPT_DIR%\release.bat" "%VERSION%" "%MANDATORY_UPDATE%" || goto :fail
+pwsh.exe -NoProfile -File "%SCRIPT_DIR%\release-signed.ps1" "%VERSION%" "%MANDATORY_UPDATE%" || goto :fail
 
 echo.
 echo Step 2: Commit and push release metadata

@@ -2,6 +2,7 @@
 setlocal
 if "%~1"=="" exit /b 2
 if not "%~2"=="" exit /b 2
+if defined SHALE_SIGN_PROVIDER if /I not "%SHALE_WINDOWS_SIGNING_REQUIRED%"=="true" exit /b 4
 if /I not "%SHALE_WINDOWS_SIGNING_REQUIRED%"=="true" (
     echo Signing disabled; developer artifact remains unsigned: "%~1"
     exit /b 0
