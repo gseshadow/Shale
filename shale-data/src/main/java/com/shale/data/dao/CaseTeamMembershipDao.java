@@ -176,7 +176,7 @@ public final class CaseTeamMembershipDao {
     private static void protect(Connection c,int tenant,long caseId,long member,String key) throws SQLException {
         if (RESPONSIBLE_ATTORNEY.equals(key)) throw new IllegalArgumentException("Change Responsible Attorney in Overview.");
         for (Seat seat:seats(c,tenant,caseId)) {
-            if (seat.id==member && seat.primary && (key==null || Objects.equals(key,requiredKey(seat.role))))
+            if (seat.id==member && seat.primary && key!=null && Objects.equals(key,requiredKey(seat.role)))
                 throw new IllegalArgumentException("Change the primary assignment in Overview first.");
         }
     }
@@ -320,8 +320,17 @@ public final class CaseTeamMembershipDao {
             p.setLong(2,id);
             if(p.executeUpdate()!=1) throw new SQLException("Case changed.");
         }
-        audit.append(c,EntityActionAuditEvent.now(t,actor,CASE,id,EntityActionAuditEvent.Action.UPDATED,
-                null,null,Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,id)));
+        if(old!=null && old!=target) auditResponsibility(c,x,old.user,false);
+        if(target!=null && old!=target) auditResponsibility(c,x,target.user,true);
+    }
+
+    private void auditResponsibility(Connection c,PrimaryChange change,int user,boolean primary) throws SQLException {
+        audit.append(c,EntityActionAuditEvent.now(change.tenantId(),change.actorUserId(),CASE,change.caseId(),
+                EntityActionAuditEvent.Action.UPDATED,null,null,Map.of(
+                    EntityActionAuditEvent.MetadataKey.CASE_ID,change.caseId(),
+                    EntityActionAuditEvent.MetadataKey.TARGET_USER_ID,user,
+                    EntityActionAuditEvent.MetadataKey.SEMANTIC_ROLE,change.responsibility().name(),
+                    EntityActionAuditEvent.MetadataKey.PRIMARY,primary)));
     }
 
     private static void project(Connection c,int tenant,long caseId,long member,int role,boolean primary) throws SQLException {

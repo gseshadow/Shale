@@ -45,11 +45,11 @@ final class CaseDaoCasesGridQueryTest {
         assertTrue(method.contains("INNER JOIN %s c ON c.Id = page.CaseId AND c.ShaleClientId = page.ShaleClientId"));
 
         String orderedStage = method.substring(boundary, hydration);
-        assertFalse(orderedStage.contains("dbo.ActiveCaseParties") || orderedStage.contains("dbo.CaseParties"));
+        assertFalse(orderedStage.contains("dbo.EffectiveCasePartyRoles") || orderedStage.contains("dbo.ActiveCaseParties") || orderedStage.contains("dbo.CaseParties"));
         assertFalse(orderedStage.contains("dbo.CaseUpdates"));
         assertFalse(orderedStage.contains("PracticeAreas"));
         assertTrue(method.indexOf("FROM dbo.CaseUpdates cu") > hydration);
-        assertTrue(method.indexOf("FROM dbo.ActiveCaseParties cp") > hydration);
+        assertTrue(method.indexOf("FROM dbo.EffectiveCasePartyRoles cp") > hydration);
     }
 
     @Test

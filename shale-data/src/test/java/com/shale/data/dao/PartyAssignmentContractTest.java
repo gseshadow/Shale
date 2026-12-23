@@ -26,4 +26,12 @@ class PartyAssignmentContractTest {
                 assertEquals(2L,event.parentEntityId(),"Case parent must survive audit construction");
             }
     }
+
+    @Test void primaryTransitionsUseStableMetadataAndDoNotIncludeProfileLabels() {
+        var event=EntityActionAuditEvent.now(7,1,CASE,2,UPDATED,null,null,
+                Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,2L,EntityActionAuditEvent.MetadataKey.TARGET_USER_ID,4,
+                        EntityActionAuditEvent.MetadataKey.SEMANTIC_ROLE,"LEGAL_ASSISTANT",EntityActionAuditEvent.MetadataKey.PRIMARY,false));
+        assertEquals("false",event.metadata().get(EntityActionAuditEvent.MetadataKey.PRIMARY));
+        assertEquals("4",event.metadata().get(EntityActionAuditEvent.MetadataKey.TARGET_USER_ID));
+    }
 }

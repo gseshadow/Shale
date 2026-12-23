@@ -124,4 +124,3 @@ final class ParticipantGroups {
         return new View(sections,identities.size());
     }
 }
-

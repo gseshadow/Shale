@@ -47,10 +47,11 @@ class CaseTimelineCoverageContractTest {
     }
 
     @Test
-    void partiesRemainOnTheirExistingPathAndAreNotDuplicatedByNewWriter() {
-        assertEquals(0, count(method("public long addCaseParty", "private void insertCasePartyWithValidation"), "CaseTimelineWriter"));
-        assertEquals(0, count(method("public void updateCaseParty", "public void removeCaseParty"), "CaseTimelineWriter"));
-        assertEquals(0, count(method("public void removeCaseParty", "private void normalizeCasePartyRelationshipPrimaries"), "CaseTimelineWriter"));
+    void partyWritesUseEntityAuditWithoutDuplicateTimelineEvents() {
+        String writer=read("src/main/java/com/shale/data/dao/PartyAssignmentDao.java");
+        assertTrue(writer.contains("CASE_PARTY,id,action,CASE,x.caseId()"));
+        assertTrue(writer.contains("event(c,x,CASE_PARTY_ASSIGNMENT,assignment,REMOVED)"));
+        assertEquals(0,count(writer,"CaseTimelineWriter"));
     }
 
     @Test

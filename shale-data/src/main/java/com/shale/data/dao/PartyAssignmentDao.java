@@ -219,6 +219,13 @@ public final class PartyAssignmentDao {
     public void change(Change change) {
         Context x=change.context();
         transact(x.tenant(),x.actor(),c->{
+            persist(c,change);
+            return null;
+        });
+    }
+
+    private void persist(Connection c,Change change) throws SQLException {
+        var x=change.context();
             requireCase(c,x,true);
             var lookup=lookups(c,x.tenant());
             var rows=read(c,x);
@@ -239,11 +246,88 @@ public final class PartyAssignmentDao {
             long id=writeParent(c,change,value,lookup);
             if(!lifecycle) reconcile(c,x,id,previous,value,lookup);
             var action=switch(change.operation()){case ADD->ADDED;case EDIT->UPDATED;case REMOVE->REMOVED;case RESTORE->RESTORED;};
-            event(c,x,CASE_PARTY,id,action);
+            audit.append(c,EntityActionAuditEvent.now(x.tenant(),x.actor(),CASE_PARTY,id,action,CASE,x.caseId(),
+                    Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,x.caseId(),
+                           EntityActionAuditEvent.MetadataKey.DEFINITION_ID,value.defaultId())));
             try(var p=c.prepareStatement("UPDATE dbo.Cases SET UpdatedAt=SYSUTCDATETIME() WHERE Id=? AND ShaleClientId=?")) {
                 p.setLong(1,x.caseId());
                 p.setInt(2,x.tenant());
                 if(p.executeUpdate()!=1) throw stale();
+            }
+    }
+
+    // Upgrade only unambiguous legacy associations during an authorized case write.
+    // Multiple legacy relationships retain their original primary flags and are left for review.
+    void adoptUnique(Connection c,Context x) throws SQLException {
+        requireCase(c,x,true);
+        var lookup=lookups(c,x.tenant());
+        record Candidate(long id,long role,long side) {}
+        List<Candidate> candidates=new ArrayList<>();
+        try(var p=c.prepareStatement("""
+                WITH candidates AS (
+                    SELECT p.Id,p.CaseId,p.PartyRoleId,p.Side,p.ContactId,p.OrganizationId,p.ParticipantTenant,
+                           COUNT_BIG(*) OVER(PARTITION BY p.ContactId,p.OrganizationId) AS MatchingCount
+                    FROM dbo.ActiveCaseParties p WHERE p.CaseId=?
+                )
+                SELECT p.Id,p.PartyRoleId,p.Side FROM candidates p
+                WHERE p.ParticipantTenant IS NULL AND p.MatchingCount=1
+                AND ((p.ContactId IS NULL AND EXISTS(SELECT 1 FROM dbo.Organizations o WHERE o.Id=p.OrganizationId AND o.ShaleClientId=?))
+                 OR (p.OrganizationId IS NULL AND EXISTS(SELECT 1 FROM dbo.Contacts d WHERE d.Id=p.ContactId AND d.ShaleClientId=?)))""")) {
+            p.setLong(1,x.caseId());
+            p.setInt(2,x.tenant());
+            p.setInt(3,x.tenant());
+            try(var r=p.executeQuery()) {
+                while(r.next()) {
+                    long role=r.getLong(2);
+                    if(!lookup.catalog.roles().containsKey(role))continue;
+                    String text=Objects.toString(r.getString(3),"").strip();
+                    String key=text.isEmpty()?"unspecified":text;
+                    Side side=lookup.catalog.effectiveSides().stream().map(lookup.catalog.sides()::get)
+                            .filter(d->key.equalsIgnoreCase(d.key())).findFirst().orElse(null);
+                    if(side!=null)candidates.add(new Candidate(r.getLong(1),role,side.id()));
+                }
+            }
+        }
+        for(var candidate:candidates) {
+            try(var p=c.prepareStatement("""
+                    UPDATE dbo.CaseParties SET ParticipantTenant=?,DefaultSideId=?,DefaultSideScope=?,ParticipationVersion=1
+                    WHERE Id=? AND CaseId=? AND ParticipantTenant IS NULL AND RemovedAtUtc IS NULL""")) {
+                p.setInt(1,x.tenant());
+                p.setLong(2,candidate.side);
+                p.setInt(3,lookup.sideScopes.get(candidate.side));
+                p.setLong(4,candidate.id);
+                p.setLong(5,x.caseId());
+                if(p.executeUpdate()!=1)throw stale();
+            }
+            insertRole(c,x,candidate.id,new Assignment(candidate.role,null),lookup);
+            event(c,x,CASE_PARTY,candidate.id,ADDED);
+        }
+    }
+
+    void syncRepresented(Context x,List<Integer> desired) {
+        transact(x.tenant(),x.actor(),c->{
+            adoptUnique(c,x);
+            var catalog=loadCatalog(c,x.tenant());
+            var role=catalog.effectiveRoles().stream().map(catalog.roles()::get).filter(r->"party".equals(r.key())).findFirst().orElseThrow();
+            var represented=catalog.effectiveSides().stream().map(catalog.sides()::get).filter(s->"represented".equals(s.key())).findFirst().orElseThrow();
+            var pending=new LinkedHashSet<>(desired);
+            var rows=read(c,x);
+            for(var row:rows) {
+                var value=row.value();
+                if(row.removed() || value.entity().kind()!=Kind.CONTACT)continue;
+                int user=Math.toIntExact(value.entity().id());
+                boolean wanted=pending.remove(user);
+                var assignments=new ArrayList<>(value.roles());
+                boolean matched=assignments.removeIf(a->"party".equals(catalog.roles().get(a.roleId()).key())
+                        && "represented".equals(catalog.sides().get(a.effective(value.defaultId())).key()));
+                if(matched==wanted)continue;
+                if(wanted)assignments.add(new Assignment(role.id(),value.defaultId()==represented.id()?null:represented.id()));
+                var next=new Participation(value.entity(),value.defaultId(),assignments,value.notes());
+                persist(c,new Change(x,Operation.EDIT,row.id(),row.version(),next));
+            }
+            for(int id:pending) {
+                var value=new Participation(new Entity(Kind.CONTACT,id),represented.id(),List.of(new Assignment(role.id(),null)),null);
+                persist(c,new Change(x,Operation.ADD,0,0,value));
             }
             return null;
         });
@@ -336,7 +420,10 @@ public final class PartyAssignmentDao {
             }
             event(c,x,CASE_PARTY_ASSIGNMENT,assignment,REMOVED);
         }
-        for(var role:next.roles()) if(!before.contains(role)) {
+        for(var role:next.roles()) if(!before.contains(role)) insertRole(c,x,id,role,lookup);
+    }
+
+    private void insertRole(Connection c,Context x,long id,Assignment role,Lookups lookup) throws SQLException {
             long assignment;
             try(var p=c.prepareStatement("""
                     INSERT dbo.CasePartyAssignments(ShaleClientId,CaseId,CasePartyId,PartyRoleId,RoleScope,
@@ -357,6 +444,5 @@ public final class PartyAssignmentDao {
                 }
             }
             event(c,x,CASE_PARTY_ASSIGNMENT,assignment,ADDED);
-        }
     }
 }

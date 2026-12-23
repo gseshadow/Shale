@@ -84,6 +84,18 @@ BEGIN TRY
     SELECT Id,CaseId,ContactId,OrganizationId,PartyRoleId,Side,IsPrimary,Notes,CreatedAt,UpdatedAt,
         ParticipantTenant,DefaultSideId,DefaultSideScope,ParticipationVersion
     FROM dbo.CaseParties WHERE RemovedAtUtc IS NULL;');
+ -- Read-only projection for role-sensitive consumers. Only the original legacy role may carry its primary flag.
+ EXEC(N'CREATE OR ALTER VIEW dbo.EffectiveCasePartyRoles AS
+   SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,
+      CASE WHEN p.ParticipantTenant IS NULL THEN p.PartyRoleId ELSE a.PartyRoleId END AS PartyRoleId,
+      CASE WHEN p.ParticipantTenant IS NULL THEN p.Side ELSE d.SystemKey END AS Side,
+      CASE WHEN p.ParticipantTenant IS NULL OR a.PartyRoleId=p.PartyRoleId THEN p.IsPrimary ELSE CONVERT(bit,0) END AS IsPrimary,
+      p.Notes,p.CreatedAt,p.UpdatedAt
+   FROM dbo.ActiveCaseParties p
+   LEFT JOIN dbo.CasePartyAssignments a ON a.ShaleClientId=p.ParticipantTenant AND a.CaseId=p.CaseId
+       AND a.CasePartyId=p.Id AND a.RemovedAtUtc IS NULL
+   LEFT JOIN dbo.PartySides d ON d.Id=COALESCE(a.OverrideSideId,p.DefaultSideId)
+       AND d.ParticipantScope=COALESCE(a.OverrideScope,p.DefaultSideScope);');
  COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH

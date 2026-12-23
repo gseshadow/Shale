@@ -433,4 +433,3 @@ final class ParticipantEditor {
         } catch(java.io.IOException error) { status.setText("Could not open the organization editor."); }
     }
 }
-

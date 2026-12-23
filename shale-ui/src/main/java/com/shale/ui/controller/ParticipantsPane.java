@@ -127,4 +127,3 @@ final class ParticipantsPane extends VBox {
         return new VBox(4,card.apply(person),labels,actions);
     }
 }
-

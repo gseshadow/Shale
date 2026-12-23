@@ -6278,7 +6278,10 @@ public class CaseController {
 		teamCoordinator.loadTeamSectionAsync();
 	}
 
-	private void loadTeamSectionAsyncInternal() {
+	private int teamReadGeneration;
+    private List<CaseTeamRoleDefinitionDto> overviewTeamRoles=List.of();
+
+    private void loadTeamSectionAsyncInternal() {
 		// ✅ If editing and we have a draft, show it (don’t overwrite with DB)
 		if (editMode && draftTeamAssignments != null) {
 			renderTeamFromDraft();
@@ -6289,6 +6292,7 @@ public class CaseController {
 			return;
 
 		final long activeCaseId = caseId.longValue();
+        int ticket=++teamReadGeneration;
 
 		new Thread(() ->
 		{
@@ -6296,11 +6300,13 @@ public class CaseController {
 				long teamLoadStartNanos = PerfLog.start();
 				PerfLog.log("DAO", "start", "method=listCaseTeamMemberships page=case_view caseId=" + activeCaseId);
 				List<CaseTeamMembershipDto> teamRows = caseService.listCaseTeamMemberships(appState.getShaleClientId(), appState.getUserId(), activeCaseId);
-				PerfLog.logDone("DAO", "method=listCaseTeamMemberships page=case_view caseId=" + activeCaseId + " rows=" + teamRows.size(), teamLoadStartNanos);
+				var definitions=caseService.listAssignableTeamRoles(appState.getShaleClientId(),appState.getUserId());
+                PerfLog.logDone("DAO", "method=listCaseTeamMemberships page=case_view caseId=" + activeCaseId + " rows=" + teamRows.size(), teamLoadStartNanos);
 
 				runOnFx(() ->
 				{
-					// If they entered edit mode while this thread ran, don't overwrite draft
+					if(ticket!=teamReadGeneration || caseId==null || caseId.longValue()!=activeCaseId)return;
+                    overviewTeamRoles=definitions;
 					if (editMode && draftTeamAssignments != null) {
 						renderTeamFromDraft();
 						return;
@@ -6320,35 +6326,51 @@ public class CaseController {
 		if (rows == null || rows.isEmpty()) { teamFlow.getChildren().add(new Label("—")); return; }
 		for (CaseTeamMembershipDto member : rows.stream().sorted(java.util.Comparator.comparing(CaseTeamMembershipDto::displayName,String.CASE_INSENSITIVE_ORDER)).toList()) {
 			CaseDao.UserRow user = tenantUserById == null ? null : tenantUserById.get(member.userId());
-			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), user==null?null:user.color(), null), Variant.COMPACT);
-			var labels = new java.util.ArrayList<String>();
-            var keys = new java.util.HashSet<String>();
+			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), user==null?null:user.color(), null), Variant.MINI);
+			var keys = new java.util.HashSet<String>();
+            List<String> labels=new java.util.ArrayList<>();
+            FlowPane roleLabels=new FlowPane(4,4);
+            String required=member.primary() && java.util.Objects.equals(member.legacyRoleId(),RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY)
+                    ? "attorney" : member.primary() && java.util.Objects.equals(member.legacyRoleId(),RoleSemantics.ROLE_LEGAL_ASSISTANT)
+                    ? "legal_assistant" : null;
             member.roles().stream().filter(r->!r.assignmentDeleted()).forEach(r -> {
-                if (r.systemKey()==null || keys.add(r.systemKey()))
-                    labels.add(r.name()+((!r.definitionActive()||r.definitionDeleted())?" (Inactive)":""));
+                if(r.systemKey()!=null && !keys.add(r.systemKey()))return;
+                var definition=overviewTeamRoles.stream().filter(d->d.id()==r.roleDefinitionId()).findFirst().orElse(null);
+                boolean inherited=required!=null && (required.equals(r.systemKey()) || "responsible_attorney".equals(r.systemKey()));
+                addOverviewBadge(roleLabels,labels,r.name(),definition==null?null:definition.color(),
+                        !r.definitionActive()||r.definitionDeleted(),inherited);
             });
-            if (member.primary() && java.util.Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY)) {
-                if (keys.add("attorney")) labels.add("Attorney");
-                if (keys.add("responsible_attorney")) labels.add("Responsible Attorney");
-            }
-            if (member.primary() && java.util.Objects.equals(member.legacyRoleId(),com.shale.core.semantics.RoleSemantics.ROLE_LEGAL_ASSISTANT)) {
-                if (keys.add("legal_assistant")) labels.add("Legal Assistant");
-                labels.add("Primary Legal Assistant");
+            if(required!=null) {
+                for(String key:"attorney".equals(required)?List.of(required,"responsible_attorney"):List.of(required)) {
+                    if(!keys.add(key))continue;
+                    var definition=overviewTeamRoles.stream().filter(d->key.equals(d.systemKey())).findFirst().orElse(null);
+                    String fallback=switch(key){case "attorney"->"Attorney";case "responsible_attorney"->"Responsible Attorney";default->"Legal Assistant";};
+                    addOverviewBadge(roleLabels,labels,definition==null?fallback:definition.name(),definition==null?null:definition.color(),false,true);
+                }
+                if("legal_assistant".equals(required))addOverviewBadge(roleLabels,labels,"Primary Legal Assistant",null,false,true);
             }
             Tooltip.install(card,new Tooltip(labels.isEmpty()?"No roles assigned":String.join(", ",labels)));
-            FlowPane roleLabels=new FlowPane(4,4);
             if(labels.isEmpty()){Label none=new Label("No roles assigned");none.getStyleClass().add("case-team-no-roles");roleLabels.getChildren().add(none);}
-            for(String label:labels) {
-                Label chip=new Label(label);
-                chip.getStyleClass().addAll("case-team-role-chip",label.endsWith(" (Inactive)")?"case-team-role-chip-inactive":"case-team-role-chip-active");
-                roleLabels.getChildren().add(chip);
-            }
             VBox memberCard=new VBox(5,card,roleLabels);memberCard.getStyleClass().add("case-team-overview-member");
 			teamFlow.getChildren().add(memberCard);
 		}
 	}
 
-	private void renderTeamCardsFromTeamRows(List<CaseDao.CaseUserTeamRow> rows) {
+
+    private static void addOverviewBadge(FlowPane host,List<String> labels,String name,String color,boolean inactive,boolean required) {
+        String text=name+(inactive?" (Inactive)":"");
+        labels.add(text);
+        Label chip=new Label(text);
+        chip.getStyleClass().addAll("case-team-role-chip",inactive?"case-team-role-chip-inactive":"case-team-role-chip-active");
+        if(color!=null && color.matches("#[0-9a-fA-F]{6}"))chip.setGraphic(new javafx.scene.shape.Circle(4,javafx.scene.paint.Color.web(color)));
+        if(required) {
+            chip.getStyleClass().add("case-team-role-chip-required");
+            chip.setTooltip(new Tooltip("Required by a primary assignment. Change it in Case Overview."));
+        }
+        host.getChildren().add(chip);
+    }
+
+    private void renderTeamCardsFromTeamRows(List<CaseDao.CaseUserTeamRow> rows) {
 		teamCoordinator.renderTeamCardsFromTeamRows(rows);
 	}
 
@@ -8035,7 +8057,7 @@ public class CaseController {
 								.distinct()
 								.toList();
 				caseDao.syncRepresentedPartyContacts(
-						request.saveCaseId(), request.tenantId(), desiredClientIds, null
+						request.saveCaseId(), request.tenantId(), request.userId(), desiredClientIds
 				);
 			}
 

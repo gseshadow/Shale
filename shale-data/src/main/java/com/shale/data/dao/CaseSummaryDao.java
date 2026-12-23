@@ -719,9 +719,9 @@ public final class CaseSummaryDao {
 				 FROM dbo.CaseDates cd JOIN dbo.CaseDateTypes t ON t.Id=cd.CaseDateTypeId AND (t.ShaleClientId=c.ShaleClientId OR t.ShaleClientId IS NULL)
 				 OUTER APPLY (SELECT TOP(1) m.SemanticRoleKey FROM dbo.CaseDateTypeSemanticRoleMappings m WHERE m.CaseDateTypeId=t.Id AND m.SemanticRoleKey='INTAKE' AND m.IsActive=1 AND m.IsDeleted=0 AND (m.ShaleClientId=c.ShaleClientId OR m.ShaleClientId IS NULL) ORDER BY CASE WHEN m.ShaleClientId=c.ShaleClientId THEN 0 ELSE 1 END,m.Id DESC) effective
 				 WHERE cd.CaseId=c.Id AND cd.ShaleClientId=c.ShaleClientId AND cd.IsDeleted=0) dates
-				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.ActiveCaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='caller' ORDER BY cp.IsPrimary DESC,cp.Id DESC) caller
-				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.ActiveCaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='party' AND LOWER(LTRIM(RTRIM(cp.Side)))='represented' ORDER BY cp.IsPrimary DESC,cp.Id DESC) client
-				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.ActiveCaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='counsel' AND LOWER(LTRIM(RTRIM(cp.Side)))='opposing' ORDER BY cp.IsPrimary DESC,cp.Id DESC) counsel
+				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='caller' ORDER BY cp.IsPrimary DESC,cp.Id DESC) caller
+				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='party' AND LOWER(LTRIM(RTRIM(cp.Side)))='represented' ORDER BY cp.IsPrimary DESC,cp.Id DESC) client
+				OUTER APPLY (SELECT TOP(1) ct.Id ContactId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) DisplayName FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL) JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId WHERE cp.CaseId=c.Id AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(COALESCE(pr.SystemKey,''))='counsel' AND LOWER(LTRIM(RTRIM(cp.Side)))='opposing' ORDER BY cp.IsPrimary DESC,cp.Id DESC) counsel
 				WHERE c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0 %s %s
 				ORDER BY %s OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
 				""".formatted(statusApplySql(),assignmentApplySql(false),search,scope,order);
@@ -982,7 +982,7 @@ public final class CaseSummaryDao {
 				  ORDER BY CASE WHEN m.ShaleClientId=c.ShaleClientId THEN 0 ELSE 1 END,m.Id DESC) effective
 				 WHERE cd.CaseId=c.Id AND cd.ShaleClientId=c.ShaleClientId AND cd.IsDeleted=0) dates
 				OUTER APPLY (SELECT TOP(1) COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),''),ct.Name) ClientName
-				 FROM dbo.ActiveCaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL)
+				 FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL)
 				 JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId
 				 WHERE cp.CaseId=c.Id AND LOWER(LTRIM(RTRIM(pr.SystemKey)))='party' AND LOWER(LTRIM(RTRIM(cp.Side)))='represented'
 				  AND ISNULL(ct.IsDeleted,0)=0 ORDER BY cp.IsPrimary DESC,cp.UpdatedAt DESC,cp.CreatedAt DESC,cp.Id DESC) client
@@ -1115,7 +1115,7 @@ public final class CaseSummaryDao {
 			FROM Ordered c
 			LEFT JOIN dbo.PracticeAreas pa ON pa.Id=c.PracticeAreaId AND (pa.ShaleClientId=c.ShaleClientId OR pa.ShaleClientId IS NULL)
 			OUTER APPLY (SELECT TOP(1) CASE WHEN NULLIF(LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))),'') IS NULL THEN ct.Name ELSE LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))) END ClientName
-			 FROM dbo.ActiveCaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId
+			 FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId
 			  AND (pr.ShaleClientId=c.ShaleClientId OR pr.ShaleClientId IS NULL)
 			 JOIN dbo.Contacts ct ON ct.Id=cp.ContactId AND ct.ShaleClientId=c.ShaleClientId
 			 WHERE cp.CaseId=c.Id AND LOWER(LTRIM(RTRIM(pr.SystemKey)))='party' AND LOWER(LTRIM(RTRIM(cp.Side)))='represented'

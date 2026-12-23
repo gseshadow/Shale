@@ -66,7 +66,7 @@ class ContactCardCredentialProductionPathTest {
     @Test void directoryAndCaseOverviewProductionCardsRenderTheSameEffectiveName() throws Exception {
         String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
         String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
-                caseDao.indexOf("public long addCaseParty"));
+                caseDao.indexOf("private void insertCasePartyWithValidation"));
         assertTrue(parties.contains("ContactCredentials"));
         assertTrue(parties.contains("CredentialDefinitions"));
         assertTrue(parties.contains("ContactNamePresentation.effectiveDisplayNameFromAbbreviations"));
@@ -102,7 +102,7 @@ class ContactCardCredentialProductionPathTest {
 		assertFalse(search.contains("findClassificationProfile"), "search must not load a full profile per card");
 		String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
 		String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
-				caseDao.indexOf("public long addCaseParty"));
+				caseDao.indexOf("private void insertCasePartyWithValidation"));
 		assertEquals(1, count(parties, "ContactDao.loadCardClassifications("),
 				"the complete Case party set must use one classification query");
 		assertTrue(parties.contains("distinct().toList()"));

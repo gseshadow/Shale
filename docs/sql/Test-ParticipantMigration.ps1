@@ -71,6 +71,13 @@ IF EXISTS(SELECT 1 FROM dbo.CaseParties WHERE Id>=3 AND ParticipantTenant IS NOT
 IF NOT EXISTS(SELECT 1 FROM dbo.CaseParties WHERE Id=1 AND IsPrimary=1 AND Notes='retain') THROW 51504,'Primary metadata lost.',1;
 IF NOT EXISTS(SELECT 1 FROM dbo.PartyRoles WHERE Id=1 AND Name='Custom witness' AND AllowsOrganization=0) THROW 51505,'Custom role changed.',1;
 IF (SELECT COUNT(*) FROM dbo.PartyRoles WHERE ShaleClientId IS NULL)<>32 THROW 51506,'Seed count changed.',1;
+INSERT dbo.CasePartyAssignments(ShaleClientId,CaseId,CasePartyId,PartyRoleId,RoleScope,OverrideSideId,OverrideScope,AssignedLabel)
+SELECT 7,1,1,1,7,Id,0,'Historical Witness' FROM dbo.PartySides WHERE SystemKey='neutral';
+IF (SELECT COUNT(*) FROM dbo.EffectiveCasePartyRoles WHERE Id=1)<>2 THROW 51513,'Missing projected role.',1;
+IF NOT EXISTS(SELECT 1 FROM dbo.EffectiveCasePartyRoles WHERE Id=1 AND PartyRoleId=1 AND Side='neutral' AND IsPrimary=0)
+ THROW 51514,'Override or primary leaked across roles.',1;
+IF NOT EXISTS(SELECT 1 FROM dbo.EffectiveCasePartyRoles WHERE Id=1 AND PartyRoleId=2 AND Side='represented' AND IsPrimary=1)
+ THROW 51515,'Legacy primary projection lost.',1;
 UPDATE dbo.CaseParties SET RemovedAtUtc=SYSUTCDATETIME(),RemovedByUserId=1 WHERE Id=1;
 IF EXISTS(SELECT 1 FROM dbo.ActiveCaseParties WHERE Id=1) THROW 51511,'Removed association visible.',1;
 UPDATE dbo.CaseParties SET RemovedAtUtc=NULL,RemovedByUserId=NULL WHERE Id=1;
