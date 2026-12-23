@@ -315,17 +315,30 @@ public final class UserController {
 		System.out.println("[TRACE ASSIGNED_CASES][UserController.init] selectedUserId=" + userId);
 	}
 
-	private boolean firmWideRoleRefreshSubscribed;
-	private FirmWideRoleDefinitionRefresh.Listener firmWideRoleRefreshListener;
+	private javafx.util.Subscription roleVisibilitySubscription;
+	private FirmWideRoleDefinitionRefresh.Subscription roleRefreshSubscription;
+
+	private void setRoleRefreshActive(boolean active) {
+		if (active && roleRefreshSubscription == null) {
+			roleRefreshSubscription = FirmWideRoleDefinitionRefresh.subscribe(tenantId -> {
+				if (currentUser != null && currentUser.shaleClientId() == tenantId) refreshRolesAsync();
+			});
+			if (currentUser != null) refreshRolesAsync();
+		} else if (!active && roleRefreshSubscription != null) {
+			roleRefreshSubscription.close();
+			roleRefreshSubscription = null;
+			rolesRefreshSequence++;
+		}
+	}
 
 	@FXML
 	private void initialize() {
-		if (!firmWideRoleRefreshSubscribed) {
-			firmWideRoleRefreshSubscribed = true;
-			firmWideRoleRefreshListener = tenantId -> {
-				if (currentUser != null && currentUser.shaleClientId() == tenantId) refreshRolesAsync();
-			};
-			FirmWideRoleDefinitionRefresh.subscribe(firmWideRoleRefreshListener);
+		if (addRoleButton != null && roleVisibilitySubscription == null) {
+			roleVisibilitySubscription = addRoleButton.sceneProperty()
+					.flatMap(scene -> scene.windowProperty())
+					.flatMap(window -> window.showingProperty())
+					.orElse(false)
+					.subscribe(showing -> setRoleRefreshActive(showing));
 		}
 
 		if (editButton != null) {
