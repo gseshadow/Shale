@@ -10,8 +10,9 @@ try {
     if ($state -ne "$root\target\lab\private" -or $admin -notmatch 'Initial Catalog=ShaleDev_Participants;') {
         throw 'An isolated Participants launcher is required.'
     }
-    $cp="target/lab;shale-data/target/classes;shale-core/target/classes;"+(Get-Content shale-desktop/target/dev.cp -Raw).Trim()
-    & javac -proc:none -cp $cp -d target/lab build/ParticipantAcceptance.java
+    $null=New-Item -ItemType Directory -Force target/lab/participant-tests
+    $cp="target/lab/participant-tests;shale-data/target/classes;shale-core/target/classes;"+(Get-Content shale-desktop/target/dev.cp -Raw).Trim()
+    & javac -proc:none -cp $cp -d target/lab/participant-tests build/ParticipantAcceptance.java
     if ($LASTEXITCODE) { throw 'Acceptance compile failed' }
     $db=Open-LocalDb
     try {

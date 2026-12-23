@@ -94,6 +94,9 @@ class ParticipantVisualTest {
                     try {
                         if(selected==null) {
                             capture(root,"search",theme);
+                            org.junit.jupiter.api.Assertions.assertNotNull(((TextField)field(editor,"search")).getAccessibleText());
+                            org.junit.jupiter.api.Assertions.assertTrue(root.lookupAll(".button").stream()
+                                    .anyMatch(node->node instanceof Button b && b.isCancelButton() && "Cancel".equals(b.getText())));
                             VBox results=(VBox)field(editor,"results");
                             ((Button)((VBox)results.getChildren().get(0)).getChildren().get(1)).fire();
                             capture(root,"internal",theme);

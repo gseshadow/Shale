@@ -97,15 +97,19 @@ final class ParticipantEditor {
         status.setWrapText(true);
         save=button("Save",PRIMARY,()->save(false));
         another=button("Save & Add Another",SECONDARY,()->save(true));
-        VBox footer=new VBox(8,status,new FlowPane(8,6,button("Cancel",SECONDARY,()->{if(discard())stage.close();}),another,save));
+        Button cancel=button("Cancel",SECONDARY,()->{if(discard())stage.close();});
+        cancel.setCancelButton(true);
+        VBox footer=new VBox(8,status,new FlowPane(8,6,cancel,another,save));
         footer.getStyleClass().addAll("party-window-root","participant-surface");
         footer.setPadding(new Insets(12));
         root.setBottom(footer);
         for(Control control:List.of(search,notes)) ControlStyles.formControl(control);
+        notes.setAccessibleText("Case-specific notes");
         notes.setPrefRowCount(3);
         notes.setWrapText(true);
         notes.textProperty().addListener((o,a,b)->dirty=true);
         search.setPromptText("Search users, contacts and organizations");
+        search.setAccessibleText(search.getPromptText());
         search.textProperty().addListener((o,a,b)->schedule());
         debounce.setOnFinished(e->query());
         Scene scene=new Scene(root);
@@ -217,7 +221,9 @@ final class ParticipantEditor {
                 Entry entry=entry(hit);
                 boolean exists=hit.type==Type.TEAM ? data.team.stream().anyMatch(m->m.userId()==hit.id) : entry!=null;
                 String action=entry!=null && entry.removed()?"Restore":exists?"Already on case · Edit":"Choose";
-                results.getChildren().add(new VBox(4,card(hit),button(action,SECONDARY,()->select(hit))));
+                Button choose=button(action,SECONDARY,()->select(hit));
+                choose.setAccessibleText(action+" "+hit.name);
+                results.getChildren().add(new VBox(4,card(hit),choose));
             }
         }));
     }
@@ -283,6 +289,7 @@ final class ParticipantEditor {
     private <T> void picker(List<T> source,Function<T,String> label,Function<T,String> color,Consumer<T> action) {
         TextField field=ControlStyles.formControl(new TextField());
         field.setPromptText("Find a role");
+        field.setAccessibleText(field.getPromptText());
         var combo=new ColorCodedComboBox<>(label,color);
         combo.setMaxWidth(Double.MAX_VALUE);
         combo.setAccessibleText("Add role");
@@ -343,6 +350,7 @@ final class ParticipantEditor {
             boolean historical=!cat.effectiveRoles().contains(role.id()) || !role.accepts(selected.entity().kind());
             Label title=new Label(role.name()+(!role.active()?" · Inactive":historical?" · Historical":""));
             var override=sides(a.overrideId(),true);
+            override.setAccessibleText("Affiliation for "+role.name());
             override.setOnAction(e->{
                 Side choice=override.getValue();
                 if(choice==null)return;
