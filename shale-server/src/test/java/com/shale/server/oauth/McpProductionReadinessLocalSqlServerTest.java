@@ -46,7 +46,7 @@ class McpProductionReadinessLocalSqlServerTest {
             Map<String,String> ordinary=Map.of("SHALE_APP_DB_URL",url,"SHALE_APP_DB_USER",h.login,"SHALE_APP_DB_PASSWORD",h.secret,
                     "SHALE_RT_DB_URL",url,"SHALE_RT_DB_USER",h.login,"SHALE_RT_DB_PASSWORD",h.secret,
                     "SHALE_AUTH_TOKEN_SECRET","synthetic-boot-test-secret-at-least-thirty-two-characters","SHALE_AUTH_SESSION_BINDING_CUTOVER_AT","2026-09-29T18:00:00Z");
-            ordinary.forEach((key,value)->{assertNull(System.getenv(key),"Inherited ordinary database configuration forbidden");previous.put(key,System.getProperty(key));System.setProperty(key,value);});
+            ordinary.forEach((key,value)->{assertTrue(System.getenv(key)==null,"Inherited ordinary database configuration forbidden");previous.put(key,System.getProperty(key));System.setProperty(key,value);});
             // Verify the fixture certificate and hostname before composing production pools.
             try(var c=DriverManager.getConnection(url+";encrypt=true;trustServerCertificate=false",ai,aiSecret)){assertTrue(c.isValid(2));}
             var properties=new HashMap<String,Object>();
