@@ -41,7 +41,11 @@ public final class ApiExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiErrorResponse> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        return error(status, messageOrDefault(ex.getReason(), status.getReasonPhrase()), request);
+        var response=error(status, messageOrDefault(ex.getReason(), status.getReasonPhrase()), request);
+        if(ex instanceof com.shale.server.runtime.BearerTokenServerSessionResolver.SecurityRevocation)
+            return ResponseEntity.status(status).cacheControl(org.springframework.http.CacheControl.noStore())
+                    .header("X-Shale-Session-State","security-revoked").body(response.getBody());
+        return response;
     }
 
     @ExceptionHandler({

@@ -314,3 +314,44 @@ mandatory but cannot by itself cure owner-writable privileged execution. Phase 1
 ## Tenant task due-date policy (2026-10-05)
 
 Task due-date policy is tenant scoped and defaults to `WARN`. The desktop task dialogs own the `WARN` confirmation, whereas the data/service mutation boundary owns the `REQUIRED` rejection, including direct service and future API calls. `OPTIONAL` preserves nullable `Tasks.DueAt`. Existing undated tasks are never migrated and remain readable, but an attempted edit under `REQUIRED` must supply a date. The current task editors are the shared `NewTaskDialog` (case task creation) and `TaskDetailDialog` (My Shale, Tasks/calendar navigation, case view, and User View); using shared dialogs prevents per-controller validation drift. Settings > Administration > Tasks loads the authoritative row for administrators and saves changed values with RowVer optimistic concurrency. The policy update and its TASK_POLICY_CONFIGURATION/UPDATED entity-action audit (PREVIOUS_POLICY and RESULTING_POLICY only) commit or roll back together. Policy reads are intentionally uncached, so newly opened task editors observe changes without restart or explicit invalidation.
+
+### Desktop access renewal and idle sessions
+
+The desktop checks enrolled sessions on the existing background timer and reconnect path.
+A bearer rejection alone cannot establish administrative revocation. The default bearer lifetime
+is eight hours (SHALE_AUTH_TOKEN_TTL_SECONDS). An enrolled desktop with a committed protected
+credential uses the installation-bound restore exchange within two minutes of expiry, after
+resume, or after a 401. The regular refresh operation requires a valid bearer and cannot
+recover an expired one. Unremembered desktop logins retain the original expiry.
+
+The protected rotation journal covers both sides of an uncertain exchange. The desktop checks
+session, tenant, user and replacement before installing the new in-memory bearer. The earlier
+of bearer and saved-sign-in expiry gates new desktop provider connections and bearer lookup.
+A temporary failure pauses access pending the next background check. Each checked-out desktop connection, statement, metadata object and result set also
+checks its original login and interruption counter before driver calls. A paused or replaced
+login retires those handles. Rollback and disposal remain available. No timer cancels an
+already dispatched SQL call. The desktop runtime provider remains the common DAO entry point
+for UI, background tasks and application-instance work. Authentication bootstrap uses its
+existing separate data source. No cached driver handles or streamed LOB reads were found in
+the desktop DAO paths. Future driver-specific unwraps and streaming APIs need explicit review.
+
+Proactive rotation leaves valid JDBC authority in place. Authenticated API clients share a
+read lock for the duration of each request. Rotation takes the write lock before changing
+the JTI. Queued requests obtain the current bearer after rotation and check session identity.
+The desktop never automatically repeats a mutation. An uncertain restore, including gateway
+denial, unavailable endpoint or malformed response, pauses access while retaining the journal.
+Only the explicit invalid saved-sign-in response rejects a candidate permanently.
+
+The server adds X-Shale-Session-State with value security-revoked to a 401 on GET /api/sessions
+only after signature verification and evidence of a revoked session with ADMIN_REVOKED or
+SECURITY in the tenant/user-qualified store. Missing or ineligible rows and expired bearers
+remain generic. UserDao account security mutations revoke sessions in the same transaction.
+The restore query independently checks account eligibility and revocation. Database failures
+must never be reclassified as recorded actions. This diagnostic recheck reads only the
+actor's authentication record, introduces no domain or PHI read and changes no audit mutation.
+Existing administrative revocation audit and publication remain at their original boundary. The server still owns the absolute 30-day deadline,
+installation binding, current JTI, account checks and tenant-qualified SQL transaction.
+
+No domain mutation or new PHI read is introduced. Existing session operations retain their
+audit paths. Local scheduling and protected writes generate no entity-action rows. Diagnostics
+must exclude credentials and response bodies. No database or Azure changes are required.
