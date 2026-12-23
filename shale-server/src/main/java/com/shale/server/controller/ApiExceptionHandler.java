@@ -1,5 +1,6 @@
 package com.shale.server.controller;
 
+import com.shale.data.config.ParticipantReadiness;
 import java.time.Instant;
 import java.sql.SQLException;
 import java.util.IdentityHashMap;
@@ -26,6 +27,11 @@ import jakarta.validation.ConstraintViolationException;
 @RestControllerAdvice
 public final class ApiExceptionHandler {
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(ParticipantReadiness.Unavailable.class)
+    ResponseEntity<ApiErrorResponse> handleMaintenance(ParticipantReadiness.Unavailable ex, HttpServletRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
 
     @ExceptionHandler(com.shale.core.validation.FieldValidationException.class)
     ResponseEntity<ApiErrorResponse> handleFieldValidation(com.shale.core.validation.FieldValidationException ex,HttpServletRequest request){

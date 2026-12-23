@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.shale.data.config.ParticipantReadiness;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +38,13 @@ class ApiExceptionHandlerTest {
     void stopCapturingHandlerLogs() {
         logger.detachAppender(appender);
         appender.stop();
+    }
+
+    @Test void pendingConversionReturnsServiceUnavailable() {
+        var failure = new ParticipantReadiness.Unavailable(ParticipantReadiness.State.EXPANDED);
+        var response = handler.handleMaintenance(failure, new MockHttpServletRequest());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(failure.getMessage(), response.getBody().message());
     }
 
     @Test

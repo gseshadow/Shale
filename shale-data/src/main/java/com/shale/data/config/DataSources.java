@@ -127,7 +127,7 @@ public final class DataSources implements AutoCloseable {
 		c.addDataSourceProperty("trustServerCertificate", "false");
 		c.addDataSourceProperty("hostNameInCertificate", "*.database.windows.net");
 
-		return new HikariDataSource(c);
+		return new ParticipantReadiness.Pool(c);
 	}
 
 	public void resetRuntime() {
