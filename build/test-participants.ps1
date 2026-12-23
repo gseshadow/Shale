@@ -19,7 +19,7 @@ try {
         $q.CommandText="IF DB_NAME()<>'ShaleDev_Participants' OR (SELECT COUNT(*) FROM dbo.ShaleDevFixtures WHERE Code IN ('cedar','lumen'))<>2 THROW 51999,'Missing isolated fixtures',1;"
         $null=$q.ExecuteNonQuery()
         if ($Mode -eq 'rollback') {
-            $q.CommandText="CREATE TRIGGER dbo.ParticipantAcceptanceFault ON dbo.EntityActionAuditLog AFTER INSERT AS IF EXISTS(SELECT 1 FROM inserted WHERE EntityType='CASE_PARTY' AND Action='REMOVED') THROW 51990,'acceptance audit failure',1;"
+            $q.CommandText="CREATE TRIGGER dbo.ParticipantAcceptanceFault ON dbo.EntityActionAuditLog AFTER INSERT AS IF EXISTS(SELECT 1 FROM inserted WHERE (EntityType='CASE_PARTY' AND Action='REMOVED') OR (EntityType='CASE' AND Action='UPDATED')) THROW 51990,'acceptance audit failure',1;"
             $null=$q.ExecuteNonQuery()
         }
         try {
@@ -42,4 +42,3 @@ try {
         }
     } finally { $db.Dispose() }
 } finally { Pop-Location }
-
