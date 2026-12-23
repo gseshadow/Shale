@@ -26,6 +26,7 @@ class SigningLaunchRuntimeTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         shutil.copyfile(SCRIPTS / "sign-windows-artifact.bat", self.root / "sign.bat")
         self.env = dict(os.environ)
+        self.env.pop("SHALE_SIGN_PROVIDER", None)
         self.env["SHALE_WINDOWS_SIGNING_REQUIRED"] = "false"
         (self.root / "sign-windows-artifact.ps1").write_text('throw "MUST_NOT_EXECUTE"', encoding="utf-8")
 
@@ -41,6 +42,12 @@ class SigningLaunchRuntimeTest(unittest.TestCase):
         self.assertIn("Signing disabled", result.stdout)
         self.assertIn("CALLER_CONTINUED:0", result.stdout)
         self.assertNotIn("MUST_NOT_EXECUTE", result.stdout + result.stderr)
+
+    def test_production_profile_cannot_be_disabled(self):
+        self.env["SHALE_SIGN_PROVIDER"] = "ShaleProduction"
+        result = self.run_batch("false")
+        self.assertEqual(result.returncode, 4)
+        self.assertNotIn("Signing disabled", result.stdout)
 
     def test_required_mode_without_host_fails_closed(self):
         self.env["PATH"] = ""

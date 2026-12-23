@@ -136,3 +136,7 @@ No production release, Azure change, or SQL action is authorized by the remediat
 ## Optional manifest flag parsing — 2026-11-28
 
 The manifest writer handles both `--mandatory=false` and `--mandatory false` (and the corresponding true forms). Windows batch argument parsing splits equals signs, so explicit boolean forms must be recognized before the legacy bare `--mandatory` switch. The writer selects an available PowerShell 7 host first, otherwise Windows PowerShell, without changing execution policy. Actual temporary-workspace tests cover all six explicit/legacy forms and verify the resulting boolean and update ZIP hash.
+
+### Windows production gate
+
+Follow [Production Windows signing](windows-update-packaging.md#production-windows-signing) for the build-only release-signed.ps1 command, CLI profile and recovery. This supersedes the legacy certificate configuration for production. release-and-publish.bat now requires that Azure workflow. The standalone uploader also requires verified signed packages and a version-matched macOS handoff. Keep unsigned developer builds out of publication.

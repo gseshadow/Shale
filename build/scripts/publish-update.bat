@@ -35,6 +35,7 @@ if not exist "%JSON_FILE%" (
 )
 
 echo ====================================
+pwsh.exe -NoProfile -File "%SCRIPT_DIR%\verify-shale-release.ps1" -Version "%VERSION%" -ForPublication || exit /b 1
 echo Publishing Shale %VERSION%
 echo ====================================
 echo.

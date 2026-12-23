@@ -1,0 +1,10 @@
+{
+  "Endpoint": "https://wus2.codesigning.azure.net",
+  "CodeSigningAccountName": "shalesigning",
+  "CertificateProfileName": "ShaleProduction",
+  "ExcludeCredentials": [
+    "EnvironmentCredential", "ManagedIdentityCredential", "WorkloadIdentityCredential",
+    "SharedTokenCacheCredential", "VisualStudioCredential", "VisualStudioCodeCredential",
+    "AzurePowerShellCredential", "AzureDeveloperCliCredential", "InteractiveBrowserCredential"
+  ]
+}
