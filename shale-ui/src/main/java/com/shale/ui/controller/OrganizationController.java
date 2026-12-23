@@ -351,7 +351,12 @@ public final class OrganizationController {
 			} catch (Exception ex) {
 				Platform.runLater(() -> {
 					setBusy(false);
-					setError("Failed to delete organization.");
+					if (ex instanceof com.shale.data.dao.DirectoryDeletion.Linked linked) {
+                        DirectoryDeletionDialog.show(dialogOwner(deleteOrganizationButton), linked,
+                                appState.getShaleClientId(), appState.getUserId(), onOpenCase);
+                        return;
+                    }
+                    setError("Failed to delete organization.");
 				});
 			}
 		});

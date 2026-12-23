@@ -1395,7 +1395,7 @@ public final class CaseDao {
 					  WHERE cu.CaseId = c.Id
 					    AND cu.RoleId = ?
 					    AND cu.IsPrimary = 1
-					    AND ISNULL(cu.IsDeleted, 0) = 0
+					    AND cu.ShaleClientId = c.ShaleClientId
 					  ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 					) ra
 					LEFT JOIN dbo.Users u ON u.id = ra.UserId

@@ -553,6 +553,11 @@ public final class ContactViewController {
             } catch (RuntimeException ex) {
                 Platform.runLater(() -> {
                     setBusy(false);
+                    if (ex instanceof com.shale.data.dao.DirectoryDeletion.Linked linked) {
+                        DirectoryDeletionDialog.show(dialogOwner(deleteContactButton), linked,
+                                appState.getShaleClientId(), appState.getUserId(), onOpenCase);
+                        return;
+                    }
                     showDeleteFailure("Failed to delete contact.");
                 });
             }
