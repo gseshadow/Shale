@@ -19,6 +19,16 @@ class SigningTests(unittest.TestCase):
         self.assertNotIn("AzureCliCredential", data["ExcludeCredentials"])
         self.assertIn("EnvironmentCredential", data["ExcludeCredentials"])
 
+    def test_no_handoff_still_builds_windows_manifest_without_stale_mac(self):
+        release = (HERE / "release.bat").read_text()
+        stage = release.split("Step 4:", 1)[1].split("Step 5:", 1)[0]
+        self.assertIn("if defined MAC_ZIP_NAME (", stage)
+        self.assertIn("if not defined MAC_SHA256 goto :fail", stage)
+        self.assertIn('update-manifest.bat" --mandatory=', stage.split(") else (", 1)[1])
+        update = (HERE / "update-manifest.bat").read_text()
+        self.assertNotIn("$existing.macZipUrl", update)
+        self.assertNotIn("$existing.macSha256", update)
+
     def test_publication_checks_packages_before_upload(self):
         script = (HERE / "publish-update.bat").read_text()
         self.assertLess(script.index("-ForPublication || exit /b 1"), script.index("az storage blob upload"))

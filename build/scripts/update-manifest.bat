@@ -133,9 +133,6 @@ call "%MANIFEST_POWERSHELL%" -NoProfile -Command ^
   "if ($macZipName -and $macSha) {" ^
   "  $manifest['macZipUrl']='https://shalestorage.z13.web.core.windows.net/' + $macZipName;" ^
   "  $manifest['macSha256']=$macSha.ToLower();" ^
-  "} else {" ^
-  "  if ($existing -and $existing.PSObject.Properties['macZipUrl']) { $manifest['macZipUrl']=$existing.macZipUrl }" ^
-  "  if ($existing -and $existing.PSObject.Properties['macSha256']) { $manifest['macSha256']=$existing.macSha256 }" ^
   "}" ^
   "$manifest | ConvertTo-Json -Depth 5 | Set-Content $manifestPath -Encoding UTF8" || exit /b 1
 
