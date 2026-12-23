@@ -29,6 +29,9 @@ final class UserManagementTablePresentationTest {
             BorderPane root = assertInstanceOf(BorderPane.class, pane.node());
             TableView<?> table = field(pane, "userManagementTable");
             FlowPane toolbar = field(pane, "actionToolbar");
+            // Buttons need their CSS skins before the existing wrapping check can measure them.
+            new javafx.scene.Scene(root);
+            root.applyCss();
 
             assertAll(
                     () -> assertSame(table, root.getCenter(), "only the table should own the flexible center"),
