@@ -8,7 +8,8 @@ import com.shale.data.service.adapter.CaseServiceAdapter;
 
 /** Opt-in test for the two synthetic acceptance tenants only. */
 public class ParticipantAcceptance {
-    private static final String DATABASE = Boolean.getBoolean("participant.stage320")
+    private static final String DATABASE = "catalog".equals(System.getProperty("participant.fixture"))
+            ? "ShaleDev_Participants_Catalog2037" : Boolean.getBoolean("participant.stage320")
             ? "ShaleDev_Participants_Stage320" : "ShaleDev_Participants";
     static final Context X=new Context(1,1,1);
     static Connection open(int tenant,int actor) {
@@ -183,7 +184,42 @@ public class ParticipantAcceptance {
         System.out.println("Archived directory, Caller, history and affiliation checks passed");
     }
 
+    /** Read-only checks against the isolated seven-mapping catalog replay. */
+    static void catalogReplay() {
+        var tenant = service(1,1).partyCatalog(1,1);
+        var other = service(2,7).partyCatalog(2,7);
+        var carrier = tenant.roles().values().stream().filter(r -> "Test B".equals(r.name()))
+                .findFirst().orElseThrow();
+        var provider = tenant.roles().values().stream().filter(r -> "Test A".equals(r.name()))
+                .findFirst().orElseThrow();
+        check("insurance_carrier".equals(carrier.key()) && carrier.active() && carrier.organizations()
+                && !carrier.contacts() && "Insurer".equals(carrier.description()),"carrier scope and customization");
+        check(provider.key()==null && provider.active() && "Custom service".equals(provider.description()),
+                "custom role preserved");
+        for (var kind : Kind.values()) {
+            var choices=tenant.choices(kind,List.of(),"");
+            check(choices.stream().anyMatch(r -> r.id()==provider.id()),"custom provider missing");
+            check(choices.stream().anyMatch(r -> "treating_provider".equals(r.key())),
+                    "separate treating provider missing");
+            var carriers=choices.stream().filter(r -> "insurance_carrier".equals(r.key())).toList();
+            check(carriers.equals(kind==Kind.ORGANIZATION ? List.of(carrier) : List.of()),"carrier duplication");
+        }
+        for (var key : List.of("judge","expert","employer","witness","court","other","insurance_carrier")) {
+            check(tenant.effectiveRoles().stream().map(tenant.roles()::get)
+                    .filter(r -> key.equals(r.key())).count()==1,"tenant overlay "+key);
+            check(other.effectiveRoles().stream().map(other.roles()::get)
+                    .filter(r -> key.equals(r.key())).count()==1,"global fallback "+key);
+        }
+        check(!other.roles().containsKey(carrier.id()) && !other.roles().containsKey(provider.id()),"foreign definitions");
+        var legacy=new CaseDao(() -> open(1,1)).listPartyRoles();
+        check(legacy.stream().filter(r -> "insurance_carrier".equals(r.systemKey())).count()==1
+                && legacy.stream().anyMatch(r -> r.id()==carrier.id())
+                && legacy.stream().anyMatch(r -> r.id()==provider.id() && r.systemKey()==null),"legacy role picker");
+        System.out.println("Scoped carrier, custom provider and effective catalog checks passed");
+    }
+
     public static void main(String[] args)throws Exception{
+        if ("catalog".equals(System.getProperty("participant.fixture"))) { catalogReplay(); return; }
         if(args.length>0 && args[0].equals("replay")){replay();return;}
         if(args.length>0 && args[0].equals("race")){concurrency();return;}
         var before=contact();

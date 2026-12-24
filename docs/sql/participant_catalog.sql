@@ -94,6 +94,9 @@ BEGIN TRY
  FROM dbo.PartyRoles r LEFT JOIN #RolesToSeed s ON s.SemanticKey=r.SystemKey WHERE r.ParticipantOrder IS NULL;
  UPDATE d SET ParticipantOrder=COALESCE(s.DisplayOrder,1000),ParticipantColor=COALESCE(s.Color,''#64748B'')
  FROM dbo.PartySides d LEFT JOIN #SidesToSeed s ON s.SemanticKey=d.SystemKey WHERE d.ParticipantOrder IS NULL;
+ IF EXISTS(SELECT 1 FROM dbo.PartyRoles WHERE SystemKey=''insurance_carrier''
+    AND (AllowsContact<>0 OR AllowsOrganization<>1))
+  THROW 51206,''Review incompatible carrier applicability.'',1;
  IF OBJECT_ID(N''dbo.CK_PartyRoles_Applicable'',N''C'') IS NULL
   ALTER TABLE dbo.PartyRoles WITH CHECK ADD CONSTRAINT CK_PartyRoles_Applicable
     CHECK(ParticipantActive=0 OR AllowsContact=1 OR AllowsOrganization=1);

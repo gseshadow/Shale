@@ -6,7 +6,19 @@ Use the [revision 2 sequence](participant-revision-2.md). During step 5 put only
 
 Two rows may share an assignment only for the same tenant, case, contact, scoped Caller role ID and resolved affiliation with one explicit true and one explicit false primary flag. The existing note, dependency, scope and identity checks still apply. A missing side resolves to Unspecified. A mismatch requires review. The canonical row retains the sole nonblank note, breaking ties by ID. Both source flags and payloads remain on their original rows and in the ledger. Neither flag becomes a user-editable control. Each source gets one CASE_PARTY update and the assignment gets one CASE_PARTY_ASSIGNMENT addition in the existing transaction and audit schema. No new audit fields or sensitive payloads.
 
-Use [the narrow role lookup](sql/participant_role_inventory.sql) only on the verified encrypted inventory connection. Keep results private. The mapping allowlist in participant_role_mapping.sql covers judge, expert, employer, witness, court and other. Verify meaning, owner, prior key and actor before supplying mappings. Retain unmapped custom IDs including existing references. Do not infer keys from display text.
+Use [the narrow role lookup](sql/participant_role_inventory.sql) only on the verified encrypted inventory connection. Keep results private. The mapping allowlist in participant_role_mapping.sql covers judge, expert, employer, witness, court, other and insurance_carrier. Verify meaning, owner, prior key and actor before supplying mappings. Retain unmapped custom IDs including existing references. Do not infer keys from display text.
+
+### Final catalog decisions
+
+In the private owner batch at the mapping marker, supply the six existing approved records unchanged. Add the approved tenant Carrier ID to @approved with its actual owner, verified same-tenant actor, NULL prior key and insurance_carrier. Put the approved active unkeyed Provider ID, owner and frozen count of all original references in @keepCustom. Keep these inputs outside version control. Do not select by label, remap Provider, or substitute Treating Provider. Require seven mapping events on a clean rehearsal and zero additional events on repeat. A changed owner, prior key, disabled definition, contact-linked Carrier, conflicting key or changed custom reference total requires review.
+
+An insurance carrier is the underwriting organization. Select it for an organization, with its representatives linked under appropriate contact roles. The tenant definition shadows the global definition for the same key. Retain both underlying IDs for historical resolution. Provider remains selectable as a separate active custom definition. Compare every frozen link by original ID and role ID against the ledger, including deleted cases, before authorizing traffic.
+
+### Seven-mapping replay
+
+The earlier six-mapping rehearsal below is historical. The expanded synthetic fixture uses the same two-tenant restore and Caller pairs. In a fresh Catalog2037 copy, use unkeyed Test B (description Insurer, zero references) as the tenant carrier and Test A (description Custom service) as the retained role. Seed 177 Test A links including 15 deleted-case links and 52 primary flags. Retarget only disposable database guards in private fixture copies. Repeat mapping, catalog seeding and conversion. The expected total increases by one mapping event to 10,632. The remaining reconciliation counts are unchanged.
+
+Run build/participant-replay-check.sql after certification and before application writes. With the isolated SQL Express runtime login and test classpath described below, run ParticipantAcceptance with JVM option -Dparticipant.fixture=catalog. This mode is read-only and checks tenant overrides, global fallback, typed choices, legacy picker visibility and unkeyed custom identity. The native run passed with 162 current assignments and 15 untouched historical references for the custom definition. Repeat passes wrote no additional mapping events.
 
 ## Requirements and test impact
 
