@@ -25,5 +25,23 @@ IF (SELECT COUNT(*) FROM (
  GROUP BY m.ShaleClientId,m.CaseId,m.CanonicalId,m.AssignmentId
  HAVING COUNT(*)=2 AND SUM(CONVERT(int,m.OriginalFlag))=1 AND COUNT(m.OriginalFlag)=2
  ) pairs)<>2 THROW 51994,'Expected two consolidated Caller pairs with preserved flags.',1;
+-- Count what role-sensitive consumers see, excluding deferred cases and roleless rows.
+IF (SELECT COUNT_BIG(*) FROM dbo.EffectiveCasePartyRoles e JOIN dbo.Cases c ON c.Id=e.CaseId
+ WHERE ISNULL(c.IsDeleted,0)=0 AND e.PartyRoleId IS NOT NULL)<>3318
+ OR EXISTS(SELECT a.CasePartyId,a.PartyRoleId FROM dbo.CasePartyAssignments a
+  WHERE a.RemovedAtUtc IS NULL
+  EXCEPT SELECT e.Id,e.PartyRoleId FROM dbo.EffectiveCasePartyRoles e JOIN dbo.Cases c ON c.Id=e.CaseId
+  WHERE ISNULL(c.IsDeleted,0)=0)
+ THROW 51997,'Effective role projection differs from active assignments.',1;
+IF (SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE Source='ParticipantV2'
+ AND EntityType='CASE_PARTY_ASSIGNMENT' AND Action='ADDED')<>3318
+ OR (SELECT COUNT(*) FROM dbo.EntityActionAuditLog WHERE Source='ParticipantV2'
+ AND EntityType='CASE_PARTY' AND Action='UPDATED')<>3320
+ THROW 51998,'Source or assignment audit cardinality changed.',1;
+IF (SELECT COUNT(*) FROM dbo.CaseParties p JOIN dbo.Cases c ON c.Id=p.CaseId
+ LEFT JOIN dbo.Contacts x ON x.Id=p.ContactId LEFT JOIN dbo.Organizations o ON o.Id=p.OrganizationId
+ WHERE ISNULL(c.IsDeleted,0)=0 AND (x.IsDeleted=1 OR o.IsDeleted=1))<>16
+ THROW 51999,'Archived identity count changed.',1;
+
 IF EXISTS(SELECT 1 FROM dbo.ParticipantExceptions) THROW 51993,'Unresolved source or audit difference.',1;
 SELECT 'Synthetic reconciliation passed' Result;

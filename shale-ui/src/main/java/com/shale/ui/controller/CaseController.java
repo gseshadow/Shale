@@ -5757,8 +5757,8 @@ public class CaseController {
 		CaseDao.UserRow currentValue = currentOverview == null ? null : resolveResponsibleAttorneySelection(
 				currentOverview.getResponsibleAttorneyUserId(), currentOverview.getResponsibleAttorney(),
 				currentOverview.getResponsibleAttorneyColor(), eligibleAttorneys);
-		showUserCardChoice("Edit Responsible Attorney", "Responsible Attorney", currentValue, eligibleAttorneys, false,
-				null, changeResponsibleAttorneyButton).ifPresent(v -> saveResponsibleAttorneyField(v.id()));
+		showUserCardChoice("Edit Responsible Attorney", "Responsible Attorney", currentValue, eligibleAttorneys, currentValue != null,
+				() -> saveResponsibleAttorneyField(null), changeResponsibleAttorneyButton).ifPresent(v -> saveResponsibleAttorneyField(v.id()));
 	}
 
 	static CaseDao.UserRow resolveResponsibleAttorneySelection(Integer currentUserId, String displayName, String color,
@@ -5973,7 +5973,7 @@ public class CaseController {
 		}, "case-practice-area-field-save-" + activeCaseId).start();
 	}
 
-	private void saveResponsibleAttorneyField(int userId) {
+	private void saveResponsibleAttorneyField(Integer userId) {
 		long activeCaseId = caseId.longValue();
 		setBusy(true);
 		new Thread(() ->
@@ -9611,7 +9611,7 @@ public class CaseController {
 			String oldAttorneyDisplayName,
 			Integer newAttorneyUserId,
 			String newAttorneyDisplayName) {
-		if (caseDao == null || tenantId == null || tenantId <= 0 || newAttorneyUserId == null)
+		if (caseDao == null || tenantId == null || tenantId <= 0)
 			return;
 		if (Objects.equals(oldAttorneyUserId, newAttorneyUserId))
 			return;

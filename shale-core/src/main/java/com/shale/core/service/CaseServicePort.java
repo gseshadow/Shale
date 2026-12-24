@@ -385,8 +385,9 @@ public interface CaseServicePort {
             java.util.Objects.requireNonNull(responsibility);
             if (tenantId <= 0 || actorUserId <= 0 || caseId <= 0 || (userId != null && userId <= 0))
                 throw new IllegalArgumentException("Invalid responsibility context.");
-            if (userId == null && responsibility == PrimaryResponsibility.RESPONSIBLE_ATTORNEY)
-                throw new IllegalArgumentException("Choose a Responsible Attorney.");
+            if (userId == null && responsibility == PrimaryResponsibility.RESPONSIBLE_ATTORNEY
+                    && (expectedUserId == null || expectedUserId <= 0))
+                throw new IllegalArgumentException("Choose an attorney or reload the current assignment before clearing it.");
         }
     }
     default void changePrimary(PrimaryChange change) { throw unsupportedCaseLinkOperation("changePrimary"); }

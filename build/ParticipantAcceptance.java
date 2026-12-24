@@ -8,13 +8,15 @@ import com.shale.data.service.adapter.CaseServiceAdapter;
 
 /** Opt-in test for the two synthetic acceptance tenants only. */
 public class ParticipantAcceptance {
+    private static final String DATABASE = Boolean.getBoolean("participant.stage320")
+            ? "ShaleDev_Participants_Stage320" : "ShaleDev_Participants";
     static final Context X=new Context(1,1,1);
     static Connection open(int tenant,int actor) {
         try {
-            var c=DriverManager.getConnection("jdbc:sqlserver://127.0.0.1:51433;databaseName=ShaleDev_Participants;encrypt=true;trustServerCertificate=true;loginTimeout=5",
+            var c=DriverManager.getConnection("jdbc:sqlserver://127.0.0.1:51433;databaseName="+DATABASE+";encrypt=true;trustServerCertificate=true;loginTimeout=5",
                 "ShaleDev_Participants_runtime",Objects.requireNonNull(System.getenv("PARTICIPANT_TEST_PASSWORD")));
             try(var p=c.createStatement()) {
-                p.execute("IF DB_NAME()<>'ShaleDev_Participants' OR USER_NAME()<>'shale_runtime' OR SERVERPROPERTY('InstanceName')<>'SQLEXPRESS' OR IS_MEMBER('db_owner')<>0 THROW 51999,'Unexpected identity',1;");
+                p.execute("IF DB_NAME()<>'"+DATABASE+"' OR USER_NAME()<>'shale_runtime' OR SERVERPROPERTY('InstanceName')<>'SQLEXPRESS' OR IS_MEMBER('db_owner')<>0 THROW 51999,'Unexpected identity',1;");
                 p.execute("EXEC sys.sp_set_session_context N'ShaleClientId',"+tenant+";EXEC sys.sp_set_session_context N'PrincipalUserId',"+actor);
                 try(var r=p.executeQuery("SELECT 1 FROM dbo.Cases WHERE Id="+tenant+" AND CaseNumber='DEV-"+(tenant==1?"cedar":"lumen")+"-001'")){
                     check(r.next(),"fixture");
@@ -125,7 +127,64 @@ public class ParticipantAcceptance {
         }
         System.out.println("primary audit rollback passed");
     }
+    /** Optional full-volume replay fixture. Run before directory quick-create tests. */
+    static void replay() {
+        check(Boolean.getBoolean("participant.stage320"),"Use the dedicated synthetic staging database");
+        var dao = new CaseDao(() -> open(1,1));
+        var side = contact().value().defaultId();
+        for (var kind : List.of(Kind.CONTACT, Kind.ORGANIZATION)) {
+            int caseId = kind == Kind.CONTACT ? 4 : 3;
+            var archived = new Entity(kind,3);
+            var row = api.participants(new Context(1,1,caseId)).stream()
+                    .filter(e -> e.value().entity().equals(archived)).findFirst().orElseThrow();
+            check(!row.removed() && row.value().roles().size()==2,"archived links");
+            check(dao.listCaseParties(caseId).stream().anyMatch(p -> p.getId()==row.id()
+                    && p.getDisplayName()!=null && p.getDisplayName().toLowerCase(Locale.ROOT).contains("archived")),"archived identity");
+            try {
+                api.changeParticipant(new Change(X,Operation.ADD,0,0,
+                        new Participation(archived,side,List.of(),null)));
+                throw new AssertionError("Archived entry accepted");
+            } catch (IllegalArgumentException expected) {
+                check(expected.getMessage().contains("unavailable"),"unexpected archive rejection");
+            }
+        }
+        var dual = api.listCaseTeamMemberships(1,1,3).stream()
+                .filter(m -> m.holdsAttorney() && m.holdsAssistant()).findFirst().orElseThrow();
+        var attorney = PrimaryResponsibility.RESPONSIBLE_ATTORNEY;
+        api.changePrimary(new PrimaryChange(1,1,3,attorney,null,dual.userId()));
+        try {
+            var retained = api.listCaseTeamMemberships(1,1,3).stream()
+                    .filter(m -> m.membershipId()==dual.membershipId()).findFirst().orElseThrow();
+            check(!retained.holdsAttorney() && retained.holdsAssistant(),"independent attorney clear");
+            for (String key : List.of("attorney","legal_assistant"))
+                check(retained.roles().stream().anyMatch(r -> key.equals(r.systemKey())
+                        && !r.assignmentDeleted()),"lost ordinary role "+key);
+        } finally {
+            api.changePrimary(new PrimaryChange(1,1,3,attorney,dual.userId(),null));
+        }
+        var callers = service(2,7).participants(new Context(2,7,2));
+        check(callers.size()==1 && callers.getFirst().value().roles().size()==1
+                && callers.getFirst().value().roles().getFirst().roleId()==3,"Caller consolidated");
+        check(new CaseDao(() -> open(2,7)).listCaseParties(2,true).size()==1,"no restorable donor");
+        var original=contact().value();
+        var other=api.partyCatalog(1,1).sides().values().stream()
+                .filter(s -> s.id()!=side && s.active()).findFirst().orElseThrow().id();
+        var role=original.roles().getFirst().roleId();
+        try {
+            update(contact(),Operation.EDIT,new Participation(original.entity(),side,
+                    List.of(new Assignment(role,side)),"explicit"));
+            check(Objects.equals(contact().value().roles().getFirst().overrideId(),side),"equal override");
+            update(contact(),Operation.EDIT,new Participation(original.entity(),other,
+                    contact().value().roles(),"changed"));
+            check(contact().value().roles().getFirst().effective(other)==side,"override retained");
+        } finally {
+            update(contact(),Operation.EDIT,original);
+        }
+        System.out.println("Archived directory, Caller, history and affiliation checks passed");
+    }
+
     public static void main(String[] args)throws Exception{
+        if(args.length>0 && args[0].equals("replay")){replay();return;}
         if(args.length>0 && args[0].equals("race")){concurrency();return;}
         var before=contact();
         if(args.length>0 && args[0].equals("rollback")){
