@@ -13,7 +13,7 @@ final class CaseLinkSharesPhase534CasePartiesTest {
     @Test
     void caseContactSuggestionsUseCasePartiesNotLegacyCaseContacts() throws Exception {
         String method = methodSource();
-        assertTrue(method.contains("FROM dbo.CaseParties cp"));
+        assertTrue(method.contains("FROM dbo.ActiveCaseParties cp"));
         assertFalse(method.contains("dbo.CaseContacts"));
         assertTrue(method.contains("JOIN dbo.Cases c ON c.Id = cp.CaseId"));
         assertTrue(method.contains("JOIN dbo.Contacts ct ON ct.Id = cp.ContactId"));

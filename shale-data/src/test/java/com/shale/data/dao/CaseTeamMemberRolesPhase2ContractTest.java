@@ -35,19 +35,19 @@ class CaseTeamMemberRolesPhase2ContractTest {
 
 	@Test void daoSupportsZeroOneManyRestoreHistoricalReadsAndIndependentRemoval()throws Exception{
 		String java=read("shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java");
-		assertTrue(java.contains("cu.RoleId,cu.IsPrimary,cu.RowVer"),"membership read must not require a role join");
+		assertTrue(java.contains("cu.RoleId,cu.HoldsAttorney,cu.HoldsAssistant,cu.RowVer"),"membership read must not require a role join");
 		assertTrue(java.contains("a.IsDeleted,a.CreatedAt"),"historical assignments including inactive definitions must remain readable");
 		assertTrue(java.contains("SET IsDeleted=0,DeletedAt=NULL"),"reassignment must restore a removed assignment");
 		assertTrue(java.contains("Role assignment changed or was removed."),"RowVer conflicts need an actionable result");
-		assertTrue(java.contains("UPDATE dbo.CaseUsers SET RoleId=NULL"),"removing the represented compatibility role must preserve membership");
+		assertFalse(java.contains("UPDATE dbo.CaseUsers SET RoleId=NULL"),"removing the represented compatibility role must preserve membership");
 	}
 
 	@Test void responsibleAttorneyUsesProtectedKeyAndAtomicReplacement()throws Exception{
 		String java=read("shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java");
 		assertTrue(java.contains("RESPONSIBLE_ATTORNEY = \"responsible_attorney\""));
-		assertTrue(java.contains("clearResponsible(c"));
+		assertTrue(java.contains("validateStaged(c,x)"));
 		assertTrue(java.contains("sys.sp_getapplock"),"case-scoped transaction lock must serialize responsible replacement");
-		assertTrue(java.contains("CaseUserId<>?"),"replacement must preserve the selected member while removing the former assignment");
+		assertTrue(java.contains("old!=target"),"replacement must preserve the selected member while removing the former assignment");
 		assertTrue(java.contains("RESPONSIBLE_ATTORNEY_CHANGED"));
 	}
 
@@ -60,12 +60,11 @@ class CaseTeamMemberRolesPhase2ContractTest {
 		assertTrue(allow.contains("OR [EntityType]=''CASE_TEAM_MEMBER_ROLE''"),"allowlist successor must use the canonical OR-chain extension");
 	}
 
-	@Test void legacyArrowEditorDualWritePreservesRolesItCannotDisplay()throws Exception{
-		String java=read("shale-data/src/main/java/com/shale/data/dao/CaseDao.java");
-		assertTrue(java.contains("INTO #PreservedCaseTeamRoles"));
-		assertTrue(java.contains("d.LegacyRoleId IS NULL OR cu.RoleId IS NULL OR d.LegacyRoleId<>cu.RoleId"));
-		assertTrue(java.contains("JOIN dbo.CaseTeamRoleDefinitions d ON d.ShaleClientId IS NULL AND d.LegacyRoleId=cu.RoleId"));
-		assertTrue(java.contains("FROM #PreservedCaseTeamRoles p JOIN dbo.CaseUsers"));
+	@Test void legacyArrowEditorCannotRebuildMembershipsDuringOverviewSave()throws Exception{
+        String dao=read("shale-data/src/main/java/com/shale/data/dao/CaseDao.java");
+        assertTrue(!dao.contains("replaceCaseTeamAssignments"),"Overview must never physically replace the team");
+        String team=read("shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java");
+        assertTrue(team.contains("verifySnapshot(c,x)"),"Stale team saves must fail before any mutation");
 	}
 
 	@Test void phase3CompleteTeamSaveIsOneTransactionWithConcurrencyAuditAndCompatibility()throws Exception{
@@ -75,8 +74,16 @@ class CaseTeamMemberRolesPhase2ContractTest {
 		assertTrue(java.contains("Arrays.equals(current,desired.membershipRowVer())"),"baseline membership RowVer must be validated");
 		assertTrue(java.contains("reconcileRoles(c,x,memberId"));
 		assertTrue(java.contains("event(c,x.tenantId(),x.actorUserId(),CASE_TEAM_MEMBER_ROLE"));
-		assertTrue(java.contains("syncLegacyOnAssign"),"legacy compatibility must remain conservative");
+		assertFalse(java.contains("syncLegacyOnAssign"),"legacy compatibility must remain conservative");
 		String adapter=read("shale-data/src/main/java/com/shale/data/service/adapter/CaseServiceAdapter.java");
 		assertTrue(adapter.contains("updateCaseTeam(CaseTeamUpdateCommand c){return requireCaseTeamMembershipDao().updateTeam(c);}"),"production service adapter must delegate the aggregate operation to its DAO");
 	}
+
+    @Test void primaryServiceDelegatesAndValidatesStableRoleMappings() throws Exception {
+        String adapter=read("shale-data/src/main/java/com/shale/data/service/adapter/CaseServiceAdapter.java");
+        assertTrue(adapter.contains("requireCaseTeamMembershipDao().changePrimary(change)"),"Dedicated controls must reach the transactional DAO");
+        assertTrue("attorney".equals(CaseTeamMembershipDao.requiredKey(4)));
+        assertTrue("legal_assistant".equals(CaseTeamMembershipDao.requiredKey(11)));
+        assertTrue(CaseTeamMembershipDao.requiredKey(7)==null,"Ordinary attorneys are not primary");
+    }
 }

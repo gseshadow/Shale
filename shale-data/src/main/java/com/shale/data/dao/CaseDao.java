@@ -59,7 +59,7 @@ public final class CaseDao {
 	private static final Logger LOG = Logger.getLogger(CaseDao.class.getName());
 	private static final org.slf4j.Logger PERF_LOG = org.slf4j.LoggerFactory.getLogger(CaseDao.class);
 	private static final String CASES_TABLE = "Cases";
-	private static final String CASE_USERS_TABLE = "CaseUsers";
+	private static final String CASE_USERS_TABLE = "ActiveCaseUsers";
 	private static final String USERS_TABLE = "Users";
 
 	public static final String LIFECYCLE_KEY_ACCEPTED = "accepted";
@@ -333,14 +333,11 @@ public final class CaseDao {
 	) {
 	}
 
-	public record PartyRoleRow(
-			long id,
-			String name,
-			String systemKey
-	) {
-	}
+	public record PartyRoleRow(long id,String name,String systemKey,String color,boolean contacts,boolean organizations) {
+        public PartyRoleRow(long id,String name,String systemKey) { this(id,name,systemKey,"#64748B",true,true); }
+    }
 
-	public record PartySideRow(
+    public record PartySideRow(
 			Long id,
 			String name,
 			String systemKey
@@ -515,9 +512,9 @@ public final class CaseDao {
 			OUTER APPLY (SELECT TOP(1) s.Name FROM dbo.CaseStatuses cs JOIN dbo.Statuses s ON s.Id=cs.StatusId
 			 WHERE cs.CaseId=c.Id ORDER BY CASE WHEN cs.IsPrimary=1 THEN 0 ELSE 1 END,cs.UpdatedAt DESC,cs.Id DESC) status_row
 			OUTER APPLY (SELECT TOP(1) LTRIM(RTRIM(CONCAT(ct.FirstName,' ',ct.LastName))) ClientName
-			 FROM dbo.CaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId JOIN dbo.Contacts ct ON ct.Id=cp.ContactId
+			 FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId JOIN dbo.Contacts ct ON ct.Id=cp.ContactId
 			 WHERE cp.CaseId=c.Id AND ct.ShaleClientId=c.ShaleClientId AND ISNULL(ct.IsDeleted,0)=0
-			 AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,pr.Name))))='party'
+			 AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,''))))='party'
 			 AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side,''))))='represented'
 			 ORDER BY CASE WHEN ISNULL(cp.IsPrimary,0)=1 THEN 0 ELSE 1 END,cp.Id) client_row
 			OUTER APPLY (SELECT TOP(1) CAST(cd.StartsAt AS date) IntakeDate FROM dbo.CaseDates cd
@@ -562,7 +559,8 @@ public final class CaseDao {
 			ensureCaseParty(con,existingCaseId,clientId,PARTY_ROLE_NAME_PARTY,now,request.shaleClientId());
 			ensureCaseParty(con,existingCaseId,callerId,PARTY_ROLE_NAME_CALLER,now,request.shaleClientId());
 			for(NewIntakePendingParty pending:request.pendingParties()==null?List.<NewIntakePendingParty>of():request.pendingParties()) addPendingPartyForMerge(con,existingCaseId,request,pending,now);
-			normalizeCasePartyRelationshipPrimaries(con,existingCaseId,request.shaleClientId());
+            new PartyAssignmentDao(db).adoptUnique(con,new com.shale.core.service.PartyAssignments.Context(
+                    request.shaleClientId(),requirePrincipalUserId(con),existingCaseId));
 			int createdDates=0; for(ConfiguredDateValue date:dates) if(!hasActiveCaseDate(con,existingCaseId,date.caseDateTypeId(),request.shaleClientId())) {
 				long id=insertConfiguredCaseDate(con,request,existingCaseId,date,intakeTypeId); auditCreatedCaseDate(con,request,existingCaseId,id,date,intakeTypeId);
 				fieldConfirmationDao.evaluateCaseDate(con,request.shaleClientId(),request.createdByUserId(),id,date.caseDateTypeId(),1); createdDates++; }
@@ -591,7 +589,7 @@ public final class CaseDao {
 	}
 
 	private int mergeRoleContact(Connection con,long caseId,NewIntakeCreateRequest r,String role,String first,String last,LocalDate dob,String condition,boolean deceased,boolean client,String phone,String email,String address,Timestamp now)throws SQLException{
-		List<Integer> ids=new ArrayList<>(); try(PreparedStatement ps=con.prepareStatement("SELECT cp.ContactId FROM dbo.CaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId JOIN dbo.Contacts ct ON ct.Id=cp.ContactId WHERE cp.CaseId=? AND ct.ShaleClientId=? AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,pr.Name))))=? ORDER BY CASE WHEN ISNULL(cp.IsPrimary,0)=1 THEN 0 ELSE 1 END,cp.Id")){
+		List<Integer> ids=new ArrayList<>(); try(PreparedStatement ps=con.prepareStatement("SELECT cp.ContactId FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId JOIN dbo.Contacts ct ON ct.Id=cp.ContactId WHERE cp.CaseId=? AND ct.ShaleClientId=? AND ISNULL(ct.IsDeleted,0)=0 AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,''))))=? ORDER BY CASE WHEN ISNULL(cp.IsPrimary,0)=1 THEN 0 ELSE 1 END,cp.Id")){
 			ps.setLong(1,caseId);ps.setInt(2,r.shaleClientId());ps.setString(3,role);try(ResultSet rs=ps.executeQuery()){while(rs.next())ids.add(rs.getInt(1));}}
 		int id;if(ids.size()==1){id=ids.getFirst();fillBlankContactScalars(con,id,r,first,last,dob,condition);insertMissingContactPoints(con,r,id,phone,email,address);}else{id=insertContact(con,buildFullName(first,last),first,last,dob,condition,deceased,client,r.shaleClientId(),now);insertIntakeContactPoints(con,r,id,phone,email,address);} return id;
 	}
@@ -615,7 +613,7 @@ public final class CaseDao {
     }
 
 	private static boolean hasActiveCaseDate(Connection con,long caseId,int type,int tenant)throws SQLException{try(PreparedStatement ps=con.prepareStatement("SELECT 1 FROM dbo.CaseDates WHERE CaseId=? AND CaseDateTypeId=? AND ShaleClientId=? AND IsDeleted=0")){ps.setLong(1,caseId);ps.setInt(2,type);ps.setInt(3,tenant);try(ResultSet rs=ps.executeQuery()){return rs.next();}}}
-	private void ensureCaseParty(Connection con,long caseId,int contact,String role,Timestamp now,int tenant)throws SQLException{try(PreparedStatement ps=con.prepareStatement("SELECT 1 FROM dbo.CaseParties cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId WHERE cp.CaseId=? AND cp.ContactId=? AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,pr.Name))))=?")){ps.setLong(1,caseId);ps.setInt(2,contact);ps.setString(3,role);try(ResultSet rs=ps.executeQuery()){if(rs.next())return;}}insertCaseParty(con,caseId,contact,role,PARTY_SIDE_KEY_REPRESENTED,true,now,tenant);}
+	private void ensureCaseParty(Connection con,long caseId,int contact,String role,Timestamp now,int tenant)throws SQLException{try(PreparedStatement ps=con.prepareStatement("SELECT 1 FROM dbo.EffectiveCasePartyRoles cp JOIN dbo.PartyRoles pr ON pr.Id=cp.PartyRoleId WHERE cp.CaseId=? AND cp.ContactId=? AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey,''))))=?")){ps.setLong(1,caseId);ps.setInt(2,contact);ps.setString(3,role);try(ResultSet rs=ps.executeQuery()){if(rs.next())return;}}insertCaseParty(con,caseId,contact,role,PARTY_SIDE_KEY_REPRESENTED,true,now,tenant);}
 
 	public NewIntakeCreateResult createIntake(NewIntakeCreateRequest request) {
         validateIntakeContactValues(request);
@@ -709,7 +707,8 @@ public final class CaseDao {
 						request.shaleClientId(),
 						now);
 			}
-			normalizeCasePartyRelationshipPrimaries(con, caseId, request.shaleClientId());
+            new PartyAssignmentDao(db).adoptUnique(con,new com.shale.core.service.PartyAssignments.Context(
+                    request.shaleClientId(),requirePrincipalUserId(con),caseId));
 			System.out.println("[IntakeCreate] party primary normalization completed caseId=" + caseId);
 			insertCaseStatus(con, caseId, request.statusId(), now);
 			for (ConfiguredDateValue date : configuredDates) {
@@ -1247,46 +1246,13 @@ public final class CaseDao {
 		Long partyRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, roleSystemKey);
 		if (partyRoleId == null)
 			throw new RuntimeException("Failed to create case party (role=" + roleSystemKey + ").");
-		String sql = """
-				INSERT INTO dbo.CaseParties (
-				  CaseId,
-				  ContactId,
-				  OrganizationId,
-				  PartyRoleId,
-				  Side,
-				  IsPrimary,
-				  Notes,
-				  CreatedAt,
-				  UpdatedAt
-				)
-				SELECT
-				  ?, ?, NULL, ?, ?, ?, NULL, ?, ?
-				WHERE EXISTS (
-				    SELECT 1
-				    FROM dbo.Contacts ct
-				    WHERE ct.Id = ?
-				      AND ct.ShaleClientId = ?
-				      AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				  );
-				""";
+		new PartyAssignmentDao(db).attach(con,new com.shale.core.service.PartyAssignments.Context(
+                shaleClientId,requirePrincipalUserId(con),caseId),
+                new com.shale.core.service.PartyAssignments.Entity(com.shale.core.service.PartyAssignments.Kind.CONTACT,contactId),
+                partyRoleId,side,null,primary);
+    }
 
-		try (PreparedStatement ps = con.prepareStatement(sql)) {
-			ps.setLong(1, caseId);
-			ps.setInt(2, contactId);
-			ps.setLong(3, partyRoleId.longValue());
-			ps.setString(4, side);
-			ps.setBoolean(5, primary);
-			ps.setTimestamp(6, now);
-			ps.setTimestamp(7, now);
-			ps.setInt(8, contactId);
-			ps.setInt(9, shaleClientId);
-			int rows = ps.executeUpdate();
-			if (rows != 1)
-				throw new RuntimeException("Failed to create case party (role=" + roleSystemKey + ").");
-		}
-	}
-
-	private void insertCaseStatus(Connection con, long caseId, int statusId, Timestamp now) throws SQLException {
+    private void insertCaseStatus(Connection con, long caseId, int statusId, Timestamp now) throws SQLException {
 		String sql = """
 				INSERT INTO dbo.CaseStatuses (
 				  CaseId,
@@ -1340,7 +1306,10 @@ public final class CaseDao {
 		}
 		Timestamp now = Timestamp.valueOf(LocalDateTime.now(java.time.Clock.systemUTC()));
 		insertCaseStatus(con,id,statusId,now);
-		insertResponsibleAttorney(con,id,command.responsibleAttorneyUserId(),now);
+		new CaseTeamMembershipDao(db).changePrimary(con, new com.shale.core.service.CaseServicePort.PrimaryChange(
+                command.shaleClientId(), command.actorUserId(), id,
+                com.shale.core.service.CaseServicePort.PrimaryResponsibility.RESPONSIBLE_ATTORNEY,
+                command.responsibleAttorneyUserId(), null));
 		return id;
 	}
 
@@ -1364,19 +1333,6 @@ public final class CaseDao {
 			throw new IllegalArgumentException("Case status is invalid for this tenant.");
 	}
 
-	private void insertResponsibleAttorney(Connection con, long caseId, int userId, Timestamp now) throws SQLException {
-		try (PreparedStatement ps = con.prepareStatement("""
-				INSERT INTO dbo.CaseUsers (CaseId, UserId, RoleId, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				VALUES (?, ?, ?, 1, NULL, ?, ?);
-				""")) {
-			ps.setLong(1, caseId);
-			ps.setInt(2, userId);
-			ps.setInt(3, ROLE_RESPONSIBLE_ATTORNEY);
-			ps.setTimestamp(4, now);
-			ps.setTimestamp(5, now);
-			ps.executeUpdate();
-		}
-	}
 
 	private static String buildFullName(String firstName, String lastName) {
 		String first = firstName == null ? "" : firstName.trim();
@@ -1435,11 +1391,11 @@ public final class CaseDao {
 					FROM dbo.Cases c
 					OUTER APPLY (
 					  SELECT TOP (1) cu.UserId
-					  FROM dbo.CaseUsers cu
+					  FROM dbo.CasePrimaryResponsibilities cu
 					  WHERE cu.CaseId = c.Id
 					    AND cu.RoleId = ?
 					    AND cu.IsPrimary = 1
-					    AND ISNULL(cu.IsDeleted, 0) = 0
+					    AND cu.ShaleClientId = c.ShaleClientId
 					  ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 					) ra
 					LEFT JOIN dbo.Users u ON u.id = ra.UserId
@@ -1650,7 +1606,7 @@ public final class CaseDao {
 					      WHEN NULLIF(LTRIM(RTRIM(COALESCE(ct.FirstName, ''))), '') IS NOT NULL OR NULLIF(LTRIM(RTRIM(COALESCE(ct.LastName, ''))), '') IS NOT NULL
 					      THEN LTRIM(RTRIM(COALESCE(ct.FirstName, '') + CASE WHEN COALESCE(ct.FirstName, '') = '' OR COALESCE(ct.LastName, '') = '' THEN '' ELSE ' ' END + COALESCE(ct.LastName, '')))
 					      ELSE COALESCE(ct.Name, '') END AS ClientName
-					    FROM dbo.CaseParties cp INNER JOIN dbo.PartyRoles pr ON pr.Id = cp.PartyRoleId INNER JOIN Contacts ct ON ct.Id = cp.ContactId
+					    FROM dbo.EffectiveCasePartyRoles cp INNER JOIN dbo.PartyRoles pr ON pr.Id = cp.PartyRoleId INNER JOIN Contacts ct ON ct.Id = cp.ContactId
 					    WHERE cp.CaseId = c.Id AND LOWER(LTRIM(RTRIM(COALESCE(pr.SystemKey, '')))) = 'party'
 					      AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = 'represented' AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
 					    ORDER BY CASE WHEN COALESCE(cp.IsPrimary, 0) = 1 THEN 0 ELSE 1 END, cp.UpdatedAt DESC, cp.CreatedAt DESC, cp.Id DESC
@@ -1662,7 +1618,7 @@ public final class CaseDao {
 					      THEN COALESCE(ct.FirstName, '') + CASE WHEN COALESCE(ct.FirstName, '') = '' OR COALESCE(ct.LastName, '') = '' THEN '' ELSE ' ' END + COALESCE(ct.LastName, '')
 					      ELSE COALESCE(ct.Name, o.Name, '') END)) AS DisplayName,
 					      CASE WHEN COALESCE(cp.IsPrimary, 0) = 1 THEN 0 ELSE 1 END AS SortPrimary, cp.UpdatedAt, cp.CreatedAt, cp.Id
-					      FROM dbo.CaseParties cp LEFT JOIN Contacts ct ON ct.Id = cp.ContactId LEFT JOIN dbo.Organizations o ON o.Id = cp.OrganizationId
+					      FROM dbo.ActiveCaseParties cp LEFT JOIN Contacts ct ON ct.Id = cp.ContactId LEFT JOIN dbo.Organizations o ON o.Id = cp.OrganizationId
 					      WHERE cp.CaseId = c.Id AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = 'opposing'
 					        AND (cp.ContactId IS NOT NULL OR cp.OrganizationId IS NOT NULL)
 					        AND (ct.Id IS NULL OR ct.IsDeleted = 0 OR ct.IsDeleted IS NULL) AND (o.Id IS NULL OR o.IsDeleted = 0 OR o.IsDeleted IS NULL)) opp
@@ -1678,7 +1634,7 @@ public final class CaseDao {
 						boundaryResponsibleAttorneyJoins, boundaryDateApply,
 						activeFilter(schema.deletedColumn(), "c"), userMembershipFilter + casesViewFilter,
 						boundaryOrderBy, migratedDateSelect, CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE,
-						CASE_USERS_TABLE, USERS_TABLE);
+						"CasePrimaryResponsibilities", USERS_TABLE);
 
 			long pageQueryStarted = System.nanoTime();
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -1785,7 +1741,7 @@ public final class CaseDao {
 	private static String boundaryResponsibleAttorneyJoinsSql() {
 		return """
 			OUTER APPLY (
-			  SELECT TOP (1) cu.UserId FROM dbo.CaseUsers cu
+			  SELECT TOP (1) cu.UserId FROM dbo.CasePrimaryResponsibilities cu
 			  WHERE cu.CaseId = c.Id AND cu.RoleId = ? AND cu.IsPrimary = 1
 			  ORDER BY cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
 			) boundary_ra
@@ -2123,7 +2079,7 @@ public final class CaseDao {
 				LEFT JOIN dbo.PracticeAreas pa ON pa.Id = c.PracticeAreaId
 				OUTER APPLY (
 				    SELECT TOP (1) cu.UserId
-				    FROM dbo.CaseUsers cu
+				    FROM dbo.CasePrimaryResponsibilities cu
 				    WHERE cu.CaseId = c.Id
 				      AND cu.RoleId = ?
 				      AND cu.IsPrimary = 1
@@ -2135,7 +2091,7 @@ public final class CaseDao {
 				 AND %s
 				OUTER APPLY (
 				    SELECT TOP (1) pla_cu.UserId
-				    FROM dbo.CaseUsers pla_cu
+				    FROM dbo.CasePrimaryResponsibilities pla_cu
 				    INNER JOIN dbo.Users pla_user
 				      ON pla_user.id = pla_cu.UserId
 				     AND pla_user.ShaleClientId = c.ShaleClientId
@@ -2177,7 +2133,7 @@ public final class CaseDao {
 				            ))
 				        ELSE COALESCE(ct.Name, '')
 				      END AS CallerName
-				    FROM dbo.CaseParties cp
+				    FROM dbo.EffectiveCasePartyRoles cp
 				    INNER JOIN dbo.PartyRoles pr ON pr.Id = cp.PartyRoleId
 				    INNER JOIN dbo.Contacts ct ON ct.Id = cp.ContactId
 				    WHERE cp.CaseId = c.Id
@@ -2200,7 +2156,7 @@ public final class CaseDao {
 				            ))
 				        ELSE COALESCE(ct.Name, '')
 				      END AS FullName
-				    FROM dbo.CaseParties cp
+				    FROM dbo.EffectiveCasePartyRoles cp
 				    INNER JOIN dbo.PartyRoles pr ON pr.Id = cp.PartyRoleId
 				    INNER JOIN dbo.Contacts ct ON ct.Id = cp.ContactId
 				    WHERE cp.CaseId = c.Id
@@ -2250,7 +2206,7 @@ public final class CaseDao {
 				        COALESCE(ct.Name, '')
 				    END
 				  )) AS DisplayName
-				FROM dbo.CaseParties cp
+				FROM dbo.EffectiveCasePartyRoles cp
 				INNER JOIN dbo.PartyRoles pr ON pr.Id = cp.PartyRoleId
 				INNER JOIN dbo.Contacts ct ON ct.Id = cp.ContactId
 				WHERE cp.CaseId = ?
@@ -2359,7 +2315,7 @@ public final class CaseDao {
 				 AND intake_user.ShaleClientId = c.ShaleClientId
 				WHERE c.Id = ?
 				  AND %s;
-				""".formatted(schema.rowVersionSelectExpression("c"), CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE, CASE_USERS_TABLE, USERS_TABLE, USERS_TABLE, activeFilter(
+				""".formatted(schema.rowVersionSelectExpression("c"), CASES_TABLE, CASE_STATUSES_TABLE, STATUSES_TABLE, "CasePrimaryResponsibilities", USERS_TABLE, USERS_TABLE, activeFilter(
 				schema.deletedColumn(), "c"));
 
 		try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -2702,7 +2658,7 @@ public final class CaseDao {
 					 AND c.ShaleClientId = caseUpdate.ShaleClientId
 					JOIN (
 					  SELECT DISTINCT caseUser.CaseId
-					  FROM dbo.CaseUsers caseUser
+					  FROM dbo.ActiveCaseUsers caseUser
 					  WHERE caseUser.UserId = ?
 					    AND %s
 					) assignedCase
@@ -3458,7 +3414,7 @@ public final class CaseDao {
 				FROM %s cu
 				INNER JOIN %s u ON u.Id = cu.UserId
 				WHERE cu.CaseId = ?
-				ORDER BY cu.RoleId, u.name_last, u.name_first;
+				ORDER BY cu.HoldsAttorney DESC,cu.HoldsAssistant DESC,u.name_last, u.name_first;
 				""".formatted(CASE_USERS_TABLE, USERS_TABLE);
 
 		try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -3589,7 +3545,7 @@ public final class CaseDao {
 				  COALESCE(cp.IsPrimary, 0) AS IsPrimary,
 				  (SELECT TOP(1) e.EmailAddress FROM dbo.ContactEmailAddresses e WHERE e.ContactId=ct.Id AND e.ShaleClientId=ct.ShaleClientId AND e.IsDeleted=0 ORDER BY e.IsPrimary DESC,e.SortOrder,e.Id) AS Email,
 				  (SELECT TOP(1) p.DisplayNumber FROM dbo.ContactPhoneNumbers p WHERE p.ContactId=ct.Id AND p.ShaleClientId=ct.ShaleClientId AND p.IsDeleted=0 ORDER BY p.IsPrimary DESC,p.SortOrder,p.Id) AS Phone
-				FROM dbo.CaseParties cp
+				FROM dbo.ActiveCaseParties cp
 				INNER JOIN dbo.Cases c
 				  ON c.Id = cp.CaseId
 				INNER JOIN dbo.PartyRoles pr
@@ -3803,7 +3759,7 @@ public final class CaseDao {
 				  )
 				  AND NOT EXISTS (
 				    SELECT 1
-				    FROM dbo.CaseParties cp
+				    FROM dbo.ActiveCaseParties cp
 				    WHERE cp.CaseId = ?
 				      AND cp.ContactId = ct.Id
 				  )
@@ -3879,22 +3835,17 @@ public final class CaseDao {
 	}
 
 	public List<PartyRoleRow> listPartyRoles() {
-		try (Connection con = db.requireConnection()) {
-			int shaleClientId = requireCurrentShaleClientId(con);
-			List<PartyRoleLookupRow> effective = listPartyRoleLookupRowsForTenant(con, shaleClientId);
-			List<PartyRoleRow> out = new ArrayList<>(effective.size());
-			for (PartyRoleLookupRow row : effective) {
-				if (row == null)
-					continue;
-				out.add(new PartyRoleRow(row.id(), row.name(), row.systemKey()));
-			}
-			return out;
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to load party roles", e);
-		}
-	}
+        try(Connection con=db.requireConnection()) {
+            var catalog=PartyAssignmentDao.loadCatalog(con,requireCurrentShaleClientId(con));
+            return catalog.effectiveRoles().stream().map(catalog.roles()::get)
+                    .filter(com.shale.core.service.PartyAssignments.Role::active)
+                    .sorted(java.util.Comparator.comparingInt(com.shale.core.service.PartyAssignments.Role::order)
+                            .thenComparing(com.shale.core.service.PartyAssignments.Role::name))
+                    .map(r->new PartyRoleRow(r.id(),r.name(),r.key(),r.color(),r.contacts(),r.organizations())).toList();
+        } catch(SQLException e) { throw new IllegalStateException("Unable to load party roles.",e); }
+    }
 
-	public boolean linkContactToCase(long caseId, int contactId, int roleId) {
+    public boolean linkContactToCase(long caseId, int contactId, int roleId) {
 		if (caseId <= 0) {
 			throw new IllegalArgumentException("caseId must be > 0");
 		}
@@ -4072,7 +4023,7 @@ public final class CaseDao {
 				  )
 				  AND NOT EXISTS (
 				    SELECT 1
-				    FROM dbo.CaseParties cp
+				    FROM dbo.ActiveCaseParties cp
 				    WHERE cp.CaseId = ?
 				      AND cp.OrganizationId = o.Id
 				  )
@@ -4205,6 +4156,10 @@ public final class CaseDao {
 	}
 
 	public List<CasePartyDto> listCaseParties(long caseId) {
+        return listCaseParties(caseId,false);
+    }
+
+    public List<CasePartyDto> listCaseParties(long caseId,boolean history) {
 		if (caseId <= 0) {
 			throw new IllegalArgumentException("caseId must be > 0");
 		}
@@ -4276,11 +4231,11 @@ public final class CaseDao {
 					              AND cc.IsDeleted=0
 					              AND NULLIF(LTRIM(RTRIM(cd.Abbreviation)), N'') IS NOT NULL) credentials)
 					  END AS CredentialAbbreviations
-					FROM dbo.CaseParties cp
+					FROM %s cp
 					INNER JOIN dbo.Cases c
 					  ON c.Id = cp.CaseId
-					INNER JOIN dbo.PartyRoles pr
-					  ON pr.Id = cp.PartyRoleId
+					LEFT JOIN dbo.PartyRoles pr
+					  ON pr.Id = cp.PartyRoleId AND (pr.ShaleClientId IS NULL OR pr.ShaleClientId=c.ShaleClientId)
 					LEFT JOIN dbo.Contacts ct
 					  ON ct.Id = cp.ContactId AND ct.ShaleClientId = c.ShaleClientId
 					LEFT JOIN dbo.Organizations o
@@ -4320,7 +4275,7 @@ public final class CaseDao {
 					  ) ASC,
 					  cp.Id ASC;
 					""".formatted(
-					partyRoleSystemKeySelect,
+					partyRoleSystemKeySelect, history ? "(SELECT * FROM dbo.CaseParties WHERE MergedIntoPartyId IS NULL)" : "dbo.EffectiveCasePartyRoles",
 					PARTY_SIDE_KEY_REPRESENTED,
 					PARTY_SIDE_KEY_OPPOSING,
 					PARTY_SIDE_KEY_NEUTRAL);
@@ -4381,107 +4336,6 @@ public final class CaseDao {
 		return value == null || value.isBlank() ? List.of() : List.of(value.split("\\u001f", -1));
 	}
 
-	public long addCaseParty(long caseId, Long contactId, Long organizationId, long partyRoleId, String side, boolean primary, String notes) {
-		if (caseId <= 0) {
-			throw new IllegalArgumentException("caseId must be > 0");
-		}
-		if (partyRoleId <= 0) {
-			throw new IllegalArgumentException("partyRoleId must be > 0");
-		}
-		validateSinglePartyEntity(contactId, organizationId);
-		String sql = """
-				INSERT INTO dbo.CaseParties (
-				  CaseId,
-				  ContactId,
-				  OrganizationId,
-				  PartyRoleId,
-				  Side,
-				  IsPrimary,
-				  Notes,
-				  CreatedAt,
-				  UpdatedAt
-				)
-				OUTPUT INSERTED.Id
-				SELECT
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  SYSUTCDATETIME(),
-				  SYSUTCDATETIME()
-				WHERE EXISTS (
-				    SELECT 1
-				    FROM dbo.Cases c
-				    WHERE c.Id = ?
-				      AND c.ShaleClientId = ?
-				      AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				)
-				  AND EXISTS (
-				    SELECT 1
-				    FROM dbo.PartyRoles pr
-				    WHERE pr.Id = ?
-				      AND (pr.ShaleClientId = ? OR pr.ShaleClientId IS NULL)
-				  )
-				  AND (
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Contacts ct
-				      WHERE ct.Id = ?
-				        AND ct.ShaleClientId = ?
-				        AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				    ))
-				    OR
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Organizations o
-				      WHERE o.Id = ?
-				        AND o.ShaleClientId = ?
-				        AND (o.IsDeleted = 0 OR o.IsDeleted IS NULL)
-				    ))
-				  );
-				""";
-
-		try (Connection con = db.requireConnection();
-				PreparedStatement ps = con.prepareStatement(sql)) {
-			int shaleClientId = requireCurrentShaleClientId(con);
-			String normalizedSide = normalizeCasePartySide(con, shaleClientId, side);
-			con.setAutoCommit(false);
-			int idx = 1;
-			ps.setLong(idx++, caseId);
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setLong(idx++, partyRoleId);
-			setNullableString(ps, idx++, normalizedSide);
-			ps.setBoolean(idx++, primary);
-			setNullableString(ps, idx++, notes);
-			ps.setLong(idx++, caseId);
-			ps.setInt(idx++, shaleClientId);
-			ps.setLong(idx++, partyRoleId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, contactId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, organizationId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setInt(idx++, shaleClientId);
-
-			try (ResultSet rs = ps.executeQuery()) {
-				if (!rs.next()) {
-					throw new RuntimeException("Failed to add case party (caseId=" + caseId + ").");
-				}
-				long insertedId = rs.getLong(1);
-				normalizeCasePartyRelationshipPrimaries(con, caseId, shaleClientId);
-				con.commit();
-				return insertedId;
-			}
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to add case party (caseId=" + caseId + ")", e);
-		}
-	}
-
 	private void insertCasePartyWithValidation(
 			Connection con,
 			long caseId,
@@ -4493,375 +4347,30 @@ public final class CaseDao {
 			String notes,
 			int shaleClientId,
 			Timestamp now) throws SQLException {
-		validateSinglePartyEntity(contactId, organizationId);
+		var catalog=PartyAssignmentDao.loadCatalog(con,shaleClientId);
+        var assignedRole=catalog.roles().get(partyRoleId);
+        if(assignedRole==null || !catalog.effectiveRoles().contains(partyRoleId) || !assignedRole.accepts(contactId!=null
+                ? com.shale.core.service.PartyAssignments.Kind.CONTACT : com.shale.core.service.PartyAssignments.Kind.ORGANIZATION))
+            throw new IllegalArgumentException("Select an available role for this party.");
+        validateSinglePartyEntity(contactId, organizationId);
 		String normalizedSide = normalizeCasePartySide(con, shaleClientId, side);
-		String sql = """
-				INSERT INTO dbo.CaseParties (
-				  CaseId,
-				  ContactId,
-				  OrganizationId,
-				  PartyRoleId,
-				  Side,
-				  IsPrimary,
-				  Notes,
-				  CreatedAt,
-				  UpdatedAt
-				)
-				SELECT
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?,
-				  ?
-				WHERE EXISTS (
-				    SELECT 1
-				    FROM dbo.Cases c
-				    WHERE c.Id = ?
-				      AND c.ShaleClientId = ?
-				      AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				)
-				  AND EXISTS (
-				    SELECT 1
-				    FROM dbo.PartyRoles pr
-				    WHERE pr.Id = ?
-				      AND (pr.ShaleClientId = ? OR pr.ShaleClientId IS NULL)
-				  )
-				  AND (
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Contacts ct
-				      WHERE ct.Id = ?
-				        AND ct.ShaleClientId = ?
-				        AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				    ))
-				    OR
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Organizations o
-				      WHERE o.Id = ?
-				        AND o.ShaleClientId = ?
-				        AND (o.IsDeleted = 0 OR o.IsDeleted IS NULL)
-				    ))
-				  );
-				""";
-		try (PreparedStatement ps = con.prepareStatement(sql)) {
-			int idx = 1;
-			ps.setLong(idx++, caseId);
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setLong(idx++, partyRoleId);
-			setNullableString(ps, idx++, normalizedSide);
-			ps.setBoolean(idx++, primary);
-			setNullableString(ps, idx++, notes);
-			ps.setTimestamp(idx++, now);
-			ps.setTimestamp(idx++, now);
-			ps.setLong(idx++, caseId);
-			ps.setInt(idx++, shaleClientId);
-			ps.setLong(idx++, partyRoleId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, contactId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, organizationId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setInt(idx++, shaleClientId);
-			int rows = ps.executeUpdate();
-			if (rows != 1) {
-				throw new RuntimeException("Failed to add case party (caseId=" + caseId + ").");
-			}
-		}
-	}
+		new PartyAssignmentDao(db).attach(con,new com.shale.core.service.PartyAssignments.Context(
+                shaleClientId,requirePrincipalUserId(con),caseId),
+                new com.shale.core.service.PartyAssignments.Entity(contactId!=null ? com.shale.core.service.PartyAssignments.Kind.CONTACT : com.shale.core.service.PartyAssignments.Kind.ORGANIZATION,contactId!=null ? contactId : organizationId),
+                partyRoleId,normalizedSide,notes,primary);
+    }
 
-	public void updateCaseParty(long casePartyId,
-			long caseId,
-			Long contactId,
-			Long organizationId,
-			long partyRoleId,
-			String side,
-			boolean primary,
-			String notes) {
-		if (casePartyId <= 0) {
-			throw new IllegalArgumentException("casePartyId must be > 0");
-		}
-		if (caseId <= 0) {
-			throw new IllegalArgumentException("caseId must be > 0");
-		}
-		if (partyRoleId <= 0) {
-			throw new IllegalArgumentException("partyRoleId must be > 0");
-		}
-		validateSinglePartyEntity(contactId, organizationId);
-		String sql = """
-				UPDATE cp
-				SET cp.ContactId = ?,
-				    cp.OrganizationId = ?,
-				    cp.PartyRoleId = ?,
-				    cp.Side = ?,
-				    cp.IsPrimary = ?,
-				    cp.Notes = ?,
-				    cp.UpdatedAt = SYSUTCDATETIME()
-				FROM dbo.CaseParties cp
-				INNER JOIN dbo.Cases c
-				  ON c.Id = cp.CaseId
-				WHERE cp.Id = ?
-				  AND cp.CaseId = ?
-				  AND c.ShaleClientId = ?
-				  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				  AND EXISTS (
-				    SELECT 1
-				    FROM dbo.PartyRoles pr
-				    WHERE pr.Id = ?
-				      AND (pr.ShaleClientId = ? OR pr.ShaleClientId IS NULL)
-				  )
-				  AND (
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Contacts ct
-				      WHERE ct.Id = ?
-				        AND ct.ShaleClientId = ?
-				        AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				    ))
-				    OR
-				    (? IS NOT NULL AND EXISTS (
-				      SELECT 1
-				      FROM dbo.Organizations o
-				      WHERE o.Id = ?
-				        AND o.ShaleClientId = ?
-				        AND (o.IsDeleted = 0 OR o.IsDeleted IS NULL)
-				    ))
-				  );
-				""";
-
-		try (Connection con = db.requireConnection();
-				PreparedStatement ps = con.prepareStatement(sql)) {
-			int shaleClientId = requireCurrentShaleClientId(con);
-			String normalizedSide = normalizeCasePartySide(con, shaleClientId, side);
-			con.setAutoCommit(false);
-			int idx = 1;
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setLong(idx++, partyRoleId);
-			setNullableString(ps, idx++, normalizedSide);
-			ps.setBoolean(idx++, primary);
-			setNullableString(ps, idx++, notes);
-			ps.setLong(idx++, casePartyId);
-			ps.setLong(idx++, caseId);
-			ps.setInt(idx++, shaleClientId);
-			ps.setLong(idx++, partyRoleId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, contactId);
-			setNullableLong(ps, idx++, contactId);
-			ps.setInt(idx++, shaleClientId);
-			setNullableLong(ps, idx++, organizationId);
-			setNullableLong(ps, idx++, organizationId);
-			ps.setInt(idx++, shaleClientId);
-
-			int rows = ps.executeUpdate();
-			if (rows != 1) {
-				throw new RuntimeException("Failed to update case party (id=" + casePartyId + ", caseId=" + caseId + ").");
-			}
-			normalizeCasePartyRelationshipPrimaries(con, caseId, shaleClientId);
-			con.commit();
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to update case party (id=" + casePartyId + ", caseId=" + caseId + ")", e);
-		}
-	}
-
-	public void removeCaseParty(long casePartyId) {
-		if (casePartyId <= 0) {
-			throw new IllegalArgumentException("casePartyId must be > 0");
-		}
-
-		String sql = """
-				DELETE cp
-				OUTPUT DELETED.CaseId
-				FROM dbo.CaseParties cp
-				INNER JOIN dbo.Cases c
-				  ON c.Id = cp.CaseId
-				WHERE cp.Id = ?
-				  AND c.ShaleClientId = ?
-				  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-				""";
-
-		try (Connection con = db.requireConnection();
-				PreparedStatement ps = con.prepareStatement(sql)) {
-			int shaleClientId = requireCurrentShaleClientId(con);
-			con.setAutoCommit(false);
-			ps.setLong(1, casePartyId);
-			ps.setInt(2, shaleClientId);
-			Long deletedCaseId = null;
-			try (ResultSet rs = ps.executeQuery()) {
-				if (rs.next()) {
-					deletedCaseId = rs.getLong(1);
-				}
-			}
-			if (deletedCaseId == null) {
-				throw new RuntimeException("Failed to remove case party (id=" + casePartyId + ").");
-			}
-			normalizeCasePartyRelationshipPrimaries(con, deletedCaseId, shaleClientId);
-			con.commit();
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to remove case party (id=" + casePartyId + ")", e);
-		}
-	}
-
-	private void normalizeCasePartyRelationshipPrimaries(Connection con, long caseId, int shaleClientId) throws SQLException {
-		Long callerRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_CALLER);
-		Long partyRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_PARTY);
-		Long counselRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_COUNSEL);
-		normalizeCasePartyPrimaryBucket(con, caseId, shaleClientId, callerRoleId, null);
-		normalizeCasePartyPrimaryBucket(con, caseId, shaleClientId, partyRoleId, PARTY_SIDE_KEY_REPRESENTED);
-		normalizeCasePartyPrimaryBucket(con, caseId, shaleClientId, counselRoleId, PARTY_SIDE_KEY_OPPOSING);
-	}
-
-	private void normalizeCasePartyPrimaryBucket(Connection con, long caseId, int shaleClientId, Long partyRoleId, String side) throws SQLException {
-		if (partyRoleId == null || partyRoleId.longValue() <= 0)
-			return;
-		String sql = """
-				DECLARE @now datetime2 = SYSUTCDATETIME();
-
-				WITH role_bucket AS (
-				  SELECT cp.Id,
-				         ROW_NUMBER() OVER (
-				           ORDER BY CASE WHEN COALESCE(cp.IsPrimary, 0) = 1 THEN 0 ELSE 1 END, cp.Id ASC
-				         ) AS rn
-				  FROM dbo.CaseParties cp
-				  INNER JOIN dbo.Cases c ON c.Id = cp.CaseId
-				  WHERE cp.CaseId = ?
-				    AND c.ShaleClientId = ?
-				    AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				    AND cp.PartyRoleId = ?
-				    AND (? IS NULL OR LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = ?)
-				)
-				UPDATE cp
-				SET cp.IsPrimary = CASE WHEN rb.rn = 1 THEN 1 ELSE 0 END,
-				    cp.UpdatedAt = @now
-				FROM dbo.CaseParties cp
-				INNER JOIN role_bucket rb ON rb.Id = cp.Id
-				WHERE COALESCE(cp.IsPrimary, 0) <> CASE WHEN rb.rn = 1 THEN 1 ELSE 0 END;
-				""";
-		try (PreparedStatement ps = con.prepareStatement(sql)) {
-			ps.setLong(1, caseId);
-			ps.setInt(2, shaleClientId);
-			ps.setLong(3, partyRoleId.longValue());
-			setNullableString(ps, 4, side);
-			setNullableString(ps, 5, side);
-			ps.executeUpdate();
-		}
-	}
-
-	public void setPrimaryCasePartyOpposingCounsel(
+    public void setPrimaryCasePartyOpposingCounsel(
 			long caseId,
 			int shaleClientId,
 			int contactId,
 			Integer changedByUserId,
 			String notes) {
-		String sql = """
-				BEGIN TRY
-				  BEGIN TRAN;
+		new PartyAssignmentDao(db).selectLegacyContact(new com.shale.core.service.PartyAssignments.Context(
+                shaleClientId,changedByUserId,caseId),contactId,PARTY_ROLE_NAME_COUNSEL,PARTY_SIDE_KEY_OPPOSING,notes);
+    }
 
-				  DECLARE @now datetime2 = SYSUTCDATETIME();
-
-				  IF NOT EXISTS (
-				    SELECT 1
-				    FROM dbo.Contacts ct
-				    WHERE ct.Id = ?
-				      AND ct.ShaleClientId = ?
-				      AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				  )
-				  BEGIN
-				    THROW 50002, 'Contact not found for tenant.', 1;
-				  END
-
-				  UPDATE cp
-				  SET cp.IsPrimary = 0,
-				      cp.UpdatedAt = @now
-				  FROM dbo.CaseParties cp
-				  INNER JOIN dbo.Cases c ON c.Id = cp.CaseId
-				  WHERE cp.CaseId = ?
-				    AND cp.PartyRoleId = ?
-				    AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = ?
-				    AND c.ShaleClientId = ?
-				    AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-
-				  UPDATE cp
-				  SET cp.OrganizationId = NULL,
-				      cp.ContactId = ?,
-				      cp.IsPrimary = 1,
-				      cp.Side = ?,
-				      cp.Notes = ?,
-				      cp.UpdatedAt = @now
-				  FROM dbo.CaseParties cp
-				  INNER JOIN dbo.Cases c ON c.Id = cp.CaseId
-				  WHERE cp.CaseId = ?
-				    AND cp.PartyRoleId = ?
-				    AND cp.ContactId = ?
-				    AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = ?
-				    AND c.ShaleClientId = ?
-				    AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-
-				  IF @@ROWCOUNT = 0
-				  BEGIN
-				    INSERT INTO dbo.CaseParties
-				      (CaseId, ContactId, OrganizationId, PartyRoleId, Side, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				    SELECT
-				      ?, ?, NULL, ?, ?, 1, ?, @now, @now
-				    WHERE EXISTS (
-				      SELECT 1
-				      FROM dbo.Cases c
-				      WHERE c.Id = ?
-				        AND c.ShaleClientId = ?
-				        AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				    );
-				  END
-
-				  COMMIT;
-				END TRY
-				BEGIN CATCH
-				  IF @@TRANCOUNT > 0 ROLLBACK;
-				  THROW;
-				END CATCH;
-				""";
-
-		try (Connection con = db.requireConnection();
-				PreparedStatement ps = con.prepareStatement(sql)) {
-			Long counselRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_COUNSEL);
-			if (counselRoleId == null)
-				throw new RuntimeException("Counsel PartyRole is missing.");
-
-			String cleanNotes = (notes == null || notes.isBlank()) ? null : notes.trim();
-			int i = 1;
-			ps.setInt(i++, contactId);
-			ps.setInt(i++, shaleClientId);
-			ps.setLong(i++, caseId);
-			ps.setLong(i++, counselRoleId.longValue());
-			ps.setString(i++, PARTY_SIDE_KEY_OPPOSING);
-			ps.setInt(i++, shaleClientId);
-			ps.setInt(i++, contactId);
-			ps.setString(i++, PARTY_SIDE_KEY_OPPOSING);
-			ps.setString(i++, cleanNotes);
-			ps.setLong(i++, caseId);
-			ps.setLong(i++, counselRoleId.longValue());
-			ps.setInt(i++, contactId);
-			ps.setString(i++, PARTY_SIDE_KEY_OPPOSING);
-			ps.setInt(i++, shaleClientId);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, contactId);
-			ps.setLong(i++, counselRoleId.longValue());
-			ps.setString(i++, PARTY_SIDE_KEY_OPPOSING);
-			ps.setString(i++, cleanNotes);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, shaleClientId);
-			ps.executeUpdate();
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to set primary opposing counsel via case parties (caseId=" + caseId + ")", e);
-		}
-	}
-
-	public boolean unlinkContactFromCase(long caseId, int contactId) {
+    public boolean unlinkContactFromCase(long caseId, int contactId) {
 		if (caseId <= 0) {
 			throw new IllegalArgumentException("caseId must be > 0");
 		}
@@ -5067,195 +4576,16 @@ public final class CaseDao {
 			int contactId,
 			Integer changedByUserId,
 			String notes) {
-		String sql = """
-				BEGIN TRY
-				  BEGIN TRAN;
+		new PartyAssignmentDao(db).selectLegacyContact(new com.shale.core.service.PartyAssignments.Context(
+                shaleClientId,changedByUserId,caseId),contactId,PARTY_ROLE_NAME_CALLER,null,notes);
+    }
 
-				  DECLARE @now datetime2 = SYSUTCDATETIME();
+    public void syncRepresentedPartyContacts(long caseId,int shaleClientId,int actor,List<Integer> contacts) {
+        new PartyAssignmentDao(db).syncRepresented(new com.shale.core.service.PartyAssignments.Context(
+                shaleClientId,actor,caseId),List.copyOf(contacts));
+    }
 
-				  IF NOT EXISTS (
-				    SELECT 1
-				    FROM dbo.Contacts ct
-				    WHERE ct.Id = ?
-				      AND ct.ShaleClientId = ?
-				      AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL)
-				  )
-				  BEGIN
-				    THROW 50002, 'Contact not found for tenant.', 1;
-				  END
-
-				  UPDATE cp
-				  SET cp.IsPrimary = 0,
-				      cp.UpdatedAt = @now
-				  FROM dbo.CaseParties cp
-				  INNER JOIN dbo.Cases c ON c.Id = cp.CaseId
-				  WHERE cp.CaseId = ?
-				    AND cp.PartyRoleId = ?
-				    AND c.ShaleClientId = ?
-				    AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-
-				  UPDATE cp
-				  SET cp.OrganizationId = NULL,
-				      cp.ContactId = ?,
-				      cp.IsPrimary = 1,
-				      cp.Notes = ?,
-				      cp.UpdatedAt = @now
-				  FROM dbo.CaseParties cp
-				  INNER JOIN dbo.Cases c ON c.Id = cp.CaseId
-				  WHERE cp.CaseId = ?
-				    AND cp.PartyRoleId = ?
-				    AND cp.ContactId = ?
-				    AND c.ShaleClientId = ?
-				    AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-
-				  IF @@ROWCOUNT = 0
-				  BEGIN
-				    INSERT INTO dbo.CaseParties
-				      (CaseId, ContactId, OrganizationId, PartyRoleId, Side, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				    SELECT
-				      ?, ?, NULL, ?, NULL, 1, ?, @now, @now
-				    WHERE EXISTS (
-				      SELECT 1
-				      FROM dbo.Cases c
-				      WHERE c.Id = ?
-				        AND c.ShaleClientId = ?
-				        AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				    );
-				  END
-
-				  COMMIT;
-				END TRY
-				BEGIN CATCH
-				  IF @@TRANCOUNT > 0 ROLLBACK;
-				  THROW;
-				END CATCH;
-				""";
-
-		try (Connection con = db.requireConnection();
-				PreparedStatement ps = con.prepareStatement(sql)) {
-			Long callerRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_CALLER);
-			if (callerRoleId == null)
-				throw new RuntimeException("Caller PartyRole is missing.");
-
-			String cleanNotes = (notes == null || notes.isBlank()) ? null : notes.trim();
-			int i = 1;
-			ps.setInt(i++, contactId);
-			ps.setInt(i++, shaleClientId);
-			ps.setLong(i++, caseId);
-			ps.setLong(i++, callerRoleId.longValue());
-			ps.setInt(i++, shaleClientId);
-			ps.setInt(i++, contactId);
-			ps.setString(i++, cleanNotes);
-			ps.setLong(i++, caseId);
-			ps.setLong(i++, callerRoleId.longValue());
-			ps.setInt(i++, contactId);
-			ps.setInt(i++, shaleClientId);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, contactId);
-			ps.setLong(i++, callerRoleId.longValue());
-			ps.setString(i++, cleanNotes);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, shaleClientId);
-			ps.executeUpdate();
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to set primary caller via case parties (caseId=" + caseId + ")", e);
-		}
-	}
-
-	public void syncRepresentedPartyContacts(
-			long caseId,
-			int shaleClientId,
-			List<Integer> contactIds,
-			String notes) {
-		List<Integer> normalized = (contactIds == null ? List.<Integer>of() : contactIds).stream()
-				.filter(Objects::nonNull)
-				.map(Integer::intValue)
-				.filter(id -> id > 0)
-				.distinct()
-				.toList();
-		String cleanNotes = (notes == null || notes.isBlank()) ? null : notes.trim();
-		try (Connection con = db.requireConnection()) {
-			con.setAutoCommit(false);
-			try {
-				Long partyRoleId = findPartyRoleIdForTenantBySystemKey(con, shaleClientId, PARTY_ROLE_NAME_PARTY);
-				if (partyRoleId == null) {
-					throw new IllegalStateException("Party PartyRole is missing for tenant: " + shaleClientId);
-				}
-				for (Integer contactId : normalized) {
-					String ensureContactSql = """
-							SELECT 1
-							FROM dbo.Contacts ct
-							WHERE ct.Id = ?
-							  AND ct.ShaleClientId = ?
-							  AND (ct.IsDeleted = 0 OR ct.IsDeleted IS NULL);
-							""";
-					try (PreparedStatement ps = con.prepareStatement(ensureContactSql)) {
-						ps.setInt(1, contactId);
-						ps.setInt(2, shaleClientId);
-						try (ResultSet rs = ps.executeQuery()) {
-							if (!rs.next()) {
-								throw new IllegalArgumentException("Contact not found for tenant: " + contactId);
-							}
-						}
-					}
-				}
-
-				String deleteSql = """
-						DELETE cp
-						FROM dbo.CaseParties cp
-						INNER JOIN dbo.Cases c
-						  ON c.Id = cp.CaseId
-						WHERE cp.CaseId = ?
-						  AND c.ShaleClientId = ?
-						  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-						  AND cp.PartyRoleId = ?
-						  AND LOWER(LTRIM(RTRIM(COALESCE(cp.Side, '')))) = ?
-						  AND cp.ContactId IS NOT NULL;
-						""";
-				try (PreparedStatement ps = con.prepareStatement(deleteSql)) {
-					ps.setLong(1, caseId);
-					ps.setInt(2, shaleClientId);
-					ps.setLong(3, partyRoleId.longValue());
-					ps.setString(4, PARTY_SIDE_KEY_REPRESENTED);
-					ps.executeUpdate();
-				}
-
-				if (!normalized.isEmpty()) {
-					String insertSql = """
-							INSERT INTO dbo.CaseParties
-							  (CaseId, ContactId, OrganizationId, PartyRoleId, Side, IsPrimary, Notes, CreatedAt, UpdatedAt)
-							VALUES
-							  (?, ?, NULL, ?, ?, ?, ?, SYSUTCDATETIME(), SYSUTCDATETIME());
-							""";
-					try (PreparedStatement ps = con.prepareStatement(insertSql)) {
-						for (int i = 0; i < normalized.size(); i++) {
-							ps.setLong(1, caseId);
-							ps.setInt(2, normalized.get(i));
-							ps.setLong(3, partyRoleId.longValue());
-							ps.setString(4, PARTY_SIDE_KEY_REPRESENTED);
-							ps.setBoolean(5, i == 0);
-							ps.setString(6, cleanNotes);
-							ps.addBatch();
-						}
-						ps.executeBatch();
-					}
-				}
-				con.commit();
-			} catch (Exception ex) {
-				con.rollback();
-				throw ex;
-			} finally {
-				con.setAutoCommit(true);
-			}
-		} catch (Exception e) {
-			throw new RuntimeException(
-					"Failed to sync represented party contacts (caseId=" + caseId + ")",
-					e
-			);
-		}
-	}
-
-	public void setPrimaryStatus(long caseId, int statusId, String notes) {
+    public void setPrimaryStatus(long caseId, int statusId, String notes) {
 		String sql = """
 				BEGIN TRY
 				  BEGIN TRAN;
@@ -6655,263 +5985,8 @@ public final class CaseDao {
 		return findPracticeAreaForTenantBySystemKey(shaleClientId, PRACTICE_AREA_KEY_SEXUAL_ASSAULT);
 	}
 
-	public void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId) {
-		String sql = """
-				BEGIN TRY
-				  BEGIN TRAN;
-
-				  IF NOT EXISTS (
-				    SELECT 1 FROM dbo.Cases c
-				    WHERE c.Id = ?
-				      AND c.ShaleClientId = ?
-				      AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-				  ) THROW 50002, 'Case not found.', 1;
-
-				  IF NOT EXISTS (
-				    SELECT 1 FROM dbo.PracticeAreas pa
-				    WHERE pa.Id = ?
-				      AND (pa.ShaleClientId = ? OR pa.ShaleClientId IS NULL)
-				      AND pa.IsActive = 1
-				      AND pa.IsDeleted = 0
-				  ) THROW 50001, 'Practice area not found for tenant.', 1;
-
-				  IF NOT EXISTS (
-				    SELECT 1 FROM dbo.Users u
-				    WHERE u.id = ?
-				      AND u.ShaleClientId = ?
-				      AND COALESCE(u.is_attorney, 0) = 1
-				      AND COALESCE(u.is_deleted, 0) = 0
-				  ) THROW 50003, 'Responsible attorney not found for tenant.', 1;
-
-				  UPDATE dbo.Cases
-				  SET PracticeAreaId = ?, UpdatedAt = SYSDATETIME()
-				  WHERE Id = ? AND ShaleClientId = ? AND (IsDeleted = 0 OR IsDeleted IS NULL);
-
-				  MERGE dbo.CaseUsers AS target
-				  USING (SELECT ? AS CaseId, ? AS UserId, ? AS RoleId, CAST(1 AS bit) AS IsPrimary) AS src
-				     ON target.CaseId = src.CaseId
-				    AND target.RoleId = src.RoleId
-				    AND target.IsPrimary = src.IsPrimary
-				  WHEN MATCHED THEN
-				      UPDATE SET UserId = src.UserId, UpdatedAt = SYSDATETIME()
-				  WHEN NOT MATCHED THEN
-				      INSERT (CaseId, UserId, RoleId, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				      VALUES (src.CaseId, src.UserId, src.RoleId, CAST(1 AS bit), NULL, SYSDATETIME(), SYSDATETIME());
-
-				  COMMIT;
-				END TRY
-				BEGIN CATCH
-				  IF @@TRANCOUNT > 0 ROLLBACK;
-				  THROW;
-				END CATCH;
-				""";
-
-		try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
-			int i = 1;
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, shaleClientId);
-			ps.setInt(i++, practiceAreaId);
-			ps.setInt(i++, shaleClientId);
-			ps.setInt(i++, responsibleAttorneyUserId);
-			ps.setInt(i++, shaleClientId);
-			ps.setInt(i++, practiceAreaId);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, shaleClientId);
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, responsibleAttorneyUserId);
-			ps.setInt(i++, ROLE_RESPONSIBLE_ATTORNEY);
-			ps.executeUpdate();
-		} catch (SQLException e) {
-			throw new RuntimeException("Failed to update case assignment (caseId=" + caseId + ")", e);
-		}
-	}
-
-	public void setResponsibleAttorney(long caseId, int userId) {
-		final String sql = """
-				MERGE dbo.CaseUsers AS target
-				USING (SELECT ? AS CaseId, ? AS RoleId, CAST(1 AS bit) AS IsPrimary) AS src
-				   ON target.CaseId = src.CaseId
-				  AND target.RoleId = src.RoleId
-				  AND target.IsPrimary = src.IsPrimary
-				WHEN MATCHED THEN
-				    UPDATE SET UserId = ?, UpdatedAt = SYSUTCDATETIME()
-				WHEN NOT MATCHED THEN
-				    INSERT (CaseId, UserId, RoleId, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				    VALUES (?, ?, ?, CAST(1 AS bit), NULL, SYSDATETIME(), SYSDATETIME());
-
-				UPDATE dbo.Cases
-				SET UpdatedAt = SYSDATETIME()
-				WHERE Id = ? AND (IsDeleted = 0 OR IsDeleted IS NULL);
-				""";
-
-		try (Connection c = db.requireConnection();
-				PreparedStatement ps = c.prepareStatement(sql)) {
-
-			int i = 1;
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, ROLE_RESPONSIBLE_ATTORNEY);
-			ps.setInt(i++, userId);
-
-			ps.setLong(i++, caseId);
-			ps.setInt(i++, userId);
-			ps.setInt(i++, ROLE_RESPONSIBLE_ATTORNEY);
-			ps.setLong(i++, caseId);
-
-			ps.executeUpdate();
-
-		} catch (SQLException e) {
-			throw new RuntimeException(
-					"Failed to set responsible attorney (caseId=" + caseId + ", userId=" + userId + ")",
-					e
-			);
-		}
-	}
-
-	public void setPrimaryLegalAssistant(long caseId, int shaleClientId, int userId) {
-		Connection con = null;
-		try {
-			con = db.requireConnection();
-			con.setAutoCommit(false);
-
-			try (PreparedStatement ps = con.prepareStatement("""
-					SELECT 1
-					FROM dbo.Cases c
-					INNER JOIN dbo.Users u ON u.ShaleClientId = c.ShaleClientId
-					WHERE c.Id = ?
-					  AND c.ShaleClientId = ?
-					  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL)
-					  AND u.Id = ?
-					  AND COALESCE(u.is_deleted, 0) = 0;
-					""")) {
-				ps.setLong(1, caseId);
-				ps.setInt(2, shaleClientId);
-				ps.setInt(3, userId);
-				try (ResultSet rs = ps.executeQuery()) {
-					if (!rs.next()) {
-						throw new SQLException("Case or active tenant user was not found.");
-					}
-				}
-			}
-
-			try (PreparedStatement ps = con.prepareStatement("""
-					UPDATE dbo.CaseUsers
-					SET IsPrimary = CAST(0 AS bit), UpdatedAt = SYSDATETIME()
-					WHERE CaseId = ?
-					  AND RoleId = ?
-					  AND IsPrimary = 1
-					  AND UserId <> ?;
-					""")) {
-				ps.setLong(1, caseId);
-				ps.setInt(2, ROLE_LEGAL_ASSISTANT);
-				ps.setInt(3, userId);
-				ps.executeUpdate();
-			}
-
-			int updated;
-			try (PreparedStatement ps = con.prepareStatement("""
-					UPDATE dbo.CaseUsers
-					SET IsPrimary = CAST(1 AS bit), UpdatedAt = SYSDATETIME()
-					WHERE CaseId = ?
-					  AND UserId = ?
-					  AND RoleId = ?;
-					""")) {
-				ps.setLong(1, caseId);
-				ps.setInt(2, userId);
-				ps.setInt(3, ROLE_LEGAL_ASSISTANT);
-				updated = ps.executeUpdate();
-			}
-
-			if (updated == 0) {
-				try (PreparedStatement ps = con.prepareStatement("""
-						INSERT INTO dbo.CaseUsers (CaseId, UserId, RoleId, IsPrimary, Notes, CreatedAt, UpdatedAt)
-						VALUES (?, ?, ?, CAST(1 AS bit), NULL, SYSDATETIME(), SYSDATETIME());
-						""")) {
-					ps.setLong(1, caseId);
-					ps.setInt(2, userId);
-					ps.setInt(3, ROLE_LEGAL_ASSISTANT);
-					ps.executeUpdate();
-				}
-			}
-
-			touchCaseUpdatedAt(con, caseId, shaleClientId);
-			con.commit();
-		} catch (SQLException e) {
-			if (con != null) {
-				try {
-					con.rollback();
-				} catch (SQLException ignored) {
-				}
-			}
-			throw new RuntimeException("Failed to set primary legal assistant (caseId=" + caseId + ", userId=" + userId + ")", e);
-		} finally {
-			if (con != null) {
-				try {
-					con.setAutoCommit(true);
-				} catch (SQLException ignored) {
-				}
-				try {
-					con.close();
-				} catch (SQLException ignored) {
-				}
-			}
-		}
-	}
-
-	public void removePrimaryLegalAssistant(long caseId, int shaleClientId) {
-		Connection con = null;
-		try {
-			con = db.requireConnection();
-			con.setAutoCommit(false);
-
-			try (PreparedStatement ps = con.prepareStatement("""
-					SELECT 1
-					FROM dbo.Cases c
-					WHERE c.Id = ?
-					  AND c.ShaleClientId = ?
-					  AND (c.IsDeleted = 0 OR c.IsDeleted IS NULL);
-					""")) {
-				ps.setLong(1, caseId);
-				ps.setInt(2, shaleClientId);
-				try (ResultSet rs = ps.executeQuery()) {
-					if (!rs.next()) {
-						throw new SQLException("Case was not found for tenant.");
-					}
-				}
-			}
-
-			try (PreparedStatement ps = con.prepareStatement("""
-					DELETE FROM dbo.CaseUsers
-					WHERE CaseId = ?
-					  AND RoleId = ?
-					  AND IsPrimary = 1;
-					""")) {
-				ps.setLong(1, caseId);
-				ps.setInt(2, ROLE_LEGAL_ASSISTANT);
-				ps.executeUpdate();
-			}
-
-			touchCaseUpdatedAt(con, caseId, shaleClientId);
-			con.commit();
-		} catch (SQLException e) {
-			if (con != null) {
-				try {
-					con.rollback();
-				} catch (SQLException ignored) {
-				}
-			}
-			throw new RuntimeException("Failed to remove primary legal assistant (caseId=" + caseId + ")", e);
-		} finally {
-			if (con != null) {
-				try {
-					con.setAutoCommit(true);
-				} catch (SQLException ignored) {
-				}
-				try {
-					con.close();
-				} catch (SQLException ignored) {
-				}
-			}
-		}
+	public void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId) {
+        new CaseTeamMembershipDao(db).changePracticeAndAttorney(caseId,shaleClientId,actorUserId,practiceAreaId,responsibleAttorneyUserId);
 	}
 
 	public record UserRow(int id, String displayName, String color) {
@@ -7030,7 +6105,7 @@ public final class CaseDao {
 	public List<CaseUserRoleRow> listCaseUserRoles(long caseId) {
 		String sql = """
 				SELECT UserId, RoleId
-				FROM dbo.CaseUsers
+				FROM dbo.CaseTeamRoleRows
 				WHERE CaseId = ?
 				  AND RoleId IN (4,5,7,11,12,13,14);
 				""";
@@ -7136,7 +6211,7 @@ public final class CaseDao {
 				    CASE WHEN COALESCE(u.name_first, '') = '' OR COALESCE(u.name_last, '') = '' THEN '' ELSE ' ' END +
 				    COALESCE(u.name_last, '')
 				  )) AS DisplayName
-				FROM dbo.CaseUsers cu
+				FROM dbo.CaseTeamRoleRows cu
 				INNER JOIN dbo.Users u ON u.Id = cu.UserId
 				WHERE cu.CaseId = ?
 				ORDER BY
@@ -7170,95 +6245,6 @@ public final class CaseDao {
 
 		} catch (SQLException e) {
 			throw new RuntimeException("Failed to list case team (caseId=" + caseId + ")", e);
-		}
-	}
-
-	public void replaceCaseTeamAssignments(long caseId, List<TeamAssignmentRow> assignments) {
-
-		final String deleteExisting = """
-				DELETE FROM dbo.CaseUsers
-				WHERE CaseId = ?
-				  AND RoleId IN (4,5,7,11,12,13,14);
-				""";
-
-		final String insertRow = """
-				INSERT INTO dbo.CaseUsers (CaseId, UserId, RoleId, IsPrimary, Notes, CreatedAt, UpdatedAt)
-				VALUES (?, ?, ?, ?, NULL, SYSDATETIME(), SYSDATETIME());
-				""";
-
-		Connection con = null;
-		try {
-			con = db.requireConnection();
-			con.setAutoCommit(false);
-
-			/* Preserve assignments the single-role editor cannot represent, keyed by user. */
-			try (PreparedStatement ps = con.prepareStatement("""
-				SELECT cu.UserId,a.CaseTeamRoleDefinitionId,a.RoleDefinitionTenantKey INTO #PreservedCaseTeamRoles
-				FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseUsers cu ON cu.Id=a.CaseUserId AND cu.ShaleClientId=a.ShaleClientId
-				JOIN dbo.CaseTeamRoleDefinitions d ON d.Id=a.CaseTeamRoleDefinitionId
-				WHERE cu.CaseId=? AND a.IsDeleted=0 AND (d.LegacyRoleId IS NULL OR cu.RoleId IS NULL OR d.LegacyRoleId<>cu.RoleId);
-				DELETE a FROM dbo.CaseTeamMemberRoles a JOIN dbo.CaseUsers cu ON cu.Id=a.CaseUserId WHERE cu.CaseId=?;
-				""")) {
-				ps.setLong(1, caseId); ps.setLong(2, caseId); ps.executeUpdate();
-			}
-
-			try (PreparedStatement ps = con.prepareStatement(deleteExisting)) {
-				ps.setLong(1, caseId);
-				ps.executeUpdate();
-			}
-
-			if (assignments != null && !assignments.isEmpty()) {
-				try (PreparedStatement ps = con.prepareStatement(insertRow)) {
-					for (TeamAssignmentRow a : assignments) {
-						boolean isPrimary = RoleSemantics.isResponsibleAttorneyRoleId(a.roleId());
-
-						ps.setLong(1, caseId);
-						ps.setInt(2, a.userId());
-						ps.setInt(3, a.roleId());
-						ps.setBoolean(4, isPrimary);
-						ps.addBatch();
-					}
-					ps.executeBatch();
-				}
-			}
-
-			/* Synchronize the displayed legacy role and restore all additional assignments untouched. */
-			try (PreparedStatement ps = con.prepareStatement("""
-				INSERT dbo.CaseTeamMemberRoles(ShaleClientId,CaseId,CaseUserId,CaseTeamRoleDefinitionId,RoleDefinitionTenantKey)
-				SELECT cu.ShaleClientId,cu.CaseId,cu.Id,d.Id,0
-				FROM dbo.CaseUsers cu JOIN dbo.CaseTeamRoleDefinitions d ON d.ShaleClientId IS NULL AND d.LegacyRoleId=cu.RoleId
-				WHERE cu.CaseId=?;
-				INSERT dbo.CaseTeamMemberRoles(ShaleClientId,CaseId,CaseUserId,CaseTeamRoleDefinitionId,RoleDefinitionTenantKey)
-				SELECT cu.ShaleClientId,cu.CaseId,cu.Id,p.CaseTeamRoleDefinitionId,p.RoleDefinitionTenantKey
-				FROM #PreservedCaseTeamRoles p JOIN dbo.CaseUsers cu ON cu.CaseId=? AND cu.UserId=p.UserId
-				WHERE NOT EXISTS(SELECT 1 FROM dbo.CaseTeamMemberRoles a WHERE a.CaseUserId=cu.Id AND a.CaseTeamRoleDefinitionId=p.CaseTeamRoleDefinitionId AND a.IsDeleted=0);
-				""")) {
-				ps.setLong(1, caseId); ps.setLong(2, caseId); ps.executeUpdate();
-			}
-
-			touchCaseUpdatedAt(con, caseId, requireCurrentShaleClientId(con));
-
-			con.commit();
-
-		} catch (SQLException e) {
-			if (con != null) {
-				try {
-					con.rollback();
-				} catch (SQLException ignored) {
-				}
-			}
-			throw new RuntimeException("Failed to replace case team (caseId=" + caseId + ")", e);
-		} finally {
-			if (con != null) {
-				try {
-					con.setAutoCommit(true);
-				} catch (SQLException ignored) {
-				}
-				try {
-					con.close();
-				} catch (SQLException ignored) {
-				}
-			}
 		}
 	}
 
@@ -7902,7 +6888,7 @@ public final class CaseDao {
 		String sql = """
 				SELECT ct.Id AS ContactId,
 				       %s AS DisplayName
-				FROM dbo.CaseParties cp
+				FROM dbo.ActiveCaseParties cp
 				JOIN dbo.Cases c ON c.Id = cp.CaseId
 				JOIN dbo.Contacts ct ON ct.Id = cp.ContactId
 				WHERE cp.CaseId = ?
@@ -7938,13 +6924,13 @@ public final class CaseDao {
 				         (SELECT TOP(1) e.EmailAddress FROM dbo.ContactEmailAddresses e WHERE e.ContactId=ct.Id AND e.ShaleClientId=ct.ShaleClientId AND e.IsDeleted=0 ORDER BY e.IsPrimary DESC,e.SortOrder,e.Id) Email,
 				         (SELECT TOP(1) p.DisplayNumber FROM dbo.ContactPhoneNumbers p WHERE p.ContactId=ct.Id AND p.ShaleClientId=ct.ShaleClientId AND p.IsDeleted=0 ORDER BY p.IsPrimary DESC,p.SortOrder,p.Id) Phone,
 				         CAST(NULL AS nvarchar(255)) OrganizationTypeName
-				  FROM dbo.CaseParties cp JOIN dbo.Cases c ON c.Id=cp.CaseId
+				  FROM dbo.ActiveCaseParties cp JOIN dbo.Cases c ON c.Id=cp.CaseId
 				  JOIN dbo.Contacts ct ON ct.Id=cp.ContactId
 				  WHERE cp.CaseId=? AND c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0
 				    AND ct.ShaleClientId=? AND ISNULL(ct.IsDeleted,0)=0 AND %s IS NOT NULL
 				  UNION
 				  SELECT 'organization', org.Id, NULLIF(LTRIM(RTRIM(org.Name)),''), NULL, NULL, ot.Name
-				  FROM dbo.CaseParties cp JOIN dbo.Cases c ON c.Id=cp.CaseId
+				  FROM dbo.ActiveCaseParties cp JOIN dbo.Cases c ON c.Id=cp.CaseId
 				  JOIN dbo.Organizations org ON org.Id=cp.OrganizationId
 				  LEFT JOIN dbo.OrganizationTypes ot ON ot.OrganizationTypeId=org.OrganizationTypeId AND ot.ShaleClientId=org.ShaleClientId
 				  WHERE cp.CaseId=? AND c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0

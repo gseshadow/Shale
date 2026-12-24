@@ -108,33 +108,15 @@ final class CaseDaoCaseOverviewPrimaryLegalAssistantQueryTest {
 
 
     @Test
-    void primaryLegalAssistantMutationPromotesDemotesAndPreservesTenantBoundaries() throws Exception {
-        String source = Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseDao.java"));
-        String method = method(source, "public void setPrimaryLegalAssistant", "public record UserRow");
-        assertTrue(method.contains("RoleSemantics.ROLE_LEGAL_ASSISTANT") || source.contains("ROLE_LEGAL_ASSISTANT = RoleSemantics.ROLE_LEGAL_ASSISTANT"));
-        assertTrue(method.contains("con.setAutoCommit(false)"));
-        assertTrue(method.contains("con.rollback()"));
-        assertTrue(method.contains("u.ShaleClientId = c.ShaleClientId"));
-        assertTrue(method.contains("c.ShaleClientId = ?"));
-        assertTrue(method.contains("u.Id = ?"));
-        assertFalse(method.contains("u.IsActive"));
-        assertFalse(method.contains("u.IsDeleted"));
-        assertTrue(method.contains("COALESCE(u.is_deleted, 0) = 0"));
-        assertTrue(method.contains("RoleId = ?"));
-        assertTrue(method.contains("AND UserId <> ?"), "Previous primary legal assistants should be demoted");
-        assertTrue(method.contains("SET IsPrimary = CAST(1 AS bit)"), "Existing legal assistant assignment should be promoted");
-        assertTrue(method.contains("INSERT INTO dbo.CaseUsers (CaseId, UserId, RoleId, IsPrimary"));
-        assertTrue(method.contains("touchCaseUpdatedAt(con, caseId, shaleClientId)"));
-        assertFalse(method.contains("CaseUsers.ShaleClientId"));
-        assertFalse(method.contains("CaseUsers.IsActive"));
-        assertFalse(method.contains("CaseUsers.IsDeleted"));
-        assertFalse(method.contains("cu.ShaleClientId"));
-        assertFalse(method.contains("cu.IsActive"));
-        assertFalse(method.contains("cu.IsDeleted"));
-        assertFalse(method.contains("pla_cu.ShaleClientId"));
-        assertFalse(method.contains("pla_cu.IsActive"));
-        assertFalse(method.contains("pla_cu.IsDeleted"));
-        assertFalse(method.contains("ROLE_RESPONSIBLE_ATTORNEY"), "Responsible Attorney assignments must be untouched");
+    void primaryChangesShareActorAwareTransaction() throws Exception {
+        String source = Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java"));
+        assertTrue(source.contains("requireActor(c,t,actor)"), "Missing primary transaction safeguard: requireActor(c,t,actor)");
+        assertTrue(source.contains("requireCase(c,t,id)"), "Missing primary transaction safeguard: requireCase(c,t,id)");
+        assertTrue(source.contains("requireUser(c,t,x.userId())"), "Missing primary transaction safeguard: requireUser(c,t,x.userId())");
+        assertTrue(source.contains("inherit(c,context,target"), "Missing primary transaction safeguard: inherit(c,context,target");
+        assertTrue(source.contains("project(c,t,id,target.id,role,true)"), "Missing primary transaction safeguard: project(c,t,id,target.id,role,true)");
+        assertTrue(source.contains("c.rollback()"), "Missing primary transaction safeguard: c.rollback()");
+        assertTrue(source.contains("audit.append(c,"), "Missing primary transaction safeguard: audit.append(c,");
     }
 
     @Test
@@ -151,25 +133,12 @@ final class CaseDaoCaseOverviewPrimaryLegalAssistantQueryTest {
     }
 
     @Test
-    void removePrimaryLegalAssistantDeletesOnlyPrimaryLegalAssistantRowsTransactionallyAndTouchesCase() throws Exception {
-        String source = Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseDao.java"));
-        String method = method(source, "public void removePrimaryLegalAssistant", "public record UserRow");
-        assertTrue(method.contains("con.setAutoCommit(false)"));
-        assertTrue(method.contains("con.rollback()"));
-        assertTrue(method.contains("con.commit()"));
-        assertTrue(method.contains("FROM dbo.Cases c"));
-        assertTrue(method.contains("c.ShaleClientId = ?"));
-        assertTrue(method.contains("DELETE FROM dbo.CaseUsers"), "CaseUsers removal should follow the physical-delete convention used by the Team editor");
-        assertTrue(method.contains("WHERE CaseId = ?"));
-        assertTrue(method.contains("AND RoleId = ?"));
-        assertTrue(method.contains("AND IsPrimary = 1"));
-        assertTrue(method.contains("ps.setInt(2, ROLE_LEGAL_ASSISTANT)"));
-        assertTrue(method.contains("touchCaseUpdatedAt(con, caseId, shaleClientId)"));
-        assertFalse(method.contains("ROLE_RESPONSIBLE_ATTORNEY"), "Responsible Attorney assignments must never be targeted by removal");
-        assertFalse(method.contains("UserId ="), "Removal should clear all bad duplicate primary Legal Assistant rows regardless of user");
-        assertFalse(method.contains("CaseUsers.ShaleClientId"));
-        assertFalse(method.contains("CaseUsers.IsActive"));
-        assertFalse(method.contains("CaseUsers.IsDeleted"));
+    void clearingAssistantPreservesMembershipAndOrdinaryRoles() throws Exception {
+        String source = Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java"));
+        assertTrue(source.contains("inherit(c,context,old,ordinary,false)"), "Missing primary transaction safeguard: inherit(c,context,old,ordinary,false)");
+        assertTrue(source.contains("project(c,t,id,old.id"), "Missing primary transaction safeguard: project(c,t,id,old.id");
+        assertTrue(source.contains("UpdatedAt=SYSUTCDATETIME()"), "Missing primary transaction safeguard: UpdatedAt=SYSUTCDATETIME()");
+        assertTrue(source.contains("x.expectedUserId()"), "Missing primary transaction safeguard: x.expectedUserId()");
     }
 
     @Test

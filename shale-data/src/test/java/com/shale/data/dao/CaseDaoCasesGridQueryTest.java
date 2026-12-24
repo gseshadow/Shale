@@ -45,11 +45,11 @@ final class CaseDaoCasesGridQueryTest {
         assertTrue(method.contains("INNER JOIN %s c ON c.Id = page.CaseId AND c.ShaleClientId = page.ShaleClientId"));
 
         String orderedStage = method.substring(boundary, hydration);
-        assertFalse(orderedStage.contains("dbo.CaseParties"));
+        assertFalse(orderedStage.contains("dbo.EffectiveCasePartyRoles") || orderedStage.contains("dbo.ActiveCaseParties") || orderedStage.contains("dbo.CaseParties"));
         assertFalse(orderedStage.contains("dbo.CaseUpdates"));
         assertFalse(orderedStage.contains("PracticeAreas"));
         assertTrue(method.indexOf("FROM dbo.CaseUpdates cu") > hydration);
-        assertTrue(method.indexOf("FROM dbo.CaseParties cp") > hydration);
+        assertTrue(method.indexOf("FROM dbo.EffectiveCasePartyRoles cp") > hydration);
     }
 
     @Test
@@ -82,7 +82,8 @@ final class CaseDaoCasesGridQueryTest {
         }
         assertTrue(ordering.contains("c.Id ASC"));
         assertTrue(ordering.contains("c.Id DESC"));
-        assertTrue(source.contains("if (boundaryNeedsAuthoritativeDate)"));
+        assertTrue(source.contains("boundaryNeedsAuthoritativeDate ? authoritativeBoundaryDateApplySql(effectiveSort) : \"\""),
+                "Only date sorts may add authoritative date projection to the ordering boundary");
         assertFalse(source.contains("type_key.SystemKey IN ('intake','date_of_injury','statute_of_limitations','tort_notice_deadline')"));
     }
 

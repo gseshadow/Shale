@@ -580,14 +580,16 @@ public final class OrganizationDao {
 			boolean previousAutoCommit = con.getAutoCommit();
 			con.setAutoCommit(false);
 			try {
+				int actor = DirectoryDeletion.lock(con, shaleClientId, organizationId, false);
 				int idx = 1;
 				ps.setInt(idx++, organizationId);
 				ps.setInt(idx++, shaleClientId);
 				boolean deleted = ps.executeUpdate() > 0;
+				if (deleted) DirectoryDeletion.audit(con, shaleClientId, actor, organizationId, false);
 				con.commit();
 				logPerf("organizations.delete.softDelete", "organizationId=" + organizationId + " tenantId=" + shaleClientId + " deleted=" + deleted, started);
 				return deleted;
-			} catch (SQLException e) {
+			} catch (SQLException | RuntimeException e) {
 				con.rollback();
 				throw e;
 			} finally {

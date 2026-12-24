@@ -72,15 +72,18 @@ ORDER BY TargetName,TriggerName;
 
 ## Case Parties and rollout
 
-Read-only comparison of #2037 at f5ae82e found no competing edits to UserDao. Its
-PartyAssignmentDao.configure selects PartyRoles or PartySides for insert/update.
-selectLegacyContact and writeParent target CaseParties, and reconcile and insertRole
-target CasePartyAssignments. No matching enabled trigger was found in the local catalog
-or proposed participant DDL. The new participant schema was not installed. Regenerate the
-inventory when integrating that branch.
+The integrated participant migration was exercised on ShaleDev_Participants. Its 50 enabled
+trigger entries matched triggers.txt. The inventory includes the dynamic PartyRoles and
+PartySides writes, CaseParties and CasePartyAssignments, CaseUsers and CaseTeamMemberRoles.
+None had a matching enabled INSERT or UPDATE trigger. Participation removal and restoration
+use UPDATE. Legacy contact and organization link DELETE statements return no OUTPUT rows.
+History and audit writes have no direct OUTPUT. No participant trigger change is required
+by this catalog. Never disable a trigger to enable a write.
 
-Ship the updated shale-data artifact with the desktop and any other consumers after review.
-There is no new schema, permission, audit allowlist, trigger or Azure change. Existing Phase 1A
-and 1B role prerequisites still apply. ShaleDev's schema-only copy had no role definitions.
-A normal seeded user does not establish that production reference data is present.
-Reconcile failed assignments through User Management before retrying.
+Retain OUTPUT INTO for UserSessions and UserFirmWideRoleAssignments. If a target gains a
+matching trigger, capture identities in a table variable inside the transaction and re-read
+persisted values after triggers when the caller needs them. Check the target catalog before
+rollout. The local snapshot cannot establish the deployment schema.
+
+See [participant acceptance](../../docs/participant-acceptance.md) for the new object grants,
+migration order and integration results. Ship matching data, service and desktop artifacts.

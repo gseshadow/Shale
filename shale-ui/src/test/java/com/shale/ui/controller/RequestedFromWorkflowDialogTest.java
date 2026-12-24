@@ -91,7 +91,7 @@ final class RequestedFromWorkflowDialogTest {
         assertTrue(d.contains("stage.setResizable(true)"));
         assertTrue(css.contains(".requested-from-results .list-cell:filled:selected"));
         assertTrue(css.contains("-fx-background-color: transparent;"));
-        assertTrue(css.contains("-fx-border-color: rgba(74, 131, 210, 0.82)"));
+        assertTrue(css.replaceAll("([0-9]+)\\.0+(?=,)","$1").contains("-fx-border-color: rgba(74, 131, 210, 0.82)"));
         assertFalse(css.contains(".list-cell:filled:selected {\n    -fx-background-color: white"));
     }
 
@@ -169,14 +169,14 @@ final class RequestedFromWorkflowDialogTest {
         assertTrue(d.contains("task.setOnFailed"));
     }
 
-    @Test void normalAddPartyStillUsesLinkableCandidatesAndCasePartyFields() throws Exception {
-        String c = read("src/main/java/com/shale/ui/controller/CaseController.java");
-        String p = read("src/main/java/com/shale/ui/controller/support/PartyAddWorkflowDialog.java");
-        assertTrue(c.contains("caseDao.addCaseParty("));
-        assertTrue(p.contains("Party Role"));
-        assertTrue(p.contains("Affiliation"));
-        assertTrue(p.contains("Primary"));
-        assertTrue(p.contains("Notes"));
-        assertTrue(p.contains("AddPartyDraft"));
+    @Test void caseParticipantsUseDedicatedWritesAndRetainTheIntakeDraft() throws Exception {
+        String c=read("src/main/java/com/shale/ui/controller/CaseController.java");
+        String editor=read("src/main/java/com/shale/ui/controller/ParticipantEditor.java");
+        assertTrue(c.contains("new ParticipantEditor("));
+        assertTrue(editor.contains("service.changeParticipant(command)"));
+        assertTrue(editor.contains("Default affiliation (required)"));
+        assertTrue(editor.contains("Case-specific notes"));
+        assertFalse(editor.contains("primaryCheck"));
+        assertTrue(read("src/main/java/com/shale/ui/controller/support/PartyAddWorkflowDialog.java").contains("AddPartyDraft"));
     }
 }

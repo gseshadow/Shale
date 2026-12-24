@@ -344,7 +344,8 @@ public interface CaseServicePort {
 
 	CaseDetailDto updateCaseAssignment(UpdateCaseAssignmentCommand command);
 
-	default List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int shaleClientId, int actorUserId){ throw unsupportedCaseLinkOperation("listCaseTeamRolesForAdministration"); }
+	default List<CaseTeamRoleDefinitionDto> listAssignableTeamRoles(int tenant,int actor){throw unsupportedCaseLinkOperation("listAssignableTeamRoles");}
+    default List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int shaleClientId, int actorUserId){ throw unsupportedCaseLinkOperation("listCaseTeamRolesForAdministration"); }
 	default CaseTeamRoleDefinitionDto createCaseTeamRole(CaseTeamRoleCommand command){ throw unsupportedCaseLinkOperation("createCaseTeamRole"); }
 	default CaseTeamRoleDefinitionDto updateCaseTeamRole(CaseTeamRoleCommand command){ throw unsupportedCaseLinkOperation("updateCaseTeamRole"); }
 	default void removeCaseTeamRole(CaseTeamRoleLifecycleCommand command){ throw unsupportedCaseLinkOperation("removeCaseTeamRole"); }
@@ -352,7 +353,9 @@ public interface CaseServicePort {
 	default void resetCaseTeamRoleOverride(CaseTeamRoleLifecycleCommand command){ throw unsupportedCaseLinkOperation("resetCaseTeamRoleOverride"); }
 	default List<CaseTeamMembershipDto> listCaseTeamMemberships(int tenantId, int actorUserId, long caseId) { throw unsupportedCaseLinkOperation("listCaseTeamMemberships"); }
 	default CaseTeamMembershipDto addCaseTeamMember(CaseTeamMemberCommand command) { throw unsupportedCaseLinkOperation("addCaseTeamMember"); }
-	default void removeCaseTeamMember(CaseTeamMemberLifecycleCommand command) { throw unsupportedCaseLinkOperation("removeCaseTeamMember"); }
+	default List<CaseTeamMembershipDto> removedTeamMembers(int tenant,int actor,long caseId){throw unsupportedCaseLinkOperation("removedTeamMembers");}
+    default void restoreTeamMember(CaseTeamMemberLifecycleCommand command){throw unsupportedCaseLinkOperation("restoreTeamMember");}
+    default void removeCaseTeamMember(CaseTeamMemberLifecycleCommand command) { throw unsupportedCaseLinkOperation("removeCaseTeamMember"); }
 	default void assignCaseTeamMemberRole(CaseTeamMemberRoleCommand command) { throw unsupportedCaseLinkOperation("assignCaseTeamMemberRole"); }
 	default void removeCaseTeamMemberRole(CaseTeamMemberRoleLifecycleCommand command) { throw unsupportedCaseLinkOperation("removeCaseTeamMemberRole"); }
 	/** Reconciles the complete staged team in one actor-aware database transaction. */
@@ -370,8 +373,27 @@ public interface CaseServicePort {
 		public CaseTeamUpdateMember { membershipRowVer=copyRowVer(membershipRowVer); roleDefinitionIds=roleDefinitionIds==null?List.of():List.copyOf(roleDefinitionIds); }
 		@Override public byte[] membershipRowVer(){return copyRowVer(membershipRowVer);}
 	}
-	record CaseTeamUpdateCommand(int tenantId, int actorUserId, long caseId, List<CaseTeamUpdateMember> members) {
-		public CaseTeamUpdateCommand { members=members==null?List.of():List.copyOf(members); }
+	default void configurePartyLookup(PartyAssignments.DefinitionChange change) { throw unsupportedCaseLinkOperation("configurePartyLookup"); }
+    default PartyAssignments.Catalog partyCatalog(int tenant,int actor) { throw unsupportedCaseLinkOperation("partyCatalog"); }
+    default List<PartyAssignments.Entry> participants(PartyAssignments.Context context) { throw unsupportedCaseLinkOperation("participants"); }
+    default void changeParticipant(PartyAssignments.Change change) { throw unsupportedCaseLinkOperation("changeParticipant"); }
+
+    enum PrimaryResponsibility { RESPONSIBLE_ATTORNEY, LEGAL_ASSISTANT }
+    record PrimaryChange(int tenantId, int actorUserId, long caseId, PrimaryResponsibility responsibility,
+                         Integer userId, Integer expectedUserId) {
+        public PrimaryChange {
+            java.util.Objects.requireNonNull(responsibility);
+            if (tenantId <= 0 || actorUserId <= 0 || caseId <= 0 || (userId != null && userId <= 0))
+                throw new IllegalArgumentException("Invalid responsibility context.");
+            if (userId == null && responsibility == PrimaryResponsibility.RESPONSIBLE_ATTORNEY
+                    && (expectedUserId == null || expectedUserId <= 0))
+                throw new IllegalArgumentException("Choose an attorney or reload the current assignment before clearing it.");
+        }
+    }
+    default void changePrimary(PrimaryChange change) { throw unsupportedCaseLinkOperation("changePrimary"); }
+
+    record CaseTeamUpdateCommand(int tenantId, int actorUserId, long caseId, List<CaseTeamUpdateMember> members, List<CaseTeamMembershipDto> baseline) {
+		public CaseTeamUpdateCommand { baseline=List.copyOf(baseline); members=members==null?List.of():List.copyOf(members); }
 	}
 
 	record CaseTeamRoleCommand(Integer id, int tenantId, int actorUserId, String name, String description, String color, int sortOrder, boolean active, byte[] rowVer) {

@@ -114,6 +114,12 @@ public final class CreateContactDialog {
         stage.setScene(scene);
     }
 
+    public void prefill(String query) {
+        String[] parts=query.strip().split("\\s+",2);
+        firstNameField.setText(parts[0]);
+        if(parts.length>1) lastNameField.setText(parts[1]);
+    }
+
     public Optional<ContactDao.CreateContactRequest> showAndWait(int shaleClientId) {
         result = null;
         hideError();

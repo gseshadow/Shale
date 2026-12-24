@@ -18,7 +18,7 @@ final class PartyWindowPhase8FPresentationContractTest {
     @Test
     void addAndEditPartyDialogsOwnTheSharedA2WindowVocabulary() throws Exception {
         String add = read("src/main/java/com/shale/ui/controller/support/PartyAddWorkflowDialog.java");
-        String edit = read("src/main/java/com/shale/ui/controller/CaseController.java");
+        String edit = read("src/main/java/com/shale/ui/controller/ParticipantEditor.java");
         String css = read("src/main/resources/css/foundation/party-windows.css");
         String appCss = read("src/main/resources/css/app.css");
 
@@ -45,7 +45,13 @@ final class PartyWindowPhase8FPresentationContractTest {
         String requestedFrom = read("src/main/java/com/shale/ui/controller/support/RequestedFromWorkflowDialog.java");
         String caseController = read("src/main/java/com/shale/ui/controller/CaseController.java");
 
-        assertTrue(caseController.contains("caseDao.addCaseParty("), "Add Party must retain the authoritative CaseParty mutation");
+        String editor=read("src/main/java/com/shale/ui/controller/ParticipantEditor.java");
+        assertTrue(caseController.contains("new ParticipantEditor("));
+        assertTrue(editor.contains("service.changeParticipant(command)"), "External changes must use the validated service");
+        assertTrue(editor.contains("service.updateCaseTeam(command)"), "Users must use team persistence");
+        assertFalse(editor.contains("RequestedFromWorkflowDialog"));
+        assertFalse(requestedFrom.contains("changeParticipant("));
+        assertFalse(editor.contains("primaryCheck"));
         assertFalse(add.contains("RequestedFromWorkflowDialog"), "Add Party must not delegate to Requested From");
         assertFalse(requestedFrom.contains("addCaseParty("), "Requested From selection must not create a CaseParty");
         assertTrue(add.contains("state.selectedEntity.id()"), "Selection must return its stable numeric entity identity");

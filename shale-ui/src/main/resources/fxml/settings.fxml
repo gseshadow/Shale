@@ -60,6 +60,8 @@
         <SettingsManagementRow fx:id="practiceAreasRow" title="Practice Areas" description="Manage practice-area names, colors, and availability."/>
         <SettingsManagementRow fx:id="linkTypesRow" title="Link Types" description="Manage case-link types, colors, and availability."/>
         <SettingsManagementRow fx:id="caseTeamRolesRow" title="Case Team Roles" description="Manage team roles, colors, and availability."/>
+        <SettingsManagementRow fx:id="partyRolesRow" title="Case Party Roles" description="Set role colors, availability, entity types and suggested affiliations."/>
+        <SettingsManagementRow fx:id="affiliationsRow" title="Case Affiliations" description="Manage participant alignments, colors and display order."/>
         <SettingsManagementRow fx:id="caseDatesRow" title="Case Dates" description="Manage date types and their presentation."/>
         <SettingsManagementRow fx:id="caseDateMappingsRow" title="Protected Case Date Mappings" description="Associate required semantic roles with eligible Case Date types." actionText="Open"/>
         <VBox fx:id="caseDateRoleMappingsContent" visible="false" managed="false" styleClass="settings-inline-content">

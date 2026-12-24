@@ -3404,3 +3404,4 @@
 .dialog-pane.mini-card-field-edit-dialog .field-edit-current-value {
     -fx-background-color: -shale-color-card-embedded-surface;
 }
+.case-team-role-chip-required { -fx-font-weight: bold; -fx-border-width: 1.5; }

@@ -13,7 +13,25 @@ public final class CaseTeamRoleDefinitionDao {
  private final DbSessionProvider db; private final EntityActionAuditDao audit=new EntityActionAuditDao();
  public CaseTeamRoleDefinitionDao(DbSessionProvider db){this.db=Objects.requireNonNull(db);}
  public List<CaseTeamRoleDefinitionDto> listForAdministration(int tenant,int actor){
-  try(Connection c=db.requireConnection()){validateActor(c,tenant,actor); String sql="""
+  return listDefinitions(tenant,actor,true);
+ }
+
+ public List<CaseTeamRoleDefinitionDto> listForAssignment(int tenant,int actor) {
+  return listDefinitions(tenant,actor,false);
+ }
+
+ private List<CaseTeamRoleDefinitionDto> listDefinitions(int tenant,int actor,boolean administration) {
+  try(Connection c=db.requireConnection()){
+   if(administration) validateActor(c,tenant,actor);
+   else try(var check=c.prepareStatement("""
+       SELECT 1 FROM dbo.Users WHERE id=? AND ShaleClientId=? AND ISNULL(is_deleted,0)=0
+        AND id=TRY_CONVERT(int,SESSION_CONTEXT(N'PrincipalUserId'))
+        AND ShaleClientId=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId'))""")){
+    check.setInt(1,actor);
+    check.setInt(2,tenant);
+    try(var r=check.executeQuery()){if(!r.next()) throw new SecurityException("Authenticated team access required.");}
+   }
+   String sql="""
    WITH ranked AS (SELECT d.*,ROW_NUMBER() OVER(PARTITION BY d.SystemKey ORDER BY CASE WHEN d.ShaleClientId=? THEN 0 ELSE 1 END) rn
    FROM dbo.CaseTeamRoleDefinitions d WHERE d.SystemKey IS NOT NULL AND (d.ShaleClientId IS NULL OR d.ShaleClientId=?) AND (d.ShaleClientId IS NULL OR d.IsDeleted=0))
    SELECT * FROM ranked WHERE rn=1 UNION ALL SELECT d.*,1 rn FROM dbo.CaseTeamRoleDefinitions d WHERE d.ShaleClientId=? AND d.SystemKey IS NULL ORDER BY SortOrder,Name,Id""";

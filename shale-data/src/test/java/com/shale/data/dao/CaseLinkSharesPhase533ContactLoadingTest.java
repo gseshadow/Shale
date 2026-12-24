@@ -100,7 +100,7 @@ final class CaseLinkSharesPhase533ContactLoadingTest {
 				source.indexOf(
 						"private static String caseLinkShareContactDisplayNameExpression"));
 
-		assertTrue(method.contains("FROM dbo.CaseParties cp"));
+		assertTrue(method.contains("FROM dbo.ActiveCaseParties cp"));
 		assertFalse(method.contains("dbo.CaseContacts"),
 				"current case-party choices must not use historical CaseContacts snapshots");
 		assertTrue(method.contains(

@@ -40,7 +40,7 @@ public final class CalendarFeedDao {
                 LEFT JOIN dbo.Cases c ON c.Id = t.CaseId
                 OUTER APPLY (
                   SELECT TOP (1) cu.UserId
-                  FROM dbo.CaseUsers cu
+                  FROM dbo.CasePrimaryResponsibilities cu
                   WHERE cu.CaseId = c.Id AND cu.RoleId = ?
                   ORDER BY cu.IsPrimary DESC, cu.UpdatedAt DESC, cu.CreatedAt DESC, cu.Id DESC
                 ) responsibleAttorney
@@ -271,7 +271,7 @@ public final class CalendarFeedDao {
                       """ + (userScheduleScoped ? """
                       AND EXISTS (
                         SELECT 1
-                        FROM dbo.CaseUsers responsibleAttorney
+                        FROM dbo.CasePrimaryResponsibilities responsibleAttorney
                         INNER JOIN dbo.Users responsibleAttorneyUser
                           ON responsibleAttorneyUser.id = responsibleAttorney.UserId
                          AND responsibleAttorneyUser.ShaleClientId = c.ShaleClientId
@@ -332,7 +332,7 @@ public final class CalendarFeedDao {
                       """ + (userScheduleScoped ? """
                       AND EXISTS (
                         SELECT 1
-                        FROM dbo.CaseUsers responsibleAttorney
+                        FROM dbo.CasePrimaryResponsibilities responsibleAttorney
                         INNER JOIN dbo.Users responsibleAttorneyUser
                           ON responsibleAttorneyUser.id = responsibleAttorney.UserId
                          AND responsibleAttorneyUser.ShaleClientId = c.ShaleClientId

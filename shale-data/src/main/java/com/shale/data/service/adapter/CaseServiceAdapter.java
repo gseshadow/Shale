@@ -40,6 +40,8 @@ import com.shale.core.util.CaseLinkUrlNormalizer;
 import com.shale.data.dao.CaseDao;
 import com.shale.data.dao.CaseDateDao;
 import com.shale.data.dao.CaseTeamRoleDefinitionDao;
+import com.shale.data.dao.PartyAssignmentDao;
+import com.shale.core.service.PartyAssignments;
 import com.shale.data.dao.CaseTeamMembershipDao;
 import com.shale.data.dao.CaseSummaryDao;
 import com.shale.core.model.CaseDateAggregateCommand;
@@ -56,6 +58,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	private final CaseGateway caseGateway;
 	private final CaseTeamRoleDefinitionDao caseTeamRoleDao;
 	private final CaseTeamMembershipDao caseTeamMembershipDao;
+    private final PartyAssignmentDao parties;
 	private final com.shale.data.dao.CaseOverviewConfigurationDao caseOverviewConfigurationDao;
 	private final com.shale.data.dao.FieldConfirmationDao fieldConfirmationDao;
 	private final com.shale.data.dao.CaseDatePresentationConfigurationDao caseDatePresentationConfigurationDao;
@@ -63,7 +66,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	public CaseServiceAdapter(CaseDao caseDao) {
 		this.caseGateway = new DaoCaseGateway(caseDao, new CaseDateDao(caseDao.dbSessionProvider()), new CaseSummaryDao(caseDao.dbSessionProvider()));
 		this.caseTeamRoleDao = new CaseTeamRoleDefinitionDao(caseDao.dbSessionProvider());
-		this.caseTeamMembershipDao = new CaseTeamMembershipDao(caseDao.dbSessionProvider());
+		this.parties = new PartyAssignmentDao(caseDao.dbSessionProvider());
+        this.caseTeamMembershipDao = new CaseTeamMembershipDao(caseDao.dbSessionProvider());
 		this.caseOverviewConfigurationDao = new com.shale.data.dao.CaseOverviewConfigurationDao(caseDao.dbSessionProvider());
 		this.fieldConfirmationDao = new com.shale.data.dao.FieldConfirmationDao(caseDao.dbSessionProvider());
 		this.caseDatePresentationConfigurationDao = new com.shale.data.dao.CaseDatePresentationConfigurationDao(caseDao.dbSessionProvider());
@@ -72,7 +76,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	public CaseServiceAdapter(CaseDao caseDao, CaseDateDao caseDateDao) {
 		this.caseGateway = new DaoCaseGateway(caseDao, caseDateDao, new CaseSummaryDao(caseDao.dbSessionProvider()));
 		this.caseTeamRoleDao = new CaseTeamRoleDefinitionDao(caseDao.dbSessionProvider());
-		this.caseTeamMembershipDao = new CaseTeamMembershipDao(caseDao.dbSessionProvider());
+		this.parties = new PartyAssignmentDao(caseDao.dbSessionProvider());
+        this.caseTeamMembershipDao = new CaseTeamMembershipDao(caseDao.dbSessionProvider());
 		this.caseOverviewConfigurationDao = new com.shale.data.dao.CaseOverviewConfigurationDao(caseDao.dbSessionProvider());
 		this.fieldConfirmationDao = new com.shale.data.dao.FieldConfirmationDao(caseDao.dbSessionProvider());
 		this.caseDatePresentationConfigurationDao = new com.shale.data.dao.CaseDatePresentationConfigurationDao(caseDao.dbSessionProvider());
@@ -82,6 +87,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 		this.caseGateway = Objects.requireNonNull(caseGateway, "caseGateway");
 		this.caseTeamRoleDao = null;
 		this.caseTeamMembershipDao = null;
+        this.parties=null;
 		this.caseOverviewConfigurationDao = null;
 		this.fieldConfirmationDao = null;
 		this.caseDatePresentationConfigurationDao = null;
@@ -120,7 +126,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	@Override public java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> resolveCaseDatePresentations(java.util.Collection<? extends Number> ids,int t,int a,com.shale.core.model.CaseDatePresentationPurpose p){return requireCaseDatePresentationConfigurationDao().resolveForCases(ids,t,a,p);}
 	private com.shale.data.dao.CaseDatePresentationConfigurationDao requireCaseDatePresentationConfigurationDao(){if(caseDatePresentationConfigurationDao==null)throw new UnsupportedOperationException("Case Date presentation configuration is unavailable from this test gateway.");return caseDatePresentationConfigurationDao;}
 
-	@Override public List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int tenant,int actor){ return requireCaseTeamRoleDao().listForAdministration(tenant,actor); }
+	@Override public List<CaseTeamRoleDefinitionDto> listAssignableTeamRoles(int tenant,int actor){ return requireCaseTeamRoleDao().listForAssignment(tenant,actor); }
+    @Override public List<CaseTeamRoleDefinitionDto> listCaseTeamRolesForAdministration(int tenant,int actor){ return requireCaseTeamRoleDao().listForAdministration(tenant,actor); }
 	@Override public CaseTeamRoleDefinitionDto createCaseTeamRole(CaseTeamRoleCommand c){ return requireCaseTeamRoleDao().create(c); }
 	@Override public CaseTeamRoleDefinitionDto updateCaseTeamRole(CaseTeamRoleCommand c){ return requireCaseTeamRoleDao().update(c); }
 	@Override public void removeCaseTeamRole(CaseTeamRoleLifecycleCommand c){ requireCaseTeamRoleDao().lifecycle(c, com.shale.data.dao.EntityActionAuditEvent.Action.REMOVED); }
@@ -129,7 +136,18 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	private CaseTeamRoleDefinitionDao requireCaseTeamRoleDao(){if(caseTeamRoleDao==null)throw new UnsupportedOperationException("Case Team role administration is unavailable from this test gateway.");return caseTeamRoleDao;}
 	@Override public List<CaseTeamMembershipDto> listCaseTeamMemberships(int t,int a,long c){return requireCaseTeamMembershipDao().list(t,a,c);}
 	@Override public CaseTeamMembershipDto addCaseTeamMember(CaseTeamMemberCommand c){return requireCaseTeamMembershipDao().add(c);}
-	@Override public void removeCaseTeamMember(CaseTeamMemberLifecycleCommand c){requireCaseTeamMembershipDao().removeMember(c);}
+	@Override public List<CaseTeamMembershipDto> removedTeamMembers(int tenant,int actor,long caseId){return requireCaseTeamMembershipDao().listRemoved(tenant,actor,caseId);}
+    @Override public void restoreTeamMember(CaseTeamMemberLifecycleCommand command){requireCaseTeamMembershipDao().restoreMember(command);}
+    @Override public void removeCaseTeamMember(CaseTeamMemberLifecycleCommand c){requireCaseTeamMembershipDao().removeMember(c);}
+	private PartyAssignmentDao partyWriter() {
+        if(parties==null) throw new UnsupportedOperationException("Case participation requires a database gateway.");
+        return parties;
+    }
+    @Override public void configurePartyLookup(PartyAssignments.DefinitionChange change) { partyWriter().configure(change); }
+    @Override public PartyAssignments.Catalog partyCatalog(int tenant,int actor) { return partyWriter().catalog(tenant,actor); }
+    @Override public List<PartyAssignments.Entry> participants(PartyAssignments.Context context) { return partyWriter().list(context); }
+    @Override public void changeParticipant(PartyAssignments.Change change) { partyWriter().change(change); }
+    @Override public void changePrimary(PrimaryChange change) { requireCaseTeamMembershipDao().changePrimary(change); }
 	@Override public void assignCaseTeamMemberRole(CaseTeamMemberRoleCommand c){requireCaseTeamMembershipDao().assign(c);}
 	@Override public void removeCaseTeamMemberRole(CaseTeamMemberRoleLifecycleCommand c){requireCaseTeamMembershipDao().removeRole(c);}
 	@Override public List<CaseTeamMembershipDto> updateCaseTeam(CaseTeamUpdateCommand c){return requireCaseTeamMembershipDao().updateTeam(c);}
@@ -976,7 +994,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 	@Override
 	public CaseDetailDto updateCaseAssignment(UpdateCaseAssignmentCommand command) {
 		Objects.requireNonNull(command, "command");
-		caseGateway.updateCaseAssignment(command.caseId(), command.shaleClientId(), command.practiceAreaId(), command.responsibleAttorneyUserId());
+		caseGateway.updateCaseAssignment(command.caseId(), command.shaleClientId(), command.actorUserId(), command.practiceAreaId(), command.responsibleAttorneyUserId());
 		return caseGateway.getDetail(command.caseId());
 	}
 
@@ -1235,7 +1253,7 @@ public final class CaseServiceAdapter implements CaseServicePort {
 
 		void reorderCaseStatuses(int shaleClientId, int firstStatusId, int secondStatusId);
 
-		void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId);
+		void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId);
 
 
 		default void updateExistingCaseAggregate(UpdateCaseCoreDetailsCommand command) {
@@ -1384,8 +1402,8 @@ public final class CaseServiceAdapter implements CaseServicePort {
 		}
 
 		@Override
-		public void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId) {
-			caseDao.updateCaseAssignment(caseId, shaleClientId, practiceAreaId, responsibleAttorneyUserId);
+		public void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId) {
+			caseDao.updateCaseAssignment(caseId, shaleClientId, actorUserId, practiceAreaId, responsibleAttorneyUserId);
 		}
 
 		@Override

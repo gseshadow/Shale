@@ -50,4 +50,12 @@ class CaseOverviewCardEditorsTest {
         assertTrue(editors.contains("orElse(new CaseDao.UserRow"));
         assertFalse(editors.contains("select(0)"), "a missing persisted value must not select the first option");
     }
+
+    @Test void rolelessParticipantDoesNotExposeTheJdbcNullSentinel() throws Exception {
+        var method=CaseController.class.getDeclaredMethod("toPartyRoleLabel",String.class,long.class);
+        method.setAccessible(true);
+        var controller=new CaseController();
+        assertEquals("No roles assigned",method.invoke(controller,null,0L));
+        assertEquals("Role 17",method.invoke(controller,null,17L));
+    }
 }

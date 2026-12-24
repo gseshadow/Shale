@@ -48,7 +48,7 @@ public final class PartyAddWorkflowDialog {
 	public record PartySideOption(String label, String value) {
 	}
 
-	private record PartyRoleOption(long id, String label) {
+	private record PartyRoleOption(long id, String label,String color) {
 	}
 
 	public record PartyEntitySelection(String entityType, Long id, String label, boolean createNew, String contactFirstName, String contactLastName, String organizationName, Integer organizationTypeId) {
@@ -181,23 +181,27 @@ public final class PartyAddWorkflowDialog {
 			createOrganizationTypeChoice.setValue(organizationTypes.get(0));
 		}
 
-		ChoiceBox<PartyRoleOption> roleChoice = new ChoiceBox<>();
-		roleChoice.setAccessibleText("Party role, required");
-		partyRoles.stream().map(r -> new PartyRoleOption(r.id(), toPartyRoleLabel(r.name(), r.id()))).forEach(roleChoice.getItems()::add);
-		applyToolbarSelectClasses(roleChoice);
-		roleChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override public String toString(PartyRoleOption object) { return object == null ? "" : object.label; }
-			@Override public PartyRoleOption fromString(String string) { return null; }
-		});
-		if (!roleChoice.getItems().isEmpty()) {
-			PartyRoleOption defaultRole = roleChoice.getItems().stream()
-					.filter(r -> r.id() == defaultPartyRoleId)
-					.findFirst()
-					.orElse(roleChoice.getItems().get(0));
-			roleChoice.setValue(defaultRole);
-		}
+		var roleChoice=new com.shale.ui.component.ColorCodedComboBox<PartyRoleOption>(PartyRoleOption::label,PartyRoleOption::color);
+        roleChoice.setAccessibleText("Party role, required");
+        var roleFilter=ControlStyles.formControl(new TextField());
+        roleFilter.setPromptText("Find a role");
+        VBox roleField=new VBox(4,roleFilter,roleChoice);
+        Runnable filterRoles=()->{
+            String term=roleFilter.getText().strip().toLowerCase(java.util.Locale.ROOT);
+            roleChoice.getItems().setAll(partyRoles.stream()
+                    .filter(r->"organization".equals(state.entityType)?r.organizations():r.contacts())
+                    .filter(r->r.name().toLowerCase(java.util.Locale.ROOT).contains(term))
+                    .map(r->new PartyRoleOption(r.id(),toPartyRoleLabel(r.name(),r.id()),r.color())).toList());
+            roleChoice.setValue(null);
+            roleChoice.setPromptText(roleChoice.getItems().isEmpty()?"No matching roles":"Select role");
+            if(term.isEmpty())roleChoice.getItems().stream().filter(r->java.util.Objects.equals(r.id(),defaultPartyRoleId))
+                    .findFirst().ifPresent(roleChoice::setValue);
+            if(roleFilter.isFocused()&&!roleChoice.getItems().isEmpty())roleChoice.show();
+        };
+        roleFilter.textProperty().addListener((o,a,b)->filterRoles.run());
+        roleFilter.setOnAction(e->{roleChoice.requestFocus();roleChoice.show();});
 
-		ChoiceBox<PartySideOption> sideChoice = new ChoiceBox<>();
+        ChoiceBox<PartySideOption> sideChoice = new ChoiceBox<>();
 		sideChoice.setAccessibleText("Party affiliation, required");
 		sideChoice.getItems().addAll(sideOptions);
 		applyToolbarSelectClasses(sideChoice);
@@ -210,7 +214,6 @@ public final class PartyAddWorkflowDialog {
 				.findFirst()
 				.orElse(sideChoice.getItems().isEmpty() ? null : sideChoice.getItems().get(0)));
 
-		CheckBox primaryCheck = new CheckBox("Primary");
 		TextArea notesArea = new TextArea();
 		notesArea.setAccessibleText("Party notes");
 		notesArea.setPrefRowCount(3);
@@ -292,7 +295,6 @@ public final class PartyAddWorkflowDialog {
 			PartySideOption side = sideChoice.getValue();
 			state.partyRoleId = role == null ? null : role.id();
 			state.affiliation = side == null ? null : side.value();
-			state.primary = primaryCheck.isSelected();
 			state.notes = notesArea.getText();
 			state.createContactFirstName = createFirstNameField.getText();
 			state.createContactLastName = createLastNameField.getText();
@@ -350,7 +352,7 @@ public final class PartyAddWorkflowDialog {
 					form.add(new Label("Organization Type"), 0, 1);
 					form.add(createOrganizationTypeChoice, 1, 1);
 					form.add(new Label("Party Role"), 0, 2);
-					form.add(roleChoice, 1, 2);
+					form.add(roleField, 1, 2);
 					form.add(new Label("Affiliation"), 0, 3);
 					form.add(sideChoice, 1, 3);
 				} else {
@@ -359,7 +361,7 @@ public final class PartyAddWorkflowDialog {
 					form.add(new Label("Last Name"), 0, 1);
 					form.add(createLastNameField, 1, 1);
 					form.add(new Label("Party Role"), 0, 2);
-					form.add(roleChoice, 1, 2);
+					form.add(roleField, 1, 2);
 					form.add(new Label("Affiliation"), 0, 3);
 					form.add(sideChoice, 1, 3);
 				}
@@ -377,10 +379,9 @@ public final class PartyAddWorkflowDialog {
 				relationships.setHgap(10);
 				relationships.setVgap(10);
 				relationships.add(new Label("Party Role"), 0, 0);
-				relationships.add(roleChoice, 1, 0);
+				relationships.add(roleField, 1, 0);
 				relationships.add(new Label("Affiliation"), 0, 1);
 				relationships.add(sideChoice, 1, 1);
-				relationships.add(primaryCheck, 1, 2);
 				relationships.add(new Label("Notes"), 0, 3);
 				relationships.add(notesArea, 1, 3);
 				VBox relationshipsHost = new VBox(relationships);
@@ -404,11 +405,13 @@ public final class PartyAddWorkflowDialog {
 		});
 		contactButton.setOnAction(e -> {
 			state.entityType = "contact";
+            filterRoles.run();
 			state.step = 3;
 			renderStep.run();
 		});
 		organizationButton.setOnAction(e -> {
 			state.entityType = "organization";
+            filterRoles.run();
 			state.step = 3;
 			renderStep.run();
 		});
@@ -440,7 +443,6 @@ public final class PartyAddWorkflowDialog {
 		createLastNameField.textProperty().addListener((obs, ov, nv) -> refreshAddButtonState.run());
 		createOrganizationNameField.textProperty().addListener((obs, ov, nv) -> refreshAddButtonState.run());
 		createOrganizationTypeChoice.valueProperty().addListener((obs, ov, nv) -> refreshAddButtonState.run());
-		primaryCheck.selectedProperty().addListener((obs, ov, nv) -> refreshAddButtonState.run());
 		notesArea.textProperty().addListener((obs, ov, nv) -> refreshAddButtonState.run());
 
 		renderStep.run();

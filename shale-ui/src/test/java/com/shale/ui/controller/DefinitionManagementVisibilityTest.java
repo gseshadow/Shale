@@ -28,7 +28,7 @@ import javafx.scene.layout.VBox;
 
 final class DefinitionManagementVisibilityTest {
     private static final String[] ROWS = {"caseDatesRow", "contactClassificationsRow", "organizationTypesRow",
-            "linkTypesRow", "storageLocationsRow", "requestFieldsRow", "caseTeamRolesRow", "practiceAreasRow", "firmWideRolesRow"};
+            "linkTypesRow", "storageLocationsRow", "requestFieldsRow", "caseTeamRolesRow", "partyRolesRow", "affiliationsRow", "practiceAreasRow", "firmWideRolesRow"};
 
     @BeforeAll static void toolkit() { assumeTrue(hasDisplay()); JavaFxTestSupport.ensureToolkitStarted(); }
 

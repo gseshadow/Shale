@@ -24,7 +24,7 @@ final class CaseSummaryUserDetailContractTest {
             ()->assertTrue(body.contains("verifyEligibleAssignedUser(con, requestedTenantId, assignedUserId)")),
             ()->assertTrue(body.contains("SELECT TOP (?)")),
             ()->assertTrue(body.contains("c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0")),
-            ()->assertTrue(body.contains("EXISTS (SELECT 1 FROM dbo.CaseUsers scope")),
+            ()->assertTrue(body.contains("EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers scope")),
             ()->assertTrue(body.contains("scope.UserId=?")),
             ()->assertTrue(body.contains("ORDER BY dates.IntakeDate DESC,c.Id DESC")),
             ()->assertTrue(body.contains("RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY")),

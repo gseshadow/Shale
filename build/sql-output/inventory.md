@@ -16,28 +16,27 @@ See [scope and limitations](README.md). Compatible sites require no SQL change.
 | docs/sql/verification/material_inventory_local_test.sql:20 | SQL | INSERT | MaterialItems | MaterialInventoryHistory | Yes | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/ApplicationInstanceDao.java:26 | enroll | INSERT | ApplicationInstances | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/ApplicationReleaseImportDao.java:48 | create | INSERT | ApplicationReleases | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:913 | insertConfiguredCaseDate | INSERT | CaseDates | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1039 | insertContact | INSERT | Contacts | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1115 | insertIntakeContactPointValues | INSERT | ContactAddresses, ContactEmailAddresses, ContactPhoneNumbers | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1174 | insertConfiguredIntakeCase | INSERT | Cases | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1331 | insertBasicCaseAggregate | INSERT | Cases | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:3004 | addCaseTimelineEvent | INSERT | CaseTimelineEvents | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:3131 | addCaseNote | INSERT | CaseUpdates | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:4404 | addCaseParty | INSERT | CaseParties | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:4680 | removeCaseParty | DELETE | CaseParties | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:912 | insertConfiguredCaseDate | INSERT | CaseDates | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1038 | insertContact | INSERT | Contacts | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1114 | insertIntakeContactPointValues | INSERT | ContactAddresses, ContactEmailAddresses, ContactPhoneNumbers | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1173 | insertConfiguredIntakeCase | INSERT | Cases | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:1297 | insertBasicCaseAggregate | INSERT | Cases | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:2960 | addCaseTimelineEvent | INSERT | CaseTimelineEvents | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseDao.java:3087 | addCaseNote | INSERT | CaseUpdates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java:77 | insertCreatedMappedDate | INSERT | CaseDates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java:639 | insertMappedOccurrence | INSERT | CaseDates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java:724 | saveCaseDateSemanticRoleMapping | INSERT | CaseDateTypeSemanticRoleMappings | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java:761 | createCaseDate | INSERT | CaseDates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java:878 | insertType | INSERT | CaseDateTypes | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/CaseOverviewConfigurationDao.java:159 | insertConfig | INSERT | CaseOverviewConfigurations | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:44 | add | INSERT | CaseUsers | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:51 | assign | INSERT | CaseTeamMemberRoles | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:74 | updateTeam | INSERT | CaseUsers | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:86 | reconcileRoles | INSERT | CaseTeamMemberRoles | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:23 | create | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:24 | update | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:25 | update | UPDATE | CaseTeamRoleDefinitions | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:50 | add | INSERT | CaseUsers | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:58 | assign | INSERT | CaseTeamMemberRoles | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:119 | updateTeam | INSERT | CaseUsers | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:133 | reconcileRoles | INSERT | CaseTeamMemberRoles | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java:310 | changePrimary | INSERT | CaseUsers | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:41 | create | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:42 | update | INSERT | CaseTeamRoleDefinitions | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java:43 | update | UPDATE | CaseTeamRoleDefinitions | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/ContactDao.java:957 | createContact | INSERT | Contacts | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/ContactDao.java:1037 | replaceBasicStructuredPoint | INSERT | ContactAddresses, ContactEmailAddresses, ContactPhoneNumbers | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/ContactMutationDao.java:16 | createAggregate (CREATE_CONTACT_SQL) | INSERT | Contacts | — | No | Compatible |
@@ -55,7 +54,7 @@ See [scope and limitations](README.md). Compatible sites require no SQL change.
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:407 | appendUpdate | INSERT | MaterialRequestUpdates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:408 | appendStatusUpdate | INSERT | MaterialRequestUpdates | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java:448 | insert | INSERT | MaterialRequests | — | No | Compatible |
-| shale-data/src/main/java/com/shale/data/dao/OrganizationDao.java:625 | restoreOrganization | UPDATE | Organizations | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/OrganizationDao.java:627 | restoreOrganization | UPDATE | Organizations | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationStructuredContactMutationDao.java:91 | insert | INSERT | OrganizationAddresses, OrganizationEmailAddresses, OrganizationPhoneNumbers | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:61 | create | INSERT | OrganizationTypes | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:103 | assign | INSERT | OrganizationOrganizationTypes | — | No | Compatible |
@@ -63,6 +62,12 @@ See [scope and limitations](README.md). Compatible sites require no SQL change.
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:147 | createAggregateOnConnection | INSERT | OrganizationOrganizationTypes | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:161 | updateAggregate | INSERT | OrganizationOrganizationTypes | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java:164 | updateAggregate | UPDATE | Organizations | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:189 | configure | INSERT | PartyRoles, PartySides | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:192 | configure | UPDATE | PartyRoles, PartySides | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:372 | selectLegacyContact | UPDATE | CaseParties | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:443 | writeParent | INSERT | CaseParties | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:503 | reconcile | UPDATE | CasePartyAssignments | — | No | Compatible |
+| shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java:524 | insertRole | INSERT | CasePartyAssignments | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/TaskDao.java:1550 | createTask | INSERT | Tasks | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/TaskDao.java:1811 | addTaskTimelineEvent | INSERT | TaskTimelineEvents | — | No | Compatible |
 | shale-data/src/main/java/com/shale/data/dao/TaskDao.java:1966 | addTaskUpdate | INSERT | TaskUpdates | — | No | Compatible |

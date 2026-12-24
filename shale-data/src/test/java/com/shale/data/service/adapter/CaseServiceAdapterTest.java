@@ -509,7 +509,7 @@ class CaseServiceAdapterTest {
 		}
 
 		@Override
-		public void updateCaseAssignment(long caseId, int shaleClientId, int practiceAreaId, int responsibleAttorneyUserId) {
+		public void updateCaseAssignment(long caseId, int shaleClientId, int actorUserId, int practiceAreaId, int responsibleAttorneyUserId) {
 		}
 
 		@Override

@@ -29,8 +29,8 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.MenuItem;
+import com.shale.ui.component.ColorCodedComboBox;
+import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
@@ -58,6 +58,7 @@ public final class TeamEditorDialog {
 
     private final Stage stage;
     private final CaseTeamEditorState state;
+    private final List<CaseTeamMembershipDto> opening;
     private final CaseServicePort service;
     private final int tenantId;
     private final int actorId;
@@ -88,6 +89,7 @@ public final class TeamEditorDialog {
         this.actorId = actorId;
         this.caseId = caseId;
         this.saved = saved == null ? () -> { } : saved;
+        opening = List.copyOf(baseline);
         state = new CaseTeamEditorState(users, baseline, roles);
 
         stage = new Stage();
@@ -297,7 +299,7 @@ public final class TeamEditorDialog {
                 .toList();
         new Thread(() -> {
             try {
-                service.updateCaseTeam(new CaseTeamUpdateCommand(tenantId, actorId, caseId, desired));
+                service.updateCaseTeam(new CaseTeamUpdateCommand(tenantId, actorId, caseId, desired, opening));
                 Platform.runLater(() -> {
                     saving.set(false);
                     if (closing || !stage.isShowing()) return;
@@ -385,15 +387,45 @@ public final class TeamEditorDialog {
             } else {
                 member.roleIds().forEach(id -> chips.getChildren().add(roleChip(member, id)));
             }
-            MenuButton addRole = new MenuButton("Add role");
-            ControlStyles.apply(addRole, ControlStyles.Purpose.GHOST, ControlStyles.Size.SMALL);
-            addRole.setAccessibleText("Add role for " + member.user().displayName());
-            for (CaseTeamRoleDefinitionDto definition : state.availableRoles(member.user().id())) {
-                MenuItem item = new MenuItem(definition.name());
-                item.setOnAction(event -> assignRole(member, definition));
-                addRole.getItems().add(item);
+            if (member.primaryAssistant()) {
+                Label badge = new Label("Primary Legal Assistant");
+                badge.setTooltip(new Tooltip("Change Primary Legal Assistant in Case Overview."));
+                chips.getChildren().add(badge);
             }
-            addRole.setDisable(addRole.getItems().isEmpty());
+            TextField filter = new TextField();
+            ControlStyles.formControl(filter);
+            filter.setPromptText("Find a role");
+            filter.setAccessibleText("Filter roles for " + member.user().displayName());
+            var choices = new FilteredList<>(javafx.collections.FXCollections.observableArrayList(
+                    state.availableRoles(member.user().id())));
+            var addRole = new ColorCodedComboBox<CaseTeamRoleDefinitionDto>(
+                    CaseTeamRoleDefinitionDto::name, CaseTeamRoleDefinitionDto::color);
+            addRole.setItems(choices);
+            addRole.setMaxWidth(Double.MAX_VALUE);
+            addRole.setAccessibleText("Add role for " + member.user().displayName());
+            addRole.setPromptText(choices.isEmpty() ? "No available roles" : "Add role");
+            filter.setDisable(choices.isEmpty());
+            addRole.setDisable(choices.isEmpty());
+            filter.textProperty().addListener((observable, previous, query) -> {
+                choices.setPredicate(role -> CaseTeamEditorState.matchesRole(role, query));
+                addRole.setDisable(choices.isEmpty());
+                addRole.setPromptText(choices.isEmpty() ? "No matching roles" : "Add role");
+                if (!choices.isEmpty() && filter.isFocused()) addRole.show();
+                else addRole.hide();
+            });
+            filter.setOnAction(event -> {
+                if (!choices.isEmpty()) {
+                    addRole.requestFocus();
+                    addRole.show();
+                }
+            });
+            addRole.setOnAction(event -> {
+                var role = addRole.getValue();
+                if (role != null) {
+                    addRole.getSelectionModel().clearSelection();
+                    assignRole(member, role);
+                }
+            });
             Button remove = new Button("Remove member");
             ControlStyles.apply(remove, ControlStyles.Purpose.DANGER, ControlStyles.Size.SMALL);
             remove.setAccessibleText("Remove " + member.user().displayName() + " from the Case Team");
@@ -403,10 +435,15 @@ public final class TeamEditorDialog {
                 state.removeMember(member.user().id());
                 refreshMembers();
             });
+            if (member.primaryAssistant() || member == state.responsibleAttorney()) {
+                remove.setDisable(true);
+                remove.setText("Change primary assignment in Overview");
+                remove.setWrapText(true);
+            }
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            HBox actions = new HBox(8, addRole, gap, remove);
-            VBox card = new VBox(7, name, chips, actions);
+            HBox actions = new HBox(8, gap, remove);
+            VBox card = new VBox(7, name, chips, filter, addRole, actions);
             card.getStyleClass().add("team-window-member-card");
             card.setStyle(CaseTeamCardStyles.memberCardStyle(member.user().color()));
             card.setAccessibleText("Case Team member " + member.user().displayName());
@@ -432,6 +469,11 @@ public final class TeamEditorDialog {
             refreshMembers();
         });
         HBox chip = new HBox(5, dot, text, remove);
+        if (state.required(member, id)) {
+            chip.getChildren().remove(remove);
+            chip.getChildren().add(new Label("Required"));
+            Tooltip.install(chip, new Tooltip("Change the primary assignment in Case Overview first."));
+        }
         chip.getStyleClass().addAll("team-window-role-chip",
                 inactive ? "team-window-role-chip-inactive" : "team-window-role-chip-active");
         chip.setAccessibleText(label + (inactive ? ", inactive historical role" : ", active role"));
@@ -439,20 +481,7 @@ public final class TeamEditorDialog {
     }
 
     private void assignRole(CaseTeamEditorState.Member target, CaseTeamRoleDefinitionDto role) {
-        boolean confirmed = true;
-        if (CaseTeamEditorState.RESPONSIBLE_ATTORNEY.equals(role.systemKey())) {
-            CaseTeamEditorState.Member current = state.responsibleAttorney();
-            if (current != null && current != target) {
-                Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
-                        "Move the Responsible Attorney role from " + current.user().displayName() + " to "
-                                + target.user().displayName() + "? Both people will remain on the team.",
-                        ButtonType.CANCEL, ButtonType.OK);
-                alert.initOwner(stage);
-                alert.setHeaderText("Move Responsible Attorney?");
-                confirmed = alert.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
-            }
-        }
-        if (state.addRole(target.user().id(), role.id(), confirmed)) refreshMembers();
+        if (state.addRole(target.user().id(), role.id())) refreshMembers();
     }
 
     private static Color color(String value) {

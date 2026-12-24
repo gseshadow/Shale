@@ -1091,18 +1091,6 @@ public final class ContactDao {
                 throw new IllegalStateException("Contacts table does not support soft delete.");
             }
 
-            String cleanupCasePartiesSql = """
-                    DELETE cp
-                    FROM dbo.CaseParties cp
-                    WHERE cp.ContactId = ?
-                      AND EXISTS (
-                          SELECT 1
-                          FROM dbo.Cases c
-                          WHERE c.Id = cp.CaseId
-                            AND c.ShaleClientId = ?
-                      );
-                    """;
-
             StringBuilder sql = new StringBuilder("""
                     UPDATE dbo.Contacts
                     SET
@@ -1118,12 +1106,7 @@ public final class ContactDao {
             boolean previousAutoCommit = con.getAutoCommit();
             con.setAutoCommit(false);
             try {
-                try (PreparedStatement cleanupPs = con.prepareStatement(cleanupCasePartiesSql)) {
-                    cleanupPs.setInt(1, contactId);
-                    cleanupPs.setInt(2, shaleClientId);
-                    cleanupPs.executeUpdate();
-                }
-
+                int actor = DirectoryDeletion.lock(con, shaleClientId, contactId, true);
                 boolean deleted;
                 try (PreparedStatement ps = con.prepareStatement(sql.toString())) {
                     ps.setInt(1, contactId);
@@ -1131,9 +1114,10 @@ public final class ContactDao {
                     deleted = ps.executeUpdate() > 0;
                 }
 
+                if (deleted) DirectoryDeletion.audit(con, shaleClientId, actor, contactId, true);
                 con.commit();
                 return deleted;
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 con.rollback();
                 throw e;
             } finally {

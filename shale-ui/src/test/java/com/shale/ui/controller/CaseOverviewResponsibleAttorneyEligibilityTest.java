@@ -21,7 +21,7 @@ class CaseOverviewResponsibleAttorneyEligibilityTest {
 
 		assertTrue(attorney.contains("caseDao.listAttorneysForTenant(appState.getShaleClientId())"));
 		assertTrue(attorney.contains("showUserCardChoice(\"Edit Responsible Attorney\""));
-		assertTrue(attorney.contains("eligibleAttorneys, false"));
+		assertTrue(attorney.contains("eligibleAttorneys, currentValue != null"));
 		assertTrue(attorney.contains("resolveResponsibleAttorneySelection("),
 				"persisted ineligible attorney must remain representable outside candidates");
 		assertTrue(attorney.contains("saveResponsibleAttorneyField(v.id())"));
@@ -51,7 +51,7 @@ class CaseOverviewResponsibleAttorneyEligibilityTest {
 		String attorney = method(source, "private void onEditResponsibleAttorneyField");
 
 		assertTrue(attorney.contains("showUserCardChoice(\"Edit Responsible Attorney\""));
-		assertTrue(attorney.contains("currentValue, eligibleAttorneys, false"));
+		assertTrue(attorney.contains("() -> saveResponsibleAttorneyField(null)"));
 		assertTrue(attorney.contains("ifPresent(v -> saveResponsibleAttorneyField(v.id()))"),
 				"the selected attorney ID must continue through the authoritative save path");
 	}
