@@ -2,6 +2,11 @@ SET XACT_ABORT ON;
 SET NOCOUNT ON;
 DECLARE @apply bit=0, @tenant int=TRY_CONVERT(int,SESSION_CONTEXT(N'ShaleClientId')),
  @actor int=TRY_CONVERT(int,SESSION_CONTEXT(N'PrincipalUserId'));
+-- Private input only. Bind each approved pair to its tenant, case, contact and
+-- exact primary/secondary source IDs. Empty by default. Never infer from names.
+DECLARE @callerPairs TABLE(TenantId int,CaseId int,ContactId bigint,
+ PrimaryId bigint PRIMARY KEY,SecondaryId bigint UNIQUE);
+-- approved Caller pairs here
 BEGIN TRY
  BEGIN TRANSACTION;
  IF ISNULL(IS_MEMBER('db_owner'),0)<>1 OR NOT EXISTS
@@ -15,7 +20,7 @@ BEGIN TRY
  THROW 51906,'Reviewed source changed. Rebaseline from backup before proceeding.',1;
  DECLARE @unsafe bit=IIF(EXISTS(SELECT 1 FROM sys.foreign_keys WHERE referenced_object_id=OBJECT_ID('dbo.CaseParties')
   AND parent_object_id NOT IN(OBJECT_ID('dbo.CasePartyAssignments'),OBJECT_ID('dbo.CasePartyHistory'))),1,0);
- SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId,r.Name RoleLabel,r.ParticipantScope RoleScope,
+ SELECT p.Id,p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId,p.IsPrimary,r.SystemKey RoleKey,r.Name RoleLabel,r.ParticipantScope RoleScope,
   d.Id SideId,d.ParticipantScope SideScope,ISNULL(c.IsDeleted,0) Historical,
   COUNT(*) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId,p.PartyRoleId) SameRole,
   FIRST_VALUE(p.Id) OVER(PARTITION BY p.CaseId,p.ContactId,p.OrganizationId
@@ -40,8 +45,19 @@ BEGIN TRY
    ORDER BY s.ShaleClientId DESC,s.Id) d
  WHERE NOT EXISTS(SELECT 1 FROM dbo.ParticipantMigrationMap t WHERE t.ShaleClientId=@tenant AND t.Kind='Party' AND t.OriginalId=p.Id);
  CREATE UNIQUE CLUSTERED INDEX ix ON #src(Id);
- ;WITH groups AS (
-  SELECT ParentId,CASE WHEN MAX(SameRole)>1 THEN 'Review repeated role'
+ -- Only a verified contact pair can share a single effective assignment.
+ -- Review any third row, unknown flag, conflicting resolved side or note.
+ ;WITH eligible AS (
+  SELECT a.ParentId
+  FROM @callerPairs v
+  JOIN #src a ON a.Id=v.PrimaryId AND a.CaseId=v.CaseId AND a.ContactId=v.ContactId
+  JOIN #src b ON b.Id=v.SecondaryId AND b.ParentId=a.ParentId
+  WHERE v.TenantId=@tenant AND a.IsPrimary=1 AND b.IsPrimary=0
+   AND a.RoleKey='caller' AND a.PartyRoleId=b.PartyRoleId AND a.SideId=b.SideId
+   AND a.Problem IS NULL AND b.Problem IS NULL
+ ), groups AS (
+  SELECT ParentId,CASE WHEN MAX(SameRole)>1 AND
+    (COUNT(*)<>2 OR ParentId NOT IN (SELECT ParentId FROM eligible)) THEN 'Review repeated role'
     WHEN COUNT(DISTINCT NoteHash)>1 THEN 'Review notes' ELSE MAX(Problem) END Problem
   FROM #src GROUP BY ParentId)
  INSERT dbo.ParticipantMigrationMap
@@ -57,7 +73,8 @@ BEGIN TRY
  INSERT dbo.CasePartyAssignments(ShaleClientId,CaseId,CasePartyId,PartyRoleId,RoleScope,AssignedLabel,OverrideSideId,OverrideScope,CreatedByUserId)
  SELECT @tenant,s.CaseId,s.ParentId,s.PartyRoleId,s.RoleScope,s.RoleLabel,
   IIF(s.SideId=p.SideId,NULL,s.SideId),IIF(s.SideId=p.SideId,NULL,s.SideScope),@actor
- FROM #ok s JOIN #ok p ON p.Id=s.ParentId;
+ FROM #ok s JOIN #ok p ON p.Id=s.ParentId
+ WHERE s.SameRole=1 OR s.Id=s.ParentId;
  UPDATE t SET AssignmentId=a.Id FROM dbo.ParticipantMigrationMap t JOIN #ok s ON s.Id=t.OriginalId
  JOIN dbo.CasePartyAssignments a ON a.CasePartyId=s.ParentId AND a.PartyRoleId=s.PartyRoleId AND a.ShaleClientId=@tenant AND a.RemovedAtUtc IS NULL
  WHERE t.Kind='Party' AND t.ShaleClientId=@tenant;
@@ -65,7 +82,8 @@ BEGIN TRY
  INSERT dbo.EntityActionAuditLog(ShaleClientId,ActorUserId,EntityType,EntityId,Action,OccurredAt,ParentEntityType,ParentEntityId,Source)
  SELECT @tenant,@actor,v.Kind,v.Id,v.Action,SYSUTCDATETIME(),'CASE',s.CaseId,'ParticipantV2'
  FROM #ok s JOIN dbo.ParticipantMigrationMap t ON t.ShaleClientId=@tenant AND t.Kind='Party' AND t.OriginalId=s.Id
- CROSS APPLY(VALUES ('CASE_PARTY',t.OriginalId,'UPDATED'),('CASE_PARTY_ASSIGNMENT',t.AssignmentId,'ADDED')) v(Kind,Id,Action);
+ CROSS APPLY(VALUES ('CASE_PARTY',t.OriginalId,'UPDATED'),('CASE_PARTY_ASSIGNMENT',t.AssignmentId,'ADDED')) v(Kind,Id,Action)
+ WHERE v.Kind='CASE_PARTY' OR s.SameRole=1 OR s.Id=s.ParentId;
  SELECT Disposition,COUNT_BIG(*) Records FROM dbo.ParticipantMigrationMap WHERE Kind='Party' AND ShaleClientId=@tenant GROUP BY Disposition;
  SELECT OriginalId,CaseId,Disposition FROM dbo.ParticipantMigrationMap WHERE Kind='Party' AND ShaleClientId=@tenant AND Disposition LIKE 'Review%';
  DROP TABLE #ok,#src;
