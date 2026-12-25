@@ -126,6 +126,7 @@ copy /y "%MARKER_SOURCE%" "%MARKER_TARGET%" >nul
 if errorlevel 1 goto :marker_staging_failed
 echo Windows MSI stage completed: marker-staging
 
+python "%ROOT%\build\scripts\credential_guard.py" release "%APPINPUT%" || exit /b 1
 echo Starting jpackage and WiX MSI construction...
 echo Windows MSI stage started: preliminary-jpackage tool=jpackage expected="%PRELIMINARY_MSI%"
 jpackage --type msi --name Shale --input "%APPINPUT%" --dest "%PRELIM%" --temp "%JPACKAGE_TEMP%" --verbose --resource-dir "%JPACKAGE_RESOURCE_DIR%" ^
@@ -136,6 +137,7 @@ jpackage --type msi --name Shale --input "%APPINPUT%" --dest "%PRELIM%" --temp "
 set "JPACKAGE_EXIT=!ERRORLEVEL!"
 type "%JPACKAGE_LOG%"
 if not "!JPACKAGE_EXIT!"=="0" goto :jpackage_failed
+python "%ROOT%\build\scripts\credential_guard.py" release "%PRELIMINARY_MSI%" || exit /b 1
 echo Preliminary jpackage MSI completed.
 if not exist "%PRELIMINARY_MSI%" goto :missing_preliminary_msi
 if not exist "%BUNDLE_SOURCE%" goto :missing_bundle
@@ -176,6 +178,7 @@ if not exist "%LOC_DE%" goto :missing_loc_de
 if not exist "%LOC_EN%" goto :missing_loc_en
 if not exist "%LOC_JA%" goto :missing_loc_ja
 if not exist "%LOC_ZH_CN%" goto :missing_loc_zh_cn
+python "%ROOT%\build\scripts\credential_guard.py" scan "%BUNDLE_SOURCE%" "%MAIN_SOURCE%" || exit /b 1
 python "%ROOT%\build\scripts\windows_msi_payload.py" sign-source "%BUNDLE_SOURCE%"
 if errorlevel 1 goto :msi_signing_failed
 echo Modified bundle.wxf recompilation started.
@@ -209,12 +212,14 @@ echo Final light.exe reconstruction completed.
 echo Windows MSI stage completed: light-reconstruction output="%FINAL_MSI%"
 if not exist "%FINAL_MSI%" goto :missing_final_msi
 echo Windows MSI stage started: Authenticode signing before publication
+python "%ROOT%\build\scripts\credential_guard.py" release "%FINAL_MSI%" || exit /b 1
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%FINAL_MSI%"
 if errorlevel 1 goto :msi_signing_failed
 echo Compiled final MSI validation started.
 mkdir "%STAGE%\dark"
 if errorlevel 1 goto :dark_staging_failed
 echo Windows MSI stage started: dark-extraction tool=dark.exe input="%FINAL_MSI%" expected="%STAGE%\dark\final.wxs"
+python "%ROOT%\build\scripts\credential_guard.py" release "%FINAL_MSI%" || exit /b 1
 dark.exe -x "%STAGE%\dark\payload" -o "%STAGE%\dark\final.wxs" "%FINAL_MSI%"
 if errorlevel 1 goto :dark_failed
 echo dark.exe inspection completed.

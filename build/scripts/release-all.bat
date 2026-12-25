@@ -27,6 +27,7 @@ set "PREPARE_EXIT=%ERRORLEVEL%"
 if "%PREPARE_EXIT%"=="10" goto :notes_prepared
 if not "%PREPARE_EXIT%"=="0" goto :notes_preparation_failed
 
+python -B "%SCRIPT_DIR%\credential_guard.py" scan "%NOTES_PATH%" "%ROOT%\shale-desktop\src\main\resources" || goto :fail
 echo Step 0: Commit reviewed release notes
 python "%SCRIPT_DIR%\release_git_sync.py" prepare-notes "%ROOT%" "%VERSION%" || goto :notes_git_failed
 

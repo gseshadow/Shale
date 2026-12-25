@@ -45,6 +45,7 @@ ditto -c -k --sequesterRsrc --keepParent \
   "$DIST_MAC/Shale.app" \
   "$MAC_ZIP_PATH"
 
+python3 "$ROOT/build/scripts/credential_guard.py" release "$MAC_ZIP_PATH"
 echo "Step 3: Computing SHA256"
 MAC_SHA256=$(shasum -a 256 "$MAC_ZIP_PATH" | awk '{print tolower($1)}')
 
@@ -56,6 +57,7 @@ cat > "$META_PATH" <<EOF
   "macSha256": "$MAC_SHA256"
 }
 EOF
+python3 "$ROOT/build/scripts/credential_guard.py" scan "$META_PATH"
 
 echo
 echo "===================================="

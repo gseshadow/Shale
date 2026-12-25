@@ -230,7 +230,7 @@ build_package() {
   jpackage \
     --type "$package_type" \
     --name Shale \
-    --input "$DESKTOP_TARGET" \
+    --input "$PACKAGE_INPUT" \
     --dest "$DIST_DIR" \
     --icon "$ROOT/build/assets/Shale.icns" \
     --main-jar "shale-desktop-$VERSION.jar" \
@@ -242,10 +242,23 @@ build_package() {
 
   if [[ "$package_type" == "app-image" ]]; then
     verify_runtime_image "$DIST_DIR/Shale.app"
+    python3 "$GUARD" release "$DIST_DIR/Shale.app"
+  else
+    python3 "$GUARD" release "$DIST_DIR"/Shale*.dmg
   fi
 }
 
+GUARD="$ROOT/build/scripts/credential_guard.py"
+python3 "$GUARD" scan "$ROOT/shale-desktop/src/main/resources"
 mvn -f "$ROOT/pom.xml" -pl shale-desktop -am clean package
+PACKAGE_INPUT=$(mktemp -d "$DIST_DIR/input.XXXXXXXX")
+trap 'rm -rf -- "$PACKAGE_INPUT"' EXIT
+python3 "$GUARD" release "$DESKTOP_TARGET/shale-desktop-$VERSION.jar"
+python3 "$GUARD" scan "$DESKTOP_TARGET/lib"
+mkdir "$PACKAGE_INPUT/lib"
+cp "$DESKTOP_TARGET/shale-desktop-$VERSION.jar" "$PACKAGE_INPUT/"
+cp "$DESKTOP_TARGET"/lib/*.jar "$PACKAGE_INPUT/lib/"
+python3 "$GUARD" release "$PACKAGE_INPUT"
 
 case "$TYPE" in
   app-image|dmg)

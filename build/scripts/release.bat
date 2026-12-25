@@ -57,6 +57,7 @@ echo Step 3: Checking Mac handoff
 if exist "%MAC_META_FILE%" (
     echo Found Mac metadata: %MAC_META_FILE%
 
+    python "%ROOT%\build\scripts\credential_guard.py" scan "%MAC_META_FILE%" || goto :fail
     for /f "usebackq delims=" %%L in (`powershell -NoProfile -Command ^
       "$ErrorActionPreference='Stop';" ^
       "$j = Get-Content '%MAC_META_FILE%' -Raw | ConvertFrom-Json;" ^
@@ -97,6 +98,7 @@ if exist "%MAC_META_FILE%" (
         goto :fail
     )
 
+    python "%ROOT%\build\scripts\credential_guard.py" release "!MAC_SOURCE_ZIP!" || goto :fail
     echo Copying Mac ZIP into dist...
     copy /Y "!MAC_SOURCE_ZIP!" "!MAC_DIST_ZIP!" >nul || goto :fail
 
@@ -116,9 +118,11 @@ if defined MAC_ZIP_NAME (
 )
 
 echo.
+python "%ROOT%\build\scripts\credential_guard.py" scan "%MANIFEST_SRC%" || goto :fail
 echo Step 5: Validating and embedding authored release notes
 python "%SCRIPT_DIR%\release_notes.py" "%VERSION%" "%MANIFEST_SRC%" --notes-dir "%ROOT%\release-notes" || goto :fail
 echo.
+python "%ROOT%\build\scripts\credential_guard.py" scan "%MANIFEST_SRC%" || goto :fail
 echo Step 6: Copying manifest into dist
 if not exist "%DIST%" mkdir "%DIST%"
 copy /Y "%MANIFEST_SRC%" "%MANIFEST_DIST%" >nul || goto :fail

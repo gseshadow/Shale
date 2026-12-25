@@ -11,6 +11,13 @@ function Assert-ShaleSignature([string]$File) {
         $sig.SignerCertificate.GetNameInfo(0,$false) -ne 'Brian Downing') { throw "Untrusted publisher or timestamp on $File" }
     Write-Host "Verified Brian Downing, SHA256 and RFC3161 on $File"
 }
+$guard = Join-Path $PSScriptRoot 'credential_guard.py'
+$packages = @("$dist\Shale-$Version.msi", "$dist\ShaleApp-$Version.zip")
+if ($ForPublication) { $packages += "$dist\ShaleApp-$Version-mac.zip" }
+& python $guard release @packages
+if ($LASTEXITCODE -ne 0) { throw 'Release package inspection failed.' }
+& python $guard scan "$dist\shale-stable.json"
+if ($LASTEXITCODE -ne 0) { throw 'Release configuration inspection failed.' }
 $manifest = Get-Content "$dist\shale-stable.json" -Raw | ConvertFrom-Json
 $zip = "$dist\ShaleApp-$Version.zip"
 if ($manifest.version -ne $Version -or $manifest.sha256 -ne (Get-FileHash $zip).Hash) { throw 'Windows manifest mismatch.' }
