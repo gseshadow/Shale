@@ -43,6 +43,7 @@ rmdir /s /q "%UPDATER_INPUT%" 2>nul
 mkdir "%UPDATER_INPUT%" || goto :fail
 copy /y "%UPDATER_TARGET%\shale-updater-%VERSION%.jar" "%UPDATER_INPUT%\" >nul || goto :fail
 
+python "%ROOT%\build\scripts\credential_guard.py" scan "%UPDATER_INPUT%" || goto :fail
 jpackage ^
   --type app-image ^
   --name ShaleUpdater ^
@@ -53,6 +54,7 @@ jpackage ^
   --add-modules java.net.http,java.logging,jdk.crypto.ec ^
   --win-console || goto :fail
 
+python "%ROOT%\build\scripts\credential_guard.py" scan "%DIST_UPDATER%\ShaleUpdater" || goto :fail
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_UPDATER%\ShaleUpdater\ShaleUpdater.exe" || goto :fail
 
 rmdir /s /q "%DESKTOP_TARGET%\updater" 2>nul

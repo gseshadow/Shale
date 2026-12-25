@@ -344,6 +344,15 @@ def sign_source(wxs):
     if host is None:
         raise ValueError("A PowerShell host is required when Windows signing is enabled")
     script = Path(__file__).with_name("sign-windows-artifact.ps1").resolve()
+    if __package__:
+        from .credential_guard import Guard
+    else:
+        from credential_guard import Guard
+    try:
+        for source in sources:
+            Guard().check(source)
+    except Exception:
+        raise ValueError("Signing input inspection failed") from None
     # Sign the exact files referenced by Candle/Light, without overriding host policy.
     for source in sources:
         subprocess.run([host, "-NoProfile", "-File", str(script), "-Path", str(source.resolve())], check=True)

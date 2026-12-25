@@ -206,6 +206,7 @@ ditto -c -k --sequesterRsrc --keepParent \
   "$APP_PATH" \
   "$MAC_ZIP_PATH"
 
+python3 "$ROOT/build/scripts/credential_guard.py" release "$MAC_ZIP_PATH"
 echo
 echo "Step 8: Build macOS DMG"
 "$ROOT/build/scripts/build-shale-macos.sh" dmg
@@ -234,6 +235,7 @@ cat > "$META_PATH" <<EOF
   "macSha256": "$MAC_SHA256"
 }
 EOF
+python3 "$ROOT/build/scripts/credential_guard.py" scan "$META_PATH"
 
 echo
 echo "Step 12: Final verification"

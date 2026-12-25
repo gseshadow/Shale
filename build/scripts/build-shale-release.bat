@@ -37,6 +37,7 @@ if exist "%ROOT%\dist-updater\ShaleUpdater" rmdir /s /q "%ROOT%\dist-updater\Sha
 echo Dist cleanup complete.
 echo.
 
+python "%ROOT%\build\scripts\credential_guard.py" scan "%ROOT%\shale-desktop\src\main\resources" || goto :fail
 pushd "%ROOT%" || goto :fail
 call mvn -f "%ROOT%\pom.xml" -pl shale-desktop,shale-updater -am clean package
 if errorlevel 1 (
@@ -62,6 +63,7 @@ if not defined JAVA_HOME for /f "delims=" %%J in ('where java.exe 2^>nul') do if
 call "%ROOT%\build\native\windows-toast\build-native.bat" "%RUNTIME_INPUT%\native" || goto :fail
 copy /y "%ROOT%\build\packaging\windows\shale-windows-toast.properties" "%RUNTIME_INPUT%\shale-windows-toast.properties" >nul || goto :fail
 
+python "%ROOT%\build\scripts\credential_guard.py" release "%RUNTIME_INPUT%" || goto :fail
 echo Building desktop application image...
 jpackage ^
   --type app-image ^
@@ -77,6 +79,7 @@ jpackage ^
 
 python "%ROOT%\build\scripts\windows_msi_payload.py" image "%DIST_APP%\Shale" || goto :fail
 
+python "%ROOT%\build\scripts\credential_guard.py" release "%DIST_APP%\Shale" || goto :fail
 rem Sign final executable bytes before ZIP hashing/manifest publication or MSI construction.
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\Shale.exe" || goto :fail
 call "%ROOT%\build\scripts\sign-windows-artifact.bat" "%DIST_APP%\Shale\ShaleRegistrationDiagnostic.exe" || goto :fail
@@ -86,6 +89,7 @@ set "ZIP_HOST=powershell"
 where pwsh.exe >nul 2>&1 && set "ZIP_HOST=pwsh.exe"
 %ZIP_HOST% -NoProfile -Command "Compress-Archive -Path '%DIST_APP%\Shale\*' -DestinationPath '%DIST%\ShaleApp-%VERSION%.zip' -Force" || goto :fail
 
+python "%ROOT%\build\scripts\credential_guard.py" release "%DIST%\ShaleApp-%VERSION%.zip" || goto :fail
 echo Starting validated Windows MSI build...
 call "%ROOT%\build\scripts\build-shale-windows-msi.bat" || goto :fail
 

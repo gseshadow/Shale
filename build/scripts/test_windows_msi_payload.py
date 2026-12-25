@@ -125,6 +125,17 @@ class CompiledPayloadTest(unittest.TestCase):
             self.assertNotIn("-ExecutionPolicy", argv)
             self.assertEqual({"check": True}, call.kwargs)
 
+    def test_inspection_stops_all_signing_before_first_invocation(self):
+        from unittest.mock import patch
+        wxs = self.signing_fixture()
+        next(wxs.parent.rglob("ShaleUpdater.exe")).write_bytes(b"DB_PASSWORD=synthetic")
+        with patch.dict(m.os.environ, {"SHALE_WINDOWS_SIGNING_REQUIRED": "true"}), \
+                patch.object(m.shutil, "which", return_value="pwsh.exe"), \
+                patch.object(m.subprocess, "run") as execute:
+            with self.assertRaisesRegex(ValueError, "inspection failed"):
+                m.sign_source(wxs)
+            execute.assert_not_called()
+
     def test_unsigned_final_link_needs_no_powershell(self):
         from unittest.mock import patch
         wxs = self.signing_fixture()
