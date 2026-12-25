@@ -20,7 +20,12 @@ public final class ApiSession implements UiAuthService {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final DesktopServerSession tokens = new DesktopServerSession();
     private final DesktopSessionEnrollmentLifecycle lifecycle;
-    private final Gson gson = new Gson();
+    private final Gson gson = new com.google.gson.GsonBuilder()
+            .registerTypeAdapter(java.time.LocalDate.class, (com.google.gson.JsonDeserializer<java.time.LocalDate>)
+                    (value, type, context) -> java.time.LocalDate.parse(value.getAsString()))
+            .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonDeserializer<java.time.LocalDateTime>)
+                    (value, type, context) -> java.time.LocalDateTime.parse(value.getAsString()))
+            .create();
     private boolean remembered;
     private boolean closed;
     private Result owner;
@@ -32,8 +37,11 @@ public final class ApiSession implements UiAuthService {
     public record Identity(Integer organizationId, boolean admin, boolean attorney) {}
     public record Context(int tenant, int employee, Identity identity, java.util.Map<String,String> preferences,
                           java.util.Set<String> features) {}
-    public record Notice(long id, String title, boolean read, int shaleClientId, int userId) {}
-    public record Workspace(Snapshot session, Context context, WorkspacePolicy policy, java.util.List<Notice> notices) {}
+    public record Notice(long id, String title, boolean read, int shaleClientId, int userId, String createdAt, String body) {}
+    public record Workspace(Snapshot session, Context context, WorkspacePolicy policy, java.util.List<Notice> notices,
+            com.shale.data.dao.DashboardSnapshot dashboard) {}
+    public record BoardQuery(boolean created, boolean descending, boolean completed) {}
+    public static final class BoardTooLarge extends IOException {}
 
 
     public ApiSession(URI origin, UUID installation) {
@@ -121,23 +129,29 @@ public final class ApiSession implements UiAuthService {
         return current;
     }
 
-    public synchronized Workspace workspace() throws Exception {
-        var current = verifyOwner();
+    public synchronized WorkspacePolicy currentPolicy() throws Exception {
         var channel = "127.0.0.1".equals(origin.getHost()) ? "DEVELOPMENT" : "PRODUCTION";
-        var policy = WorkspacePolicy.evaluate(request("/api/application-releases/policy/current?channel=" + channel,
+        return WorkspacePolicy.evaluate(request("/api/application-releases/policy/current?channel=" + channel,
                 false), version, channel);
-        if (policy.blocked()) return new Workspace(null, null, policy, java.util.List.of());
+        }
+
+    public synchronized Workspace workspace(BoardQuery query, java.util.Optional<Instant> activity) throws Exception {
+        var current = verifyOwner();
+        var policy = currentPolicy();
+        if (policy.blocked()) return new Workspace(null, null, policy, java.util.List.of(), null);
         if (machine == null) throw new IOException();
         if (instance == 0) {
-            var result = send("/api/application-instances", true, java.util.Map.of("machineId", machine,
+            var result = send("/api/application-instances/current-session", true, java.util.Map.of("machineId", machine,
                     "clientType", "DESKTOP", "applicationVersion", version));
             long id = result.get("id").getAsLong();
             if (id <= 0 || !machine.toString().equalsIgnoreCase(result.get("machineId").getAsString()))
                 throw new IOException();
             instance = id;
         } else {
-            send("/api/application-instances/" + instance + "/heartbeat", true,
-                    java.util.Map.of("applicationVersion", version));
+            var heartbeat = new java.util.HashMap<String,String>();
+            heartbeat.put("applicationVersion", version);
+            activity.ifPresent(time -> heartbeat.put("lastHumanActivityAt", time.toString()));
+            send("/api/application-instances/" + instance + "/heartbeat", true, heartbeat);
         }
         var context = gson.fromJson(request("/api/workspace/context", false), Context.class);
         if (context.employee() != current.userId() || context.tenant() != current.shaleClientId()) throw new Ended();
@@ -154,7 +168,26 @@ public final class ApiSession implements UiAuthService {
             }
         }
         if (tokens.bearerToken().isEmpty()) throw new IOException();
-        return new Workspace(snapshot, context, policy, java.util.List.copyOf(notices));
+        if (query == null) query = new BoardQuery(false,
+                "Due Date (Latest)".equals(context.preferences().get("my_shale_tasks.task_sort")),
+                Boolean.parseBoolean(context.preferences().get("my_shale_tasks.show_completed")));
+        var board = gson.fromJson(request("/api/workspace/dashboard?today=" + java.time.LocalDate.now()
+                + "&created=" + query.created() + "&descending=" + query.descending()
+                + "&completed=" + query.completed(), false), com.shale.data.dao.DashboardSnapshot.class);
+        if (board.employee() != current.userId() || board.tenant() != current.shaleClientId()
+                || board.tasks().stream().anyMatch(row -> row.shaleClientId() != current.shaleClientId())
+                || board.cases().stream().anyMatch(row -> row.summary().shaleClientId() != current.shaleClientId()))
+            throw new Ended();
+        if (board.created() != query.created() || board.descending() != query.descending()
+                || board.completed() != query.completed() || tokens.bearerToken().isEmpty()) throw new IOException();
+        // Do not present an in-flight projection after an administrative invalidation.
+        var confirmed = profile();
+        if (confirmed.userId() != current.userId() || confirmed.shaleClientId() != current.shaleClientId()) throw new Ended();
+        return new Workspace(snapshot, context, policy, java.util.List.copyOf(notices), board);
+    }
+
+    public synchronized void lane(long id, boolean pinned, boolean collapsed) throws Exception {
+        send("/api/workspace/dashboard/lane", true, java.util.Map.of("caseId", id, "pinned", pinned, "collapsed", collapsed));
     }
 
     public synchronized void save(String key, String value) throws Exception {
@@ -223,6 +256,11 @@ public final class ApiSession implements UiAuthService {
             }
             throw new IOException();
         }
+        if (path.endsWith("/heartbeat") && (response.statusCode() == 404 || response.statusCode() == 409)) {
+            instance = 0;
+            throw new IOException();
+        }
+        if (response.statusCode() == 413) throw new BoardTooLarge();
         if (response.statusCode() == 403) throw new Denied();
         if (response.statusCode() == 401) {
             if (path.equals("/api/auth/refresh") || path.equals("/api/auth/me")) throw new Ended();

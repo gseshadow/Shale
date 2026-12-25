@@ -17,7 +17,96 @@ public final class ApplicationInstanceDao {
 	private final DbSessionProvider db;
 	public ApplicationInstanceDao(DbSessionProvider db) { this.db=Objects.requireNonNull(db,"db"); }
 
-	public ApplicationInstanceView enroll(int tenant, int user, UUID machineId, ClientType type, SemanticVersion version) {
+	/** Bind once per live desktop session. A retry after a lost response reuses its row. */
+    public ApplicationInstanceView bind(int tenant, int user, UUID session, UUID jti, UUID machine,
+                                        SemanticVersion version) {
+        scope(tenant, user);
+        try (var c = db.requireConnection()) {
+            c.setAutoCommit(false);
+            try {
+                verifyActor(c, tenant, user);
+                Long previous;
+                try (var lock = c.prepareStatement("""
+                        SELECT ApplicationInstanceId FROM dbo.UserSessions WITH (UPDLOCK,HOLDLOCK)
+                        WHERE SessionId=? AND CurrentAccessJti=? AND ShaleClientId=? AND UserId=?
+                        AND ClientType='DESKTOP' AND RevokedAt IS NULL AND ExpiresAt>SYSUTCDATETIME()
+                        """)) {
+                    lock.setObject(1, session);
+                    lock.setObject(2, jti);
+                    lock.setInt(3, tenant);
+                    lock.setInt(4, user);
+                    try (var rows = lock.executeQuery()) {
+                        if (!rows.next()) throw new SecurityException();
+                        previous = rows.getObject(1, Long.class);
+                    }
+                }
+                if (previous != null) {
+                    var current = load(c, previous, tenant, user);
+                    if (!machine.equals(current.machineId())) throw new SecurityException();
+                    if (current.endedAt() == null) {
+                        c.commit();
+                        return current;
+                    }
+                }
+                long id;
+                try (var insert = c.prepareStatement("""
+                        INSERT dbo.ApplicationInstances(ShaleClientId,UserId,MachineId,ClientType,MajorVersion,MinorVersion,BuildVersion)
+                        OUTPUT INSERTED.Id VALUES(?,?,?,'DESKTOP',?,?,?)
+                        """)) {
+                    insert.setInt(1, tenant);
+                    insert.setInt(2, user);
+                    insert.setObject(3, machine);
+                    insert.setInt(4, version.major());
+                    insert.setInt(5, version.minor());
+                    insert.setInt(6, version.build());
+                    try (var rows = insert.executeQuery()) {
+                        if (!rows.next()) throw new SQLException();
+                        id = rows.getLong(1);
+                    }
+                }
+                try (var attach = c.prepareStatement("""
+                        UPDATE dbo.UserSessions SET ApplicationInstanceId=?,UpdatedAt=SYSUTCDATETIME()
+                        WHERE SessionId=? AND CurrentAccessJti=? AND ShaleClientId=? AND UserId=?
+                        AND RevokedAt IS NULL AND ExpiresAt>SYSUTCDATETIME()
+                        """)) {
+                    attach.setLong(1, id);
+                    attach.setObject(2, session);
+                    attach.setObject(3, jti);
+                    attach.setInt(4, tenant);
+                    attach.setInt(5, user);
+                    if (attach.executeUpdate() != 1) throw new SecurityException();
+                }
+                var result = load(c, id, tenant, user);
+                c.commit();
+                return result;
+            } catch (SQLException | RuntimeException failure) {
+                c.rollback();
+                throw failure;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Instance binding unavailable.");
+        }
+    }
+
+    public void requireSession(int tenant, int user, long id, UUID session) {
+        try (var c = db.requireConnection();
+             var query = c.prepareStatement("""
+                    SELECT SessionId FROM dbo.UserSessions
+                    WHERE ShaleClientId=? AND UserId=? AND ApplicationInstanceId=?
+                    """)) {
+            query.setInt(1, tenant);
+            query.setInt(2, user);
+            query.setLong(3, id);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) if (!UUID.fromString(rows.getString(1)).equals(session))
+                    throw new SecurityException();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Instance ownership unavailable.");
+        }
+    }
+
+    public ApplicationInstanceView enroll(int tenant, int user, UUID machineId, ClientType type, SemanticVersion version) {
 		scope(tenant,user); Objects.requireNonNull(type,"clientType"); Objects.requireNonNull(version,"applicationVersion");
 		if (type==ClientType.DESKTOP && machineId==null) throw new IllegalArgumentException("DESKTOP enrollment requires machineId");
 		if (type!=ClientType.DESKTOP && machineId!=null) throw new IllegalArgumentException("machineId is only valid for DESKTOP");

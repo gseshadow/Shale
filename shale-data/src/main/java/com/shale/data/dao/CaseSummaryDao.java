@@ -880,6 +880,10 @@ public final class CaseSummaryDao {
 	 * exactly one row per Case even when legacy current rows are malformed.
 	 */
 	public List<CaseBoardRow> listActiveAssignedBoard(int requestedTenantId, int assignedUserId) {
+        return listActiveAssignedBoard(requestedTenantId, assignedUserId, 0);
+    }
+
+    public List<CaseBoardRow> listActiveAssignedBoard(int requestedTenantId, int assignedUserId, int maxRows) {
 		if (requestedTenantId <= 0 || assignedUserId <= 0)
 			throw new IllegalArgumentException("tenant and assignedUserId must be > 0");
 		try (Connection con = db.requireConnection()) {
@@ -927,6 +931,7 @@ public final class CaseSummaryDao {
 				ORDER BY status_row.StatusId ASC, dates.IntakeDate DESC, c.Id DESC
 				""".formatted(statusApplySql());
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
+                if (maxRows > 0) ps.setMaxRows(maxRows);
 				ps.setInt(1, RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY);
 				ps.setInt(2, RoleSemantics.ROLE_LEGAL_ASSISTANT);
 				ps.setInt(3, requestedTenantId);

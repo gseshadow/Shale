@@ -383,6 +383,14 @@ public final class TaskDao {
             int assignedUserId,
             MyTaskSort sort,
             boolean includeCompleted) {
+        return listActiveTasksAssignedToUser(shaleClientId, assignedUserId, sort, includeCompleted, 0);
+    }
+
+    public List<CaseTaskListItemDto> listActiveTasksAssignedToUser(
+            int shaleClientId,
+            int assignedUserId,
+            MyTaskSort sort,
+            boolean includeCompleted, int maxRows) {
         if (shaleClientId <= 0) {
             throw new IllegalArgumentException("shaleClientId must be > 0");
         }
@@ -519,6 +527,7 @@ public final class TaskDao {
 
         try (Connection con = db.requireConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
+                if (maxRows > 0) ps.setMaxRows(maxRows);
             ps.setInt(1, ROLE_RESPONSIBLE_ATTORNEY);
             ps.setInt(2, shaleClientId);
             ps.setInt(3, assignedUserId);
@@ -568,6 +577,14 @@ public final class TaskDao {
             int createdByUserId,
             MyTaskSort sort,
             boolean includeCompleted) {
+        return listTasksCreatedByUserForBoard(shaleClientId, createdByUserId, sort, includeCompleted, 0);
+    }
+
+    public List<CaseTaskListItemDto> listTasksCreatedByUserForBoard(
+            int shaleClientId,
+            int createdByUserId,
+            MyTaskSort sort,
+            boolean includeCompleted, int maxRows) {
         if (shaleClientId <= 0) {
             throw new IllegalArgumentException("shaleClientId must be > 0");
         }
@@ -629,6 +646,7 @@ public final class TaskDao {
                   t.Id DESC;
                 """.formatted(includeCompleted ? "" : "AND t.CompletedAt IS NULL", dueOrderSql);
         try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
+                if (maxRows > 0) ps.setMaxRows(maxRows);
             ps.setInt(1, ROLE_RESPONSIBLE_ATTORNEY);
             ps.setInt(2, shaleClientId);
             ps.setInt(3, createdByUserId);

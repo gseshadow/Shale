@@ -82,12 +82,22 @@ public final class CalendarFeedDao {
         return listCalendarFeed(shaleClientId, startInclusive, endExclusive, caseId, null);
     }
 
-    private List<CalendarFeedItem> listCalendarFeed(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, Integer caseId, Integer userScheduleUserId) {
+    public List<CalendarFeedItem> dashboardSchedule(int tenant, LocalDateTime start, LocalDateTime end, int employee, int limit) {
+        if (employee <= 0 || limit <= 0) throw new IllegalArgumentException();
+        return listCalendarFeed(tenant, start, end, null, employee, limit);
+    }
+
+    private List<CalendarFeedItem> listCalendarFeed(int tenant, LocalDateTime start, LocalDateTime end, Integer caseId, Integer employee) {
+        return listCalendarFeed(tenant, start, end, caseId, employee, 0);
+    }
+
+    private List<CalendarFeedItem> listCalendarFeed(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, Integer caseId, Integer userScheduleUserId, int limit) {
         if (shaleClientId <= 0 || startInclusive == null || endExclusive == null) {
             return List.of();
         }
         String sql = buildCalendarFeedSql(caseId != null, userScheduleUserId != null);
         try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
+            if (limit > 0) ps.setMaxRows(limit);
             int i = 1;
             ps.setInt(i++, shaleClientId); ps.setTimestamp(i++, Timestamp.valueOf(startInclusive)); ps.setTimestamp(i++, Timestamp.valueOf(endExclusive)); if (userScheduleUserId != null) ps.setInt(i++, userScheduleUserId); if (caseId != null) ps.setInt(i++, caseId);
             ps.setInt(i++, shaleClientId); ps.setTimestamp(i++, Timestamp.valueOf(startInclusive)); ps.setTimestamp(i++, Timestamp.valueOf(endExclusive)); if (userScheduleUserId != null) ps.setInt(i++, userScheduleUserId); if (caseId != null) ps.setInt(i++, caseId);

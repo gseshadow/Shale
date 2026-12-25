@@ -1,6 +1,14 @@
 package com.shale.desktop;
 
 import com.shale.desktop.session.ApiSession;
+import com.shale.core.update.InSessionAutomaticUpdateScheduler;
+import com.shale.core.update.UnattendedUpdateEligibility;
+import com.shale.core.update.WorkstationUpdatePreference;
+import com.shale.core.update.UpdateInvocationMode;
+import com.shale.desktop.update.AutomaticUpdatePreferenceService;
+import com.shale.ui.activity.ForegroundHumanActivityObserver;
+import com.shale.ui.services.SafeWorkDrainCoordinator;
+import com.shale.ui.services.CooperativeShutdownCoordinator;
 import com.shale.ui.controller.LoginController;
 import com.shale.ui.theme.Theme;
 import com.shale.ui.theme.ThemeManager;
@@ -36,12 +44,25 @@ final class ApiDesktop {
     private final com.shale.desktop.update.DesktopUiUpdateLauncher updater =
             new com.shale.desktop.update.DesktopUiUpdateLauncher();
     private long revision;
+    private ApiSession.BoardQuery query;
+    private com.shale.ui.controller.MyShaleController dashboard;
+    private javafx.scene.Parent dashboardRoot;
+    private com.shale.ui.state.AppState state;
+    private com.shale.ui.notification.NotificationCenterService center;
+    private boolean updating;
+    private volatile boolean foreground;
+    private final ForegroundHumanActivityObserver activity = new ForegroundHumanActivityObserver(java.time.Clock.systemUTC());
+    private final SafeWorkDrainCoordinator drain = new SafeWorkDrainCoordinator(ignored -> {});
+    private final CooperativeShutdownCoordinator shutdown = new CooperativeShutdownCoordinator(
+            drain::cooperativeShutdownReadiness, Platform::runLater, Platform::exit);
+    private InSessionAutomaticUpdateScheduler automatic;
     private volatile ApiSession manifestOwner;
     private com.shale.ui.services.UiUpdateLauncher.UpdateCheckResult manifest;
     private long nextManifest;
 
     ApiDesktop(Stage stage, URI origin, UUID installation) {
         this.stage = stage;
+        stage.focusedProperty().addListener((obs, old, focused) -> foreground = focused && stage.isShowing());
         this.origin = origin;
         this.installation = installation;
     }
@@ -70,6 +91,15 @@ final class ApiDesktop {
         login.dispose();
         login = null;
         history.clear();
+        updating = false;
+        foreground = stage.isFocused();
+        activity.start(stage);
+        if (packaged) {
+            automatic = new InSessionAutomaticUpdateScheduler(AutomaticUpdatePreferenceService.resolvePlatformDefault(),
+                    () -> eligibility(session), ignored -> Platform.runLater(() -> handoff(session, true)));
+            automatic.start();
+        }
+        query = null;
         page = "My Shale";
         gate(session, "Checking workspace access and updates...");
         schedule(session, 0);
@@ -84,6 +114,11 @@ final class ApiDesktop {
 
     private void gate(ApiSession session, String message) {
         shell = null;
+        query = null;
+        dashboard = null;
+        dashboardRoot = null;
+        center = null;
+        state = null;
         data = null;
         var status = new Label(message);
         status.setId("connectionStatus");
@@ -94,20 +129,65 @@ final class ApiDesktop {
         stage.getScene().setRoot(box);
     }
 
-    private void update() {
-        if (!packaged) return;
-        try { updater.launchUpdater(); }
-        catch (RuntimeException failure) {
-            new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.ERROR,
-                    "Unable to start the updater. Please retry.").show();
+    private UnattendedUpdateEligibility.Inputs eligibility(ApiSession session) {
+        try {
+            var policy = session.currentPolicy();
+            boolean ready = drain.cooperativeShutdownReadiness().permitsUnattendedShutdown();
+            return new UnattendedUpdateEligibility.Inputs(
+                    new WorkstationUpdatePreference(WorkstationUpdatePreference.Status.UNAVAILABLE),
+                    policy.state(), updater.automaticAvailability(policy.state(), policy.target()),
+                    java.time.ZonedDateTime.now(), activity.lastHumanActivityAt(), foreground, !ready, ready,
+                    updater.automaticExecutionLockAvailable(), updater.automaticWindowsCapabilityAvailable());
+        } catch (Exception unavailable) {
+            throw new IllegalStateException("Update evaluation unavailable.");
         }
+    }
+
+    private void update() { handoff(active, false); }
+
+    private void handoff(ApiSession session, boolean unattended) {
+        if (!packaged || updating || active != session || session == null || closed) return;
+        updating = true;
+        revision++;
+        subscription.cancel(false);
+        gate(session, "Preparing to update...");
+        // Serialize behind saves and rotations. Never terminate the JVM or abandon a pending write.
+        worker.execute(() -> Platform.runLater(() -> {
+            if (active != session || closed) return;
+            shutdown.requestIfReady(() -> {
+                if (active != session || closed) return false;
+                if (unattended && (foreground || !UnattendedUpdateEligibility.idle(java.time.Instant.now(),
+                        activity.lastHumanActivityAt()) || !updater.automaticExecutionLockAvailable())) {
+                    updating = false;
+                    schedule(session, 0);
+                    return false;
+                }
+                try {
+                    updater.launchUpdater(unattended ? UpdateInvocationMode.UNATTENDED : UpdateInvocationMode.MANUAL);
+                    return true;
+                } catch (RuntimeException failure) {
+                    updating = false;
+                    schedule(session, 0);
+                    if (!unattended) new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.ERROR,
+                            "Unable to start the updater. Please retry.").show();
+                    return false;
+                }
+            });
+        }));
+    }
+
+    private void stopLifecycle() {
+        activity.stop();
+        if (automatic != null) automatic.close();
+        automatic = null;
     }
 
     private void schedule(ApiSession session, int delay) {
         long ticket = ++revision;
+        var requested = query;
         subscription = worker.schedule(() -> {
             try {
-                var next = session.workspace();
+                var next = session.workspace(requested, activity.lastHumanActivityAt());
                 if (packaged && (manifestOwner != session || System.nanoTime() >= nextManifest)) {
                     manifest = updater.checkForUpdate();
                     manifestOwner = session;
@@ -135,7 +215,9 @@ final class ApiDesktop {
             } catch (Exception failure) {
                 Platform.runLater(() -> {
                     if (active != session || ticket != revision) return;
-                    gate(session, failure instanceof ApiSession.Denied
+                    gate(session, failure instanceof ApiSession.BoardTooLarge
+                            ? "Dashboard exceeds the supported size. Contact your administrator."
+                            : failure instanceof ApiSession.Denied
                             ? "Workspace access denied. Retrying..." : "Workspace unavailable. Reconnecting...");
                     schedule(session, 10);
                 });
@@ -157,7 +239,10 @@ final class ApiDesktop {
         data = next;
         String message = optional && !next.policy().optional() ? "Update available" : next.policy().message();
         shell.workspaceStatus(next.session().profile().email(), next.session().unread(), message, optional);
-        if (!next.equals(prior)) render();
+        if (!next.equals(prior)) {
+            if (dashboard != null) populateDashboard();
+            render();
+        }
     }
 
     private void navigate(String destination) {
@@ -182,7 +267,7 @@ final class ApiDesktop {
         gate(session, "Saving changes...");
         worker.execute(() -> {
             try {
-                operation.apply(session);
+                try (var save = drain.saveStarted()) { operation.apply(session); }
                 Platform.runLater(() -> {
                     if (active == session && ticket == revision) schedule(session, 0);
                 });
@@ -198,6 +283,88 @@ final class ApiDesktop {
         });
     }
 
+    private void loadDashboard() throws IOException {
+        if (dashboard != null) return;
+        var session = active;
+        state = new com.shale.ui.state.AppState();
+        state.setUserId(data.context().employee());
+        state.setShaleClientId(data.context().tenant());
+        state.setUserEmail(data.session().profile().email());
+        center = com.shale.ui.notification.NotificationCenterService.empty();
+        var loader = new FXMLLoader(getClass().getResource("/fxml/my-shale.fxml"));
+        var controller = new com.shale.ui.controller.MyShaleController();
+        var actions = new com.shale.ui.controller.MyShaleController.DashboardActions() {
+            private boolean current() { return active == session && dashboard == controller && data != null; }
+            public void request(boolean created, boolean descending, boolean completed) {
+                if (!current()) return;
+                query = new ApiSession.BoardQuery(created, descending, completed);
+                subscription.cancel(false);
+                schedule(session, 0);
+            }
+            public String getString(String key, String fallback) {
+                return data.context().preferences().getOrDefault(key, fallback);
+            }
+            public boolean getBoolean(String key, boolean fallback) {
+                return Boolean.parseBoolean(getString(key, Boolean.toString(fallback)));
+            }
+            public void putString(String key, String value) {
+                if (current()) preference(session, s -> s.save(key, value));
+            }
+            public void putBoolean(String key, boolean value) { putString(key, Boolean.toString(value)); }
+            public void lane(long id, boolean pinned, boolean collapsed) {
+                if (current()) preference(session, s -> s.lane(id, pinned, collapsed));
+            }
+            public void unavailable(String feature) {
+                if (current()) new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION,
+                        feature + " requires a business service unavailable in this API preview.").show();
+            }
+        };
+        controller.initDashboard(state, actions, center, () -> navigate("Notifications"), id -> {
+            if (active == session && data != null && id == data.context().employee()) navigate("Profile");
+            else actions.unavailable("Team profiles");
+        });
+        loader.setControllerFactory(type -> {
+            if (type != controller.getClass()) throw new IllegalStateException();
+            return controller;
+        });
+        dashboardRoot = loader.load();
+        dashboard = controller;
+        populateDashboard();
+    }
+
+    private void preference(ApiSession session, Change change) {
+        worker.execute(() -> {
+            try (var save = drain.saveStarted()) { change.apply(session); }
+            catch (ApiSession.Ended ended) { Platform.runLater(() -> end(session)); }
+            catch (Exception failed) {
+                Platform.runLater(() -> {
+                    if (active != session) return;
+                    new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.WARNING,
+                            "Preference could not be saved. Reloading your settings.").show();
+                    query = null;
+                    subscription.cancel(false);
+                    gate(session, "Reloading settings...");
+                    schedule(session, 0);
+                });
+            }
+        });
+    }
+
+    private void populateDashboard() {
+        state.setAdmin(data.context().identity().admin());
+        state.setAttorney(data.context().identity().attorney());
+        center.clearAll();
+        for (var n : data.notices()) {
+            center.pushNotification(new com.shale.ui.notification.AppNotification(Long.toString(n.id()),
+                    com.shale.ui.notification.NotificationCategory.SYSTEM,
+                    com.shale.ui.notification.NotificationSeverity.INFO, n.title(), n.body(),
+                    java.time.Instant.parse(n.createdAt()), !n.read(), false,
+                    com.shale.ui.notification.NotificationTargetScope.USER_SCOPED));
+        }
+        center.applyServerUnreadCount(data.session().unread());
+        dashboard.acceptDashboard(data.dashboard());
+    }
+
     private void render() {
         var context = data.context();
         var identity = context.identity();
@@ -210,13 +377,19 @@ final class ApiDesktop {
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
         switch (page) {
-            case "My Shale", "Profile" -> {
+            case "My Shale" -> {
+                try { loadDashboard(); }
+                catch (IOException e) { throw new IllegalStateException("Dashboard could not be loaded.", e); }
+                shell.workspacePage(page, subtitle, dashboardRoot, !history.isEmpty());
+                return;
+            }
+            case "Profile" -> {
                 box.getChildren().add(roleLabel);
                 if (identity.organizationId() != null)
                     box.getChildren().add(new Label("Organization " + identity.organizationId()));
                 box.getChildren().add(button("Unread notifications: " + data.session().unread(),
                         "unreadCount", () -> navigate("Notifications")));
-                box.getChildren().add(new Label("Case, task and calendar dashboards are unavailable in this API preview."));
+
             }
             case "Settings" -> {
                 if (!context.features().contains("preferences")) break;
@@ -253,8 +426,12 @@ final class ApiDesktop {
 
     private void end(ApiSession session) {
         if (active != session) return;
+        stopLifecycle();
         active = null;
         data = null;
+        dashboard = null;
+        dashboardRoot = null;
+        center = null;
         shell = null;
         subscription.cancel(false);
         stage.getScene().setRoot(new VBox(new Label("Signing out…")));
@@ -266,6 +443,7 @@ final class ApiDesktop {
 
     void close() {
         closed = true;
+        stopLifecycle();
         if (login != null) login.dispose();
         if (subscription != null) subscription.cancel(false);
         var session = active;

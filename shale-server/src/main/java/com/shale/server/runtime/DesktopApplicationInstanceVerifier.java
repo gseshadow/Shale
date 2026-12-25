@@ -12,8 +12,11 @@ public class DesktopApplicationInstanceVerifier {
 	private final OwnedInstanceLookup instances;
 
 	public DesktopApplicationInstanceVerifier(RuntimeConnectionProvider connections) {
-		this((principal,id) -> new ApplicationInstanceDao(() -> open(connections,principal))
-				.requireOwned(principal.shaleClientId(),principal.userId(),id));
+		this((principal,id) -> {
+            var instances = new ApplicationInstanceDao(() -> open(connections,principal));
+            instances.requireSession(principal.shaleClientId(), principal.userId(), id, null);
+            return instances.requireOwned(principal.shaleClientId(), principal.userId(), id);
+        });
 	}
 
 	DesktopApplicationInstanceVerifier(OwnedInstanceLookup instances) {
