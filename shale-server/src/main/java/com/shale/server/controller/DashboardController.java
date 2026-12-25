@@ -32,7 +32,7 @@ public final class DashboardController {
     }
 
     // Counts and local filters require complete boards. Never label a truncated board complete.
-    static <T> List<T> bounded(List<T> rows) {
+    public static <T> List<T> bounded(List<T> rows) {
         if (rows.size() > LIMIT) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         return rows;
     }
