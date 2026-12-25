@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+import zlib
 import zipfile
 
 if __package__:
@@ -77,7 +78,7 @@ class CredentialTest(unittest.TestCase):
         corrupt = bytearray(good)
         corrupt[good.index(b"desktop-production.properties")+len("desktop-production.properties")] ^= 1
         for data in (bytes(corrupt), good + good, good + b"trailing"):
-            with self.assertRaises((gate.Block, zipfile.BadZipFile, gate.zlib.error)):
+            with self.assertRaises((gate.Block, zipfile.BadZipFile, zlib.error)):
                 gate.Guard().content("sample.zip", data)
 
     def test_exposure_summary(self):
@@ -91,6 +92,15 @@ class CredentialTest(unittest.TestCase):
             result = subprocess.run([sys.executable, str(tool)], input=header+data, capture_output=True)
             self.assertNotIn(MARK, result.stdout+result.stderr)
             self.assertEqual(result.returncode, code)
+
+    def test_signing_profile_and_unapproved_bindings(self):
+        data = (HERE/"shale-signing.json").read_bytes()
+        gate.Guard().content("shale-signing.json", data)
+        with self.assertRaises(gate.Block):
+            gate.Guard().content("shale-signing.json", data.replace(b"ShaleProduction", MARK))
+        for value in (b"SHALE_APP_USER=", b"NEGOTIATE_ENDPOINT_URL=", b"jdbc:sqlserver://test;uid="):
+            with self.assertRaises(gate.Block):
+                gate.Guard().content("custom.properties", value+MARK)
 
     def test_configuration(self):
         gate.Guard().content("example.properties", b"password=\nchannel=PRODUCTION\n")

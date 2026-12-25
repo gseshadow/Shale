@@ -37,7 +37,7 @@ if exist "%ROOT%\dist-updater\ShaleUpdater" rmdir /s /q "%ROOT%\dist-updater\Sha
 echo Dist cleanup complete.
 echo.
 
-python "%ROOT%\build\scripts\credential_guard.py" scan "%ROOT%\shale-desktop\src\main\resources" || goto :fail
+python "%ROOT%\build\scripts\credential_guard.py" scan "%ROOT%\shale-desktop\src\main\resources" "%ROOT%\build\packaging\windows" "%ROOT%\build\scripts\shale-signing.json" || goto :fail
 pushd "%ROOT%" || goto :fail
 call mvn -f "%ROOT%\pom.xml" -pl shale-desktop,shale-updater -am clean package
 if errorlevel 1 (

@@ -6,6 +6,10 @@ Restrict distribution and investigate access now. Replace exposed authority with
 
 Evidence baseline **gseshadow/Shale e3d8642f5528df5be089cd3da297c7a4553269ca**, remote codex/latest at fetch. #2037 head fc27e11c is an ancestor. #2043 head e68c70ef was reviewed separately. The older production stack, pending migrations, package observations and release number are incident inputs. No production state, credential validity, published binary contents or deployment was verified. Root POM still declares 1.1.139.
 
+## Implementation and operator guides
+
+[Release inspection and remaining native checks](p0-release-gate.md) · [P1 read-only diagnostics and containment sequence](p1-operator.md)
+
 ## Where authority lives today
 
 ~~~mermaid

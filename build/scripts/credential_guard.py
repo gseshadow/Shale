@@ -34,6 +34,7 @@ SECRET = re.compile(
     ["']?[ \t]*(?:[:=]|>)[ \t]*["']?(?![\s"',;}\]<]|$)""")
 INLINE = re.compile(
     r"""(?ix)-----BEGIN[ A-Z0-9-]*PRIVATE[ ]KEY-----|
+    jdbc:[^\s]{1,512}[;?&](?:uid|user|username)=[^\s;&]+|
     [a-z][a-z0-9+.-]{1,24}://[^\s/?#]{1,256}@|
     [?\x26](?:code|sig|key|access_token|client_secret|x-amz-signature)=[^&\s]+|
     \bBearer[ \t]+[a-z0-9._~+/=-]{8,}|\bAKIA[A-Z0-9]{16}\b|
@@ -115,6 +116,12 @@ def inspect_config(name, data):
     require("\0" not in text)
     if name.endswith(".json"):
         obj = json.loads(text, object_pairs_hook=pairs)
+        if name == "shale-signing.json":
+            # ExcludeCredentials lists provider types. Only the reviewed CLI-only profile is valid.
+            canonical = json.dumps(json.loads(text), sort_keys=True).encode()
+            require(hashlib.sha256(canonical).hexdigest() ==
+                    "2435806defd8785bb060c12e4bd3b872538cc988b6f605f9bd0791b9480385e9", "signing-profile")
+            return
         if name in ("shale-stable.json", "shale-mac-release.json"):
             require(isinstance(obj, dict) and "version" in obj and obj["version"])
         inspect_object(obj)
@@ -128,6 +135,7 @@ def inspect_config(name, data):
         if name == "desktop-production.properties":
             require(lines == ["SHALE_PACKAGED_SERVER_API_BASE_URL=" + ORIGIN], "origin")
         for line in lines:
+            require(not re.match(r"(?i)^(?:SHALE_(?:APP|RT|AI_DATA)_(?:DB_)?(?:PASS(?:WORD)?|USER(?:NAME)?|(?:JDBC_)?URL)|(?:LIVE_)?(?:NEGOTIATE|PUBLISH)_ENDPOINT_URL)\s*(?:[=:]|\s)\s*\S", line), "runtime-setting")
             inspect_text(re.sub(r"^([^\s=:]+)\s+(?![:=])", r"\1=", line))
     inspect_text(text)
     if name.endswith((".xml", ".config", ".wxf", ".wxs")):
@@ -174,6 +182,8 @@ class Guard:
             if name == "materialitemdao.class":
                 data = data.replace(b"ReceiptToken=CONVERT(", b"(")
             require(not BINARY.search(data), "credential")
+            if b"\x00" in data and len(data) <= 16*MIB and data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                inspect_text(data.decode("utf-16", errors="replace"))
             if len(data) <= 2 * MIB and b"\0" not in data:
                 inspect_text(data.decode("latin1"))
 
