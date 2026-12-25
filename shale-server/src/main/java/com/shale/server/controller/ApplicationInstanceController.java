@@ -46,7 +46,11 @@ public final class ApplicationInstanceController {
     }
 
     private void checkSession(ServerPrincipal p, long id) {
-        if (binding != null) binding.requireSession(p.shaleClientId(), p.userId(), id, UUID.fromString(verified().sessionId()));
+        if (binding == null) return;
+        String raw = com.shale.server.runtime.BearerTokenServerSessionResolver.bearerToken(request);
+        UUID session = tokens.verifyToken(raw).filter(t -> t.isSessionBound() && t.principal().equals(p))
+                .map(t -> UUID.fromString(t.sessionId())).orElse(null);
+        binding.requireSession(p.shaleClientId(), p.userId(), id, session);
     }
 
     @PostMapping("/current-session")
