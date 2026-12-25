@@ -14,6 +14,26 @@ public final class DesktopApiOrigin {
 
 	private DesktopApiOrigin() { }
 
+	static URI startup(boolean packaged, Map<String, String> env) {
+		String mode = nonBlank(env.get("APP_ENV"));
+		if (!packaged && mode != null && isDevelopment(mode)) {
+			URI local = resolve(new Properties(), env, new Properties(), mode, false)
+					.orElseThrow(() -> invalid("local API configuration"));
+			if (!"127.0.0.1".equals(local.getHost()) || local.getPort() < 1 || local.getPort() > 65535)
+				throw invalid("local API configuration");
+			return local;
+		}
+		Properties release = new Properties();
+		try (var input = DesktopApiOrigin.class.getResourceAsStream("/desktop-production.properties")) {
+			if (input == null) throw invalid("release configuration");
+			release.load(input);
+		} catch (java.io.IOException failure) {
+			throw invalid("release configuration");
+		}
+		return resolve(new Properties(), Map.of(), release, "production", true)
+				.orElseThrow(() -> invalid("release configuration"));
+	}
+
 	public static Optional<URI> resolve(Properties system, Map<String, String> environment,
 			Properties packaged, String appEnvironment, boolean packagedInstallation) {
 		String explicit = nonBlank(system.getProperty(OVERRIDE_KEY));

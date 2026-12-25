@@ -809,7 +809,9 @@ class ApiReadControllerTest {
 		mvc.perform(get("/api/notifications/high-water")
 				.header(DevelopmentHeaderServerSessionResolver.USER_ID_HEADER,"31")
 				.header(DevelopmentHeaderServerSessionResolver.TENANT_ID_HEADER,"41"))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.cursor").isNotEmpty());
+				.andExpect(status().isOk()).andExpect(jsonPath("$.cursor").isNotEmpty())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Shale-Notification-Poll-Seconds", "10"));
         mvc.perform(get("/api/notifications/101/activation-target")
                 .header(DevelopmentHeaderServerSessionResolver.USER_ID_HEADER,"31")
                 .header(DevelopmentHeaderServerSessionResolver.TENANT_ID_HEADER,"41"))

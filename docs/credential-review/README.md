@@ -1,5 +1,7 @@
 # Phase 1 · Desktop credential decision
 
+[P2 implementation and ShaleDev evidence](p2-desktop.md) describes the limited API-only startup path. The release assessment below describes the legacy workspace. The regenerated inventory covers both paths.
+
 **Hold 1.1.140.** Employees currently receive software capable of talking directly to the database. The reported populated password fields in both published 1.1.139 update ZIPs must be treated as exposed. That does not establish misuse, current validity or the identity of any downloader. Removing the properties file alone breaks startup and leaves the database dependency intact. Signing proves provenance, not confidentiality.
 
 Restrict distribution and investigate access now. Replace exposed authority without waiting for the feature migration, accepting an interruption if necessary. Build the new client incrementally in isolation, then retire all direct writers together before changing production data. [Operator plan](operations.md) · [Implementation sequence](roadmap.md)

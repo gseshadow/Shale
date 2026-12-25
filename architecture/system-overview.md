@@ -1,5 +1,9 @@
 Shale is a multi-tenant law firm case management platform.
 
+## P2 desktop boundary (draft)
+
+The [API-only desktop](../docs/credential-review/p2-desktop.md) starts independently of DesktopConfig. MainApp composes ApiDesktop with the existing JavaFX login, server session lifecycle and a principal-scoped unread count. Only the separately selected unpackaged legacy workspace enters SceneRouter. Its release policy, business screens, application-instance heartbeat and SQL data providers remain migration dependencies. Do not ship the limited view as an employee workspace.
+
 ## Minimum-version safe drain (Phase 11B)
 
 The global application policy read and database UTC anchor are the only minimum-version authority.

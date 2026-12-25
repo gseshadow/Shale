@@ -31,8 +31,8 @@ GET /api/mcp/connections,com.shale.server.oauth.RememberedConnectionController#l
 GET /api/notifications,"com.shale.server.controller.ApiReadController#notifications(java.lang.String,int)",shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:751
 GET /api/notifications/high-water,com.shale.server.controller.ApiReadController#notificationHighWaterMark(),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:770
 GET /api/notifications/unread,com.shale.server.controller.ApiReadController#unreadNotifications(),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:743
-GET /api/notifications/unread-count,com.shale.server.controller.ApiReadController#unreadNotificationCount(),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:779
-GET /api/notifications/{notificationId:\\d+}/activation-target,com.shale.server.controller.ApiReadController#notificationActivationTarget(long),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:787
+GET /api/notifications/unread-count,com.shale.server.controller.ApiReadController#unreadNotificationCount(),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:783
+GET /api/notifications/{notificationId:\\d+}/activation-target,com.shale.server.controller.ApiReadController#notificationActivationTarget(long),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:791
 GET /api/organizations/search,com.shale.server.controller.ApiReadController#searchOrganizations(java.lang.String),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:647
 GET /api/organizations/{organizationId:\\d+},com.shale.server.controller.ApiReadController#getOrganization(int),shale-server/src/main/java/com/shale/server/controller/ApiReadController.java:655
 GET /api/public/application-policy,com.shale.server.controller.PublicApplicationPolicyController#current(java.lang.String),shale-server/src/main/java/com/shale/server/controller/PublicApplicationPolicyController.java:27

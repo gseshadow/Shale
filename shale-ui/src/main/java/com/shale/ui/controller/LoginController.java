@@ -89,6 +89,14 @@ public final class LoginController {
 		System.out.println("LoginController()");// TODO
 	}
 
+	private java.util.function.Consumer<UiAuthService.Result> apiReady;
+
+	public void initApiOnly(UiAuthService auth, java.util.function.Consumer<UiAuthService.Result> ready) {
+		authService = auth;
+		apiReady = ready;
+		if (auth.hasRememberedCredential()) Platform.runLater(this::attemptRestore);
+	}
+
 	public void init(SceneManager sceneManager, AppState appState,
 			UiAuthService authService, UiRuntimeBridge runtimeBridge,
 			UiUpdateLauncher updateLauncher) {
@@ -231,6 +239,7 @@ public final class LoginController {
 
 	/** Stops view-owned animation before the scene root is replaced. */
 	public void dispose() {
+		authenticationGeneration.incrementAndGet();
 		if (entranceAnimation != null) entranceAnimation.stop();
 		if (backgroundAnimation != null) backgroundAnimation.stop();
 		passwordField.textProperty().unbindBidirectional(visiblePasswordField.textProperty());
@@ -276,6 +285,12 @@ public final class LoginController {
 
 	private void completeAuthentication(UiAuthService.Result result,long generation)throws Exception{
 				Platform.runLater(passwordField::clear);
+				if (apiReady != null) {
+					Platform.runLater(() -> {
+						if (generation == authenticationGeneration.get()) apiReady.accept(result);
+					});
+					return;
+				}
 				appState.setUserId(result.userId());
 				appState.setShaleClientId(result.shaleClientId());
 				appState.setUserEmail(result.email());
