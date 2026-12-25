@@ -16,6 +16,7 @@ import java.util.UUID;
 /** Single login owner. Only the server authenticates, scopes and authorizes requests. */
 public final class ApiSession implements UiAuthService {
     private final URI origin;
+    private final DesktopSessionEnrollmentClient client;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final DesktopServerSession tokens = new DesktopServerSession();
     private final DesktopSessionEnrollmentLifecycle lifecycle;
@@ -24,6 +25,16 @@ public final class ApiSession implements UiAuthService {
     private boolean closed;
     private Result owner;
     private int pollSeconds = 10;
+    private final UUID machine;
+    private long instance;
+    private final String version = com.shale.ui.services.AppVersionProvider.currentVersion();
+    public static final class Denied extends IOException {}
+    public record Identity(Integer organizationId, boolean admin, boolean attorney) {}
+    public record Context(int tenant, int employee, Identity identity, java.util.Map<String,String> preferences,
+                          java.util.Set<String> features) {}
+    public record Notice(long id, String title, boolean read, int shaleClientId, int userId) {}
+    public record Workspace(Snapshot session, Context context, WorkspacePolicy policy, java.util.List<Notice> notices) {}
+
 
     public ApiSession(URI origin, UUID installation) {
         this(origin, installation, "127.0.0.1".equals(origin.getHost())
@@ -34,8 +45,9 @@ public final class ApiSession implements UiAuthService {
 
     ApiSession(URI origin, UUID installation, ProtectedRememberCredentialStore store) {
         this.origin = origin;
-        lifecycle = new DesktopSessionEnrollmentLifecycle(
-                new DesktopSessionEnrollmentClient(origin.toString()), tokens, store, installation);
+        this.machine = installation;
+        client = new DesktopSessionEnrollmentClient(origin.toString());
+        lifecycle = new DesktopSessionEnrollmentLifecycle(client, tokens, store, installation);
     }
 
     public boolean hasRememberedCredential() { return lifecycle.hasRememberedCredential(); }
@@ -86,6 +98,12 @@ public final class ApiSession implements UiAuthService {
     /** Pull subscription. Reconcile on every tick since reads can change without advancing high-water. */
     public synchronized Snapshot poll() throws Exception {
         if (closed || owner == null) throw new Ended();
+        var current = verifyOwner();
+        return counts(current);
+    }
+
+    private Result verifyOwner() throws Exception {
+        if (closed || owner == null) throw new Ended();
         var old = tokens.current().orElseThrow(Ended::new);
         var now = Instant.now();
         if (remembered) {
@@ -100,6 +118,54 @@ public final class ApiSession implements UiAuthService {
         var current = profile();
         if (owner.userId() != current.userId() || owner.shaleClientId() != current.shaleClientId())
             throw new Ended();
+        return current;
+    }
+
+    public synchronized Workspace workspace() throws Exception {
+        var current = verifyOwner();
+        var channel = "127.0.0.1".equals(origin.getHost()) ? "DEVELOPMENT" : "PRODUCTION";
+        var policy = WorkspacePolicy.evaluate(request("/api/application-releases/policy/current?channel=" + channel,
+                false), version, channel);
+        if (policy.blocked()) return new Workspace(null, null, policy, java.util.List.of());
+        if (machine == null) throw new IOException();
+        if (instance == 0) {
+            var result = send("/api/application-instances", true, java.util.Map.of("machineId", machine,
+                    "clientType", "DESKTOP", "applicationVersion", version));
+            long id = result.get("id").getAsLong();
+            if (id <= 0 || !machine.toString().equalsIgnoreCase(result.get("machineId").getAsString()))
+                throw new IOException();
+            instance = id;
+        } else {
+            send("/api/application-instances/" + instance + "/heartbeat", true,
+                    java.util.Map.of("applicationVersion", version));
+        }
+        var context = gson.fromJson(request("/api/workspace/context", false), Context.class);
+        if (context.employee() != current.userId() || context.tenant() != current.shaleClientId()) throw new Ended();
+        if (context.identity() == null || context.preferences() == null || context.features() == null)
+            throw new IOException();
+        var snapshot = counts(current);
+        var notices = new java.util.ArrayList<Notice>();
+        if (context.features().contains("notifications")) {
+            for (var item : request("/api/notifications?limit=25", false).getAsJsonArray("items")) {
+                var notice = gson.fromJson(item, Notice.class);
+                if (notice.userId() != current.userId() || notice.shaleClientId() != current.shaleClientId())
+                    throw new Ended();
+                notices.add(notice);
+            }
+        }
+        if (tokens.bearerToken().isEmpty()) throw new IOException();
+        return new Workspace(snapshot, context, policy, java.util.List.copyOf(notices));
+    }
+
+    public synchronized void save(String key, String value) throws Exception {
+        send("/api/workspace/preferences", true, java.util.Map.of("key", key, "value", value));
+    }
+
+    public synchronized void notification(long id, boolean dismiss) throws Exception {
+        request("/api/workspace/notifications/" + id + (dismiss ? "/dismiss" : "/read"), true);
+    }
+
+    private Snapshot counts(Result current) throws Exception {
         String cursor = request("/api/notifications/high-water", false).get("cursor").getAsString();
         int count = request("/api/notifications/unread-count", false).get("count").getAsInt();
         if (cursor.isBlank() || count < 0 || tokens.bearerToken().isEmpty()) throw new IOException();
@@ -130,22 +196,39 @@ public final class ApiSession implements UiAuthService {
     }
 
     private JsonObject request(String path, boolean post) throws Exception {
+        return send(path, post, null);
+    }
+
+    private JsonObject send(String path, boolean post, Object body) throws Exception {
         String bearer = tokens.bearerToken().orElseThrow(IOException::new);
         var builder = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofSeconds(6))
                 .header("Authorization", "Bearer " + bearer);
-        if (post) builder.POST(HttpRequest.BodyPublishers.noBody());
+        if (post) builder.header("Content-Type", "application/json").POST(body == null
+                ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(gson.toJson(body)));
         var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401 && response.headers().firstValue("X-Shale-Session-State")
+                .filter("security-revoked"::equals).isPresent()) throw new Ended();
+        if (response.statusCode() == 401 && !path.startsWith("/api/auth/")) throw new Denied();
         if (response.statusCode() == 401 && remembered) {
             // A proxy 401 is not proof of revocation. Use the existing authoritative
             // validation and journalled recovery path before discarding a credential.
             var current = tokens.current().orElseThrow(Ended::new);
             if (owner != null) {
-                lifecycle.check(current, owner.shaleClientId(), owner.userId(), () -> {}, Instant.now(), true);
+                switch (client.validate(bearer)) {
+                    case REVOKED -> throw new Ended();
+                    case UNAUTHENTICATED -> lifecycle.recoverRemembered(current, owner.shaleClientId(), owner.userId());
+                    case VALID, UNKNOWN, DENIED -> throw new Denied();
+                }
                 if (tokens.current().isEmpty()) throw new Ended();
             }
             throw new IOException();
         }
-        if (response.statusCode() == 403 || response.statusCode() == 401) throw new Ended();
+        if (response.statusCode() == 403) throw new Denied();
+        if (response.statusCode() == 401) {
+            if (path.equals("/api/auth/refresh") || path.equals("/api/auth/me")) throw new Ended();
+            throw new Denied();
+        }
+        if (post && response.statusCode() == 204) return new JsonObject();
         if (response.statusCode() != 200) throw new IOException();
         if (path.equals("/api/notifications/high-water")) {
             // Older APIs expose only the cursor. Bound the server hint for load and revocation latency.
@@ -155,6 +238,13 @@ public final class ApiSession implements UiAuthService {
         return gson.fromJson(response.body(), JsonObject.class);
     }
 
-    public synchronized void logout() { closed = true; lifecycle.logout(); }
-    public synchronized void close() { closed = true; lifecycle.shutdown(); }
+    private void endInstance() {
+        if (instance == 0) return;
+        try { request("/api/application-instances/" + instance + "/end", true); }
+        catch (Exception unavailable) { /* Server liveness timeout handles interrupted exits. */ }
+        finally { instance = 0; }
+    }
+
+    public synchronized void logout() { closed = true; endInstance(); lifecycle.logout(); }
+    public synchronized void close() { closed = true; endInstance(); lifecycle.shutdown(); }
 }

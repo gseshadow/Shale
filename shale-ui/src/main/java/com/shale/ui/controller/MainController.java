@@ -137,7 +137,50 @@ public final class MainController {
 		System.out.println("MainController()");// TODO remove
 	}
 
-	// Injected by SceneManager
+	/** Bind the existing shell without constructing SQL-backed scene factories. */
+    public void initWorkspace(java.util.function.Consumer<String> navigate, Runnable logout, Runnable update) {
+        globalSearchField.setDisable(true);
+        globalSearchField.setPromptText("Search requires the case workspace");
+        globalSearchButton.setDisable(true);
+        newIntakeButton.setDisable(true);
+        for (var button : java.util.List.of(navMyShaleButton, navCasesButton, navContactsButton,
+                navOrganizationsButton, navTeamButton, navReportsButton, navCalendarButton, navSettingsButton)) {
+            button.setOnAction(e -> navigate.accept(button.getText()));
+        }
+        profileButton.setOnAction(e -> navigate.accept("Profile"));
+        notificationBellButton.setOnAction(e -> navigate.accept("Notifications"));
+        logoutButton.setOnAction(e -> logout.run());
+        backButton.setOnAction(e -> navigate.accept("Back"));
+        updatePolicyAction.setOnAction(e -> update.run());
+    }
+
+    public void workspacePage(String title, String subtitle, Node content, boolean back) {
+        Button selected = null;
+        for (var button : java.util.List.of(navMyShaleButton, navCasesButton, navContactsButton,
+                navOrganizationsButton, navTeamButton, navReportsButton, navCalendarButton, navSettingsButton)) {
+            if (title.equals(button.getText())) selected = button;
+        }
+        highlightNav(selected);
+        setSectionHeader(title, subtitle, true);
+        sectionContent.getChildren().setAll(content);
+        backButton.setDisable(!back);
+    }
+
+    public void workspaceStatus(String email, int unread, String policy, boolean canUpdate) {
+        userEmailLabel.setText(email);
+        notificationBellButton.setText("\uD83D\uDD14 " + unread);
+        notificationBellButton.setAccessibleText("Notifications, " + unread + " unread");
+        updatePolicyBanner.setManaged(!policy.isEmpty());
+        updatePolicyBanner.setVisible(!policy.isEmpty());
+        updatePolicyMessage.setText(policy);
+        updatePolicyDetail.setText("");
+        updatePolicyDismiss.setVisible(false);
+        updatePolicyDismiss.setManaged(false);
+        updatePolicyAction.setManaged(canUpdate);
+        updatePolicyAction.setVisible(canUpdate);
+    }
+
+    // Injected by SceneManager
 	public void init(SceneManager sceneManager,
 			AppState appState,
 			UiRuntimeBridge runtimeBridge,

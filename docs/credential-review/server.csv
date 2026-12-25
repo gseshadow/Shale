@@ -48,6 +48,9 @@ com.shale.server.controller.MinimizedCaseReadController$SearchRequest,shale-serv
 com.shale.server.controller.MinimizedCaseReadErrors,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadErrors.java
 com.shale.server.controller.PublicApplicationPolicyController,shale-server/src/main/java/com/shale/server/controller/PublicApplicationPolicyController.java
 com.shale.server.controller.SessionController,shale-server/src/main/java/com/shale/server/controller/SessionController.java
+com.shale.server.controller.WorkspaceController,shale-server/src/main/java/com/shale/server/controller/WorkspaceController.java
+com.shale.server.controller.WorkspaceController$Context,shale-server/src/main/java/com/shale/server/controller/WorkspaceController.java
+com.shale.server.controller.WorkspaceController$Preference,shale-server/src/main/java/com/shale/server/controller/WorkspaceController.java
 com.shale.server.diagnostics.AiControlsStartupDiagnostic,shale-server/src/main/java/com/shale/server/diagnostics/AiControlsStartupDiagnostic.java
 com.shale.server.diagnostics.AiStartupControls,shale-server/src/main/java/com/shale/server/diagnostics/AiStartupControls.java
 com.shale.server.diagnostics.AiStartupControls$Control,shale-server/src/main/java/com/shale/server/diagnostics/AiStartupControls.java
