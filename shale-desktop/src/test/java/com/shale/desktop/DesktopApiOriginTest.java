@@ -7,7 +7,20 @@ import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 final class DesktopApiOriginTest {
-	private static Properties properties(String key,String value){Properties p=new Properties();if(value!=null)p.setProperty(key,value);return p;}
+	@Test void startupPinsReleaseEvenWithLocalOverrides() {
+        var override = Map.of("APP_ENV", "dev", DesktopApiOrigin.OVERRIDE_KEY, "http://127.0.0.1:8080");
+        URI release = DesktopApiOrigin.startup(true, override);
+        assertEquals("https", release.getScheme());
+        assertEquals(release, DesktopApiOrigin.startup(false, Map.of(DesktopApiOrigin.OVERRIDE_KEY, "https://other.invalid")));
+        assertEquals(URI.create("http://127.0.0.1:8080"), DesktopApiOrigin.startup(false, override));
+        for (String value : new String[]{"https://other.invalid", "http://localhost:8080",
+                "http://127.0.0.1:70000", "https://user@127.0.0.1:443", "http://127.0.0.1:8080/path"})
+            assertThrows(IllegalStateException.class, () -> DesktopApiOrigin.startup(false,
+                    Map.of("APP_ENV", "dev", DesktopApiOrigin.OVERRIDE_KEY, value)));
+        assertThrows(IllegalStateException.class, () -> DesktopApiOrigin.startup(false, Map.of("APP_ENV", "dev")));
+    }
+
+    private static Properties properties(String key,String value){Properties p=new Properties();if(value!=null)p.setProperty(key,value);return p;}
 
 	@Test void explicitSystemThenEnvironmentOverridePackagedConfiguration(){
 		Properties packaged=properties(DesktopApiOrigin.PACKAGED_KEY,"https://packaged.example.test/");

@@ -1,0 +1,160 @@
+package com.shale.desktop.session;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.shale.core.platform.AppPaths;
+import com.shale.ui.services.UiAuthService;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+
+/** Single login owner. Only the server authenticates, scopes and authorizes requests. */
+public final class ApiSession implements UiAuthService {
+    private final URI origin;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    private final DesktopServerSession tokens = new DesktopServerSession();
+    private final DesktopSessionEnrollmentLifecycle lifecycle;
+    private final Gson gson = new Gson();
+    private boolean remembered;
+    private boolean closed;
+    private Result owner;
+    private int pollSeconds = 10;
+
+    public ApiSession(URI origin, UUID installation) {
+        this(origin, installation, "127.0.0.1".equals(origin.getHost())
+                ? new ProtectedRememberCredentialStore(AppPaths.appSupportDir("Shale").resolve("credentials")
+                    .resolve("local-" + origin.getScheme() + "-" + origin.getPort() + ".dpapi"))
+                : new ProtectedRememberCredentialStore());
+    }
+
+    ApiSession(URI origin, UUID installation, ProtectedRememberCredentialStore store) {
+        this.origin = origin;
+        lifecycle = new DesktopSessionEnrollmentLifecycle(
+                new DesktopSessionEnrollmentClient(origin.toString()), tokens, store, installation);
+    }
+
+    public boolean hasRememberedCredential() { return lifecycle.hasRememberedCredential(); }
+    public Result login(String email, String password) throws Exception { return login(email, password, false); }
+
+    public synchronized Result login(String email, String password, boolean remember) throws Exception {
+        if (closed) return null;
+        try {
+            lifecycle.authenticate(email, password, remember);
+            remembered = remember;
+            return owner = profile();
+        } catch (DesktopSessionEnrollmentClient.EnrollmentException e) {
+            if (e.failure() == DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED) return null;
+            throw new IOException("Server unavailable. Please retry.");
+        } catch (Exception e) {
+            if (tokens.current().isPresent()) lifecycle.logout();
+            throw new IOException("Unable to start a secure session. Check connectivity and protected storage.");
+        }
+    }
+
+    public synchronized Result restore() throws Exception {
+        if (closed) return null;
+        try {
+            var saved = lifecycle.restore();
+            if (saved == null) return null;
+            lifecycle.commitRemembered();
+            remembered = true;
+            var current = profile();
+            if (current.userId() != saved.userId() || current.shaleClientId() != saved.shaleClientId())
+                throw new Ended();
+            return owner = current;
+        } catch (Ended e) {
+            lifecycle.logout();
+            return null;
+        } catch (DesktopSessionEnrollmentClient.EnrollmentException e) {
+            if (e.failure() == DesktopSessionEnrollmentClient.Failure.SECURITY_REJECTED) return null;
+            throw e;
+        } catch (Exception e) {
+            lifecycle.shutdown();
+            throw new DesktopSessionEnrollmentClient.EnrollmentException(
+                    DesktopSessionEnrollmentClient.Failure.TRANSIENT);
+        }
+    }
+
+    public static final class Ended extends IOException {}
+    public record Snapshot(Result profile, int unread, String cursor, int pollSeconds) {}
+
+    /** Pull subscription. Reconcile on every tick since reads can change without advancing high-water. */
+    public synchronized Snapshot poll() throws Exception {
+        if (closed || owner == null) throw new Ended();
+        var old = tokens.current().orElseThrow(Ended::new);
+        var now = Instant.now();
+        if (remembered) {
+            if (!old.expiresAt().isAfter(now.plusSeconds(120)) || tokens.bearerToken().isEmpty())
+                lifecycle.check(old, owner.shaleClientId(), owner.userId(), () -> {}, now);
+            if (tokens.current().isEmpty()) throw new Ended();
+        } else if (!old.expiresAt().isAfter(now)) {
+            throw new Ended();
+        } else if (!old.expiresAt().isAfter(now.plusSeconds(120))) {
+            refresh(old);
+        }
+        var current = profile();
+        if (owner.userId() != current.userId() || owner.shaleClientId() != current.shaleClientId())
+            throw new Ended();
+        String cursor = request("/api/notifications/high-water", false).get("cursor").getAsString();
+        int count = request("/api/notifications/unread-count", false).get("count").getAsInt();
+        if (cursor.isBlank() || count < 0 || tokens.bearerToken().isEmpty()) throw new IOException();
+        return new Snapshot(current, count, cursor, pollSeconds);
+    }
+
+    private Result profile() throws Exception {
+        var p = request("/api/auth/me", false);
+        int user = p.get("userId").getAsInt();
+        int tenant = p.get("shaleClientId").getAsInt();
+        if (!p.get("authenticated").getAsBoolean() || user <= 0 || tenant <= 0) throw new Ended();
+        return new Result(user, tenant, p.get("email").getAsString(),
+                p.get("isAdmin").getAsBoolean(), p.get("isAttorney").getAsBoolean());
+    }
+
+    private void refresh(DesktopServerSession.Credential previous) throws Exception {
+        var result = request("/api/auth/refresh", true);
+        if (!result.get("refreshed").getAsBoolean()) throw new Ended();
+        String token = result.get("accessToken").getAsString();
+        // Decode rotation metadata only. The API validates the bearer on every request.
+        byte[] payload = Base64.getUrlDecoder().decode(token.split("[.]")[1]);
+        var claims = gson.fromJson(new String(payload, StandardCharsets.UTF_8), JsonObject.class);
+        var sid = UUID.fromString(claims.get("sid").getAsString());
+        var jti = UUID.fromString(claims.get("jti").getAsString());
+        if (!previous.sessionId().equals(sid) || previous.currentJti().equals(jti)) throw new Ended();
+        tokens.install(new DesktopServerSession.Credential(token, sid, jti,
+                Instant.ofEpochSecond(claims.get("exp").getAsLong())));
+    }
+
+    private JsonObject request(String path, boolean post) throws Exception {
+        String bearer = tokens.bearerToken().orElseThrow(IOException::new);
+        var builder = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofSeconds(6))
+                .header("Authorization", "Bearer " + bearer);
+        if (post) builder.POST(HttpRequest.BodyPublishers.noBody());
+        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401 && remembered) {
+            // A proxy 401 is not proof of revocation. Use the existing authoritative
+            // validation and journalled recovery path before discarding a credential.
+            var current = tokens.current().orElseThrow(Ended::new);
+            if (owner != null) {
+                lifecycle.check(current, owner.shaleClientId(), owner.userId(), () -> {}, Instant.now(), true);
+                if (tokens.current().isEmpty()) throw new Ended();
+            }
+            throw new IOException();
+        }
+        if (response.statusCode() == 403 || response.statusCode() == 401) throw new Ended();
+        if (response.statusCode() != 200) throw new IOException();
+        if (path.equals("/api/notifications/high-water")) {
+            // Older APIs expose only the cursor. Bound the server hint for load and revocation latency.
+            long hint = response.headers().firstValueAsLong("Shale-Notification-Poll-Seconds").orElse(10);
+            pollSeconds = (int) Math.max(5, Math.min(30, hint));
+        }
+        return gson.fromJson(response.body(), JsonObject.class);
+    }
+
+    public synchronized void logout() { closed = true; lifecycle.logout(); }
+    public synchronized void close() { closed = true; lifecycle.shutdown(); }
+}

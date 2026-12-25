@@ -33,8 +33,16 @@ final class LoginViewContractTest {
                 "persistent-session copy must retain the device warning without placeholder text");
         assertTrue(fxml.contains("fx:id=\"stayLoggedInCheckBox\"") && !fxml.contains("disable=\"true\""),
                 "Stay logged in must be available and unchecked by default");
-        assertFalse(fxml.contains("forgot") || fxml.contains("support"),
-                "login must not offer an unimplemented help destination");
+        // The login-supporting-text CSS class is presentation, not a help destination.
+        var controls = document.getElementsByTagName("*");
+        for (int i = 0; i < controls.getLength(); i++) {
+            Element control = (Element) controls.item(i);
+            for (String key : new String[]{"text", "fx:id", "onAction", "accessibleText", "url"}) {
+                String value = control.getAttribute(key).toLowerCase(java.util.Locale.ROOT);
+                assertFalse(value.contains("forgot") || value.contains("support"),
+                        "login must not offer an unimplemented help destination");
+            }
+        }
 
 		assertTrue(fxml.contains("maxWidth=\"1220\"") && count(fxml, "maxHeight=\"-Infinity\"") == 3,
 				"the centered composition and content-sized card must remain bounded");

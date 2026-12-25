@@ -128,6 +128,27 @@ public final class DesktopSessionEnrollmentLifecycle {
 	private volatile SessionPolicyInvalidationCoordinator acceleration;
     public DesktopSessionEnrollmentLifecycle(DesktopSessionEnrollmentClient client,DesktopServerSession session){this(client,session,new ProtectedRememberCredentialStore(),null);}
     public DesktopSessionEnrollmentLifecycle(DesktopSessionEnrollmentClient client,DesktopServerSession session,ProtectedRememberCredentialStore store,java.util.UUID installationId){this.client=client;this.session=java.util.Objects.requireNonNull(session);this.protectedStore=java.util.Objects.requireNonNull(store);this.installationId=installationId;state=client==null?State.NOT_CONFIGURED:State.COMPATIBILITY;}
+    /** API-only sign-in has no prior local principal or compatibility state. */
+    synchronized void authenticate(String email, String password, boolean remember) throws Exception {
+        if (remember && (!protectedStore.available() || installationId == null))
+            throw new IllegalStateException("Protected sign-in is unavailable.");
+        var enrollment = remember ? client.enrollRemembered(email, password, null, installationId) : null;
+        var credential = remember ? enrollment.credential() : client.enroll(email, password, null);
+        session.install(credential);
+        state = State.ENROLLED;
+        retryAt = java.time.Instant.MIN;
+        failures = 0;
+        proposed = null;
+        endReason = null;
+        if (remember) {
+            pendingRememberCredential = enrollment.rememberCredential();
+            rememberRequested = true;
+            commitRemembered();
+        } else {
+            clearRemembered();
+        }
+    }
+
     public void stage(int tenant,int user,String email,String password){stage(tenant,user,email,password,false);}
     public synchronized void stage(int tenant,int user,String email,String password,boolean remember){stopAcceleration();activeSecret=null;proposed=null;endReason=null;failures=0;retryAt=java.time.Instant.MIN;long g=generation.incrementAndGet();session.clear();pendingRememberCredential=null;rememberEnrollmentFailure=null;rememberRequested=remember;log.info("Desktop sign-in remember requested={}.",remember);if(!remember)deleteRemembered("PASSWORD_LOGIN_NOT_REQUESTED");boolean protectedRemember=remember&&protectedStore.available()&&installationId!=null&&client!=null;localRememberUnavailable=remember&&!protectedRemember;if(localRememberUnavailable)log.warn("Stay logged in unavailable because protected storage, installation identity, or server configuration is unavailable.");pending=client==null?null:new Pending(g,tenant,user,email,password,protectedRemember);state=client==null?State.NOT_CONFIGURED:State.PENDING;}
     public void enroll(Long instanceId){Pending value=pending;if(value==null||client==null)return;try{var result=value.remember?client.enrollRemembered(value.email,value.password,instanceId,requiredInstallation()):new DesktopSessionEnrollmentClient.EnrollmentResult(client.enroll(value.email,value.password,instanceId),null,null,null,null,false,false);if(value.generation==generation.get()){session.install(result.credential());pendingRememberCredential=result.rememberCredential();state=State.ENROLLED;log.info("Desktop durable session enrollment succeeded; rememberRequested={} serverRememberCredentialPresent={}.",value.remember,result.rememberCredential()!=null&&!result.rememberCredential().isBlank());}}
@@ -143,7 +164,7 @@ public final class DesktopSessionEnrollmentLifecycle {
         if(expected!=generation.get())throw new IllegalStateException("Sign-in was cancelled.");
     }
     private UiRestore restoreSaved(long expected)throws DesktopSessionEnrollmentClient.EnrollmentException{
-        if(client==null||installationId==null){log.info("Remembered sign-in restore skipped category=CONFIGURATION_UNAVAILABLE.");return null;}String saved;try{var value=protectedStore.read();if(value.isEmpty()){log.info("Remembered sign-in restore skipped category=NO_CREDENTIAL.");return null;}saved=value.get();log.info("Remembered sign-in restore attempt started.");}catch(Exception e){deleteRemembered("PROTECTED_READ_FAILURE");log.warn("Remembered sign-in restore result=FAILED category=PROTECTED_READ_FAILURE exceptionClass={}.",e.getClass().getSimpleName());throw new IllegalStateException("Saved sign-in could not be read. Please sign in again.");}
+        if(client==null||installationId==null){log.info("Remembered sign-in restore skipped category=CONFIGURATION_UNAVAILABLE.");return null;}String saved;try{var value=protectedStore.read();if(value.isEmpty()){log.info("Remembered sign-in restore skipped category=NO_CREDENTIAL.");return null;}saved=value.get();log.info("Remembered sign-in restore attempt started.");}catch(Exception e){if (!com.shale.core.platform.AppPaths.isMac()) deleteRemembered("PROTECTED_READ_FAILURE");log.warn("Remembered sign-in restore result=FAILED category=PROTECTED_READ_FAILURE exceptionClass={}.",e.getClass().getSimpleName());throw new IllegalStateException("Saved sign-in could not be read. Please sign in again.");}
         // Replay the original pair first. Replacing the journal before the server
         // rejects the old candidate would lose it on a second network outage.
         boolean interrupted=saved.startsWith("v1\n");
@@ -177,7 +198,7 @@ public final class DesktopSessionEnrollmentLifecycle {
             throw new DesktopSessionEnrollmentClient.EnrollmentException(DesktopSessionEnrollmentClient.Failure.MALFORMED_RESPONSE);
         return response;
     }
-    public boolean hasRememberedCredential(){try{return protectedStore.read().isPresent();}catch(Exception e){deleteRemembered("STARTUP_READ_FAILURE");log.warn("Remembered sign-in startup read outcome=FAILED category={}.",e.getClass().getSimpleName());return false;}}
+    public boolean hasRememberedCredential(){try{return protectedStore.read().isPresent();}catch(Exception e){if (!com.shale.core.platform.AppPaths.isMac()) deleteRemembered("STARTUP_READ_FAILURE");log.warn("Remembered sign-in startup read outcome=FAILED category={}.",e.getClass().getSimpleName());return false;}}
     public synchronized void commitRemembered()throws Exception{String value=pendingRememberCredential;if(value!=null&&!value.isBlank()){try{protectedStore.write(value);activeSecret=value;pendingRememberCredential=null;rememberEnrollmentFailure=null;rememberRequested=false;localRememberUnavailable=false;log.info("Remembered sign-in protected save outcome=SUCCESS.");}catch(Exception failure){log.warn("Remembered sign-in protected save outcome=FAILED category={}.",failure.getClass().getSimpleName());throw failure;}}else if(rememberRequested){if(localRememberUnavailable)throw new IllegalStateException("Stay logged in requires Windows protected storage, a stable installation identity, and a configured server.");if(rememberEnrollmentFailure!=null){var failure=rememberEnrollmentFailure;log.warn("Remembered sign-in protected save skipped because enrollment failed category={}.",failure);throw new DesktopSessionEnrollmentClient.EnrollmentException(failure);}log.warn("Remembered sign-in protected save skipped: successful server response omitted the credential.");throw new IllegalStateException("Stay logged in is not supported by the running server. Deploy the matching Shale server, then sign in again.");}}
     public synchronized void clearRemembered(){activeSecret=null;proposed=null;pendingRememberCredential=null;rememberEnrollmentFailure=null;rememberRequested=false;localRememberUnavailable=false;deleteRemembered("EXPLICIT_LOGOUT");}
     public void logout(){

@@ -769,11 +769,15 @@ public final class ApiReadController {
 
     @Operation(summary = "Get notification high-water mark", description = "Returns an opaque cursor positioned at the current authenticated tenant/user maximum notification id.")
     @GetMapping("/api/notifications/high-water")
-    public java.util.Map<String, String> notificationHighWaterMark() {
+    public org.springframework.http.ResponseEntity<java.util.Map<String, String>> notificationHighWaterMark() {
         int shaleClientId = runtimeSessionState.requireShaleClientId();
         int userId = runtimeSessionState.requireUserId();
         long highWater = notificationServicePort.notificationHighWaterMark(shaleClientId, userId);
-        return java.util.Map.of("cursor", NotificationCursor.after(highWater).value());
+        // Advertise the authenticated pull subscription without changing the legacy body.
+        return org.springframework.http.ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .header("Shale-Notification-Poll-Seconds", "10")
+                .body(java.util.Map.of("cursor", NotificationCursor.after(highWater).value()));
     }
 
     @Operation(summary = "Count unread notifications", description = "Returns the unread count for the current authenticated user and tenant.")

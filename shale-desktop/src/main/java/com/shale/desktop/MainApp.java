@@ -20,6 +20,7 @@ import com.shale.ui.services.AppVersionProvider;
 public final class MainApp extends Application {
 
 	private SceneRouter router;
+	private ApiDesktop apiDesktop;
 	private MachineIdentityResult machineIdentity;
 
 	@Override
@@ -33,6 +34,14 @@ public final class MainApp extends Application {
 			primaryStage.getIcons().add(icon);
 		} else {
 			System.out.println("Icon resource not found: /images/ShaleNoText.png");
+		}
+
+		boolean packaged = !System.getProperty("jpackage.app-path", "").isBlank();
+		if (packaged || !Boolean.getBoolean("shale.desktop.legacySql")) {
+			var origin = DesktopApiOrigin.startup(packaged, System.getenv());
+			apiDesktop = new ApiDesktop(primaryStage, origin, machineIdentity().machineId().orElse(null));
+			apiDesktop.showLogin();
+			return;
 		}
 
 		DesktopConfig config = DesktopConfig.load(); // builds AuthService, db config, etc.
@@ -84,6 +93,10 @@ public final class MainApp extends Application {
 
 	@Override
 	public void stop() {
+		if (apiDesktop != null) {
+			apiDesktop.close();
+			return;
+		}
 		if (router != null) {
 			router.shutdown();
 		}
