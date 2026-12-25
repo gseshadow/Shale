@@ -1,8 +1,8 @@
 Shale is a multi-tenant law firm case management platform.
 
-## P3 workspace boundary (draft)
+## P4A workspace boundary (draft)
 
-[Workspace bootstrap](../docs/credential-review/p3-workspace.md) loads the existing JavaFX main.fxml after API authentication and a current policy check. ApiDesktop drives MainController independently of the legacy SceneRouter factories. The application instance, current employee, organization, role flags, two preferences and personal notifications are server-backed. The unpackaged legacy mode remains SQL-dependent. The API shell cannot yet replace the employee workspace.
+[Workspace bootstrap](../docs/credential-review/p3-workspace.md) loads the existing JavaFX main.fxml after API authentication and a current policy check. ApiDesktop drives MainController independently of the legacy SceneRouter factories. The application instance, current employee, organization, role flags, allowlisted preferences and personal notifications are server-backed. [My Shale](../docs/credential-review/p4a.md) uses the original FXML controller with an authenticated board snapshot. Current-session registration binds one active instance and the API checks ownership on heartbeat and shutdown. Business detail screens and mutations still require separate migrations. The unpackaged legacy mode remains SQL-dependent. The API shell cannot yet replace the employee workspace.
 
 ## Minimum-version safe drain (Phase 11B)
 

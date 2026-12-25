@@ -12,3 +12,64 @@ Pre-implementation trace from 40b94212. The P3 shell has no dashboard data. The 
 | Preferences | UserPreferencesDao sort, completed, priority, case, lane order. UserBoardLanePreferencesDao CASE pin and collapse | Current employee only. Preserve key names |
 | Refresh and actions | Section lazy load, live case invalidation, generation guards, task completion/edit/detail and PHI audit, case and employee navigation | Reconcile snapshots on API refresh. Block SQL-only destinations and edits visibly, never invoke legacy DAOs |
 | Lifecycle | P3 unbound instance enrollment, heartbeat/end by owner, policy, manifest and session polling | Bind using validated durable session and current JTI. Isolate sessions, recover interrupted registration, end before logout/close and coordinate updater |
+
+## Implemented path
+
+The API verifies the desktop session and current bearer identifier before binding under a transaction. Repeating registration reuses the live binding. A lost or ended instance triggers registration on the next cycle. Shutdown ends the instance, while logout also revokes the session. Legacy enrollment remains available. A bound instance requires its session on heartbeat and end. An unbound legacy record has no proof of session ownership until enrollment. Do not use machine identity as authorization.
+
+Workspace checks policy before loading data. The packaged path also checks the release manifest and uses the existing automatic preference, idle checks, execution lock and updater launch. Pending saves and renewals serialize before cooperative shutdown. Development acceptance never launches a real installer. Server-side runtime access to dbo.ActiveCaseUsers is a prerequisite for assigned summaries. The disposable database required an explicit SELECT grant on this view. Verify least privilege separately before rollout.
+
+One GET /api/workspace/dashboard returns both boards, scoped lookups, case dates, activity and calendar projections for the requesting principal. The server uses the desktop local date for the display window only. The task and case queries and schedule read at most 1,001 rows each. Oversized boards fail with 413 rather than incorrect counts. Lookup size checks follow retrieval. Related assignees and lanes still depend on fan-out. Validate high-cardinality tenants before rollout. Lane writes affect the authenticated employee's preferences. Each refresh rechecks the profile after the board request and checks the workspace revision before rendering.
+
+## Screen tracker
+
+Read and write columns describe the connected desktop route. Existing server handlers alone do not imply screen coverage. Closed means an unavailable destination in this preview.
+
+| Screen | API reads | API writes | SQL still required in legacy code | Navigation | Application evidence |
+|---|---|---|---|---|---|
+| Login and workspace | session, policy, context | register, heartbeat, end, renew, logout | legacy startup | open | Windows P4A |
+| My Shale overview | counts, radar, dates, recent activity | preferences | underlying detail screens | open | populated and empty |
+| My Tasks | assigned, created, filters, assignees | display and lane preferences | details, notes, edit, complete, reopen, assignment, audit | board only | search, sort control, completed toggle |
+| My Cases | assigned cards and summaries | none | case view and actions | board only | assigned card |
+| Notifications | page, badge | read and dismiss | related entity targets | open | P3 center, P4A board |
+| My profile | self and organization | none | team, full edits | self only | P3 context |
+| Settings | appearance and task defaults | theme and task defaults | other preferences and dictionary | partial | both themes |
+| Calendar | upcoming event projection | none | full schedule and event editing | widget only | fixture comparison |
+| Cases list, intake and search | none in shell | none | list, creation, duplicate resolution | closed | pending |
+| Case view, team, dates, links and updates | summary only | none | full details, history, confirmation and actions | closed | pending |
+| Case Parties | none | none | party links and contacts | closed | pending |
+| Case Materials and locations | existing item HTTP port | existing item HTTP port | parent case and request workflows | closed | pending |
+| Material requests and custody | partial item port | partial item port | requests and related lookups | closed | pending |
+| Contacts and organizations | none | none | search, profiles and edits | closed | pending |
+| Employees and firm roles | current user flags | none | directory, membership, permission edits | closed | pending |
+| Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
+| Reports, audit and history | none | none | report projections and audit history | closed | pending |
+| Forms, suggestions and admin settings | none | none | configuration and review | closed | pending |
+| Updates | policy and compatibility | lifecycle heartbeat | legacy release state and admin tools | packaged handoff | development policy only |
+
+## Evidence
+
+Windows JavaFX MainApp with an isolated profile and synthetic revision-2 ShaleDev copy. Removed the Microsoft SQL driver from the desktop classpath, asserted driver and application.properties absent, and rejected connections except the local API on port 8080. Zero prohibited desktop connection attempts observed. A separate validation process queried the same synthetic data using legacy DAOs.
+
+[Before, P3 capture](../previews/p3-workspace-DARK.png) · [After, Dark](../previews/p4a-loginSwitchOnce2.png) · [Tasks](../previews/p4a-loginBoard8.png) · [Cases](../previews/p4a-loginBoard22.png) · [Administrator](../previews/p4a-loginAdminOnce2.png) · [Second tenant, Light](../previews/p4a-loginSwitchOnce22.png)
+
+* All 24 ordered comparisons passed across three principals, assigned vs created, ascending vs descending and completed visibility. Restricted employee had three open tasks, four total, one assigned case and two events. Day zero and day 30 appeared, day 31 was excluded. Administrator had one case and no tasks. Other tenant had neither. Search narrowed three rows to one, clearing restored three, showing completed returned four. Repeated refresh and consecutive accelerated renewals preserved the board.
+* Remembered restart restored the workspace. Logout and sign-in to the empty tenant changed Dark to Light in the same process. Holding the second dashboard HTTP response, revoking the synthetic employee sessions via the admin API and then releasing the response returned the app to login.
+* Registration retry returned the same ID. Another session for the same employee, another employee and another tenant received 404 for both heartbeat and end. Owner heartbeat and end returned 200, stale heartbeat returned 409 and registration replaced the ended instance. Ordinary stop recorded an end.
+* One dashboard GET per refresh. HTTP client instrumentation counted 16 requests through the first interactive render including enrollment, accelerated renewal and initialization. The next refresh added 10 including renewal. First display took 4,488 ms in that instrumented run and 3,209 ms in an earlier run. Remembered display took 1,914 ms. Across 24 loopback dashboard GETs the restricted board took 51–87 ms, administrator 35–41 ms and empty 28–40 ms. These tiny fixtures do not establish production latency.
+* Static trace remains 293 desktop SQL entry signatures before and after, plus 16 HTTP port signatures. 51 now share a traced HTTP path, up from 46. There are 69 roots and 96 routes. Nine unresolved compiler references remain. Legacy code retention makes these figures unsuitable as a completion percentage.
+
+P4B should restore audited task detail, assignment, status and notes first, then authorized case detail and dashboard deep links. Add bounded paging with independent aggregate counts, verify large assignment sets, and test package handoff in an isolated native installation before release.
+
+## Regression and reproduction notes
+
+Focused selection passed 150, affected passed 301 and critical passed 294. These suites overlap. Deployment binding, SQL confinement and OUTPUT checks passed 5, 6 and 7 tests respectively. P0 credential guard passed 15. The broader MyShale wildcard also encountered two failures reproduced on pristine 40b94212. MyShaleAndCasesSemanticControlMigrationTest expects cardsViewToggle and MyShaleSectionNavigationSelectionTest dereferences a null button background. Both remain open. The obsolete calendar TODO assertion now checks the loaded event date.
+
+1. Use a disposable revision-2 database copy with the local development launcher. Ensure only the API runtime can resolve its SQL configuration. Check view access before testing. Never point the fixture at shared or production data.
+2. Seed a restricted employee with assigned open and completed tasks, an active assigned case, local day 0, 30 and 31 events, an administrator with one assigned case, and a separate tenant without assignments. Include an easily searchable title on exactly one active task.
+3. Compare ordered task IDs, case cards, assignees, status and priority lookups, activity and schedule against the original DAOs under each matching session. Test both sort directions, both scopes and both completed states. Calendar events extend the original widget, so their reference is the employee schedule feed.
+4. Start MainApp with a fresh profile, no SQL driver or properties resource and a process connection guard allowing only loopback API traffic. Exercise controls, switch accounts and compare the visible cards with the API. Use accelerated development bearer lifetimes only. Count requests without logging headers or bodies.
+5. Hold the second dashboard response during synthetic administrator revocation. Confirm the workspace returns to login. Exercise a separate session with an expired minimum version deadline on the disposable development channel. The app displayed “Update required to continue.” and made no dashboard request. Reset the fixture policy afterwards. The optional policy displayed “Update available” and allowed work.
+6. Native updater execution, macOS, large tenants, active-write installer contention and long-term stale process cleanup remain unverified. The screenshots and timings came from a local JavaFX harness, outside the committed unit suite.
+
+The offline test used a 25-second bearer, one-second HTTP keepalive and a blocked API from seconds 6 through 32. JavaFX gated the workspace at second 9. Renewal succeeded and My Shale returned at second 39 in the same process, followed by another successful renewal and board load. An earlier run blocking through second 42 ended before the longer retry completed.
