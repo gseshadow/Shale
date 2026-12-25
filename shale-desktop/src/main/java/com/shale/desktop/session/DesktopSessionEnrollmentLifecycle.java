@@ -57,6 +57,13 @@ public final class DesktopSessionEnrollmentLifecycle {
         }
         ended.run();
     }
+    void recoverRemembered(DesktopServerSession.Credential old, int tenant, int user) {
+        var now = java.time.Instant.now();
+        if (!matches(old) || activeSecret == null || now.isBefore(retryAt)) return;
+        recover(old, tenant, user, now);
+        if (endReason != null) confirmedRevocation(old.sessionId());
+    }
+
     private void recover(DesktopServerSession.Credential old,int tenant,int user,java.time.Instant now){
         session.rotate(()->exchangeActive(old,tenant,user,now));
     }

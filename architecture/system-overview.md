@@ -1,8 +1,8 @@
 Shale is a multi-tenant law firm case management platform.
 
-## P2 desktop boundary (draft)
+## P3 workspace boundary (draft)
 
-The [API-only desktop](../docs/credential-review/p2-desktop.md) starts independently of DesktopConfig. MainApp composes ApiDesktop with the existing JavaFX login, server session lifecycle and a principal-scoped unread count. Only the separately selected unpackaged legacy workspace enters SceneRouter. Its release policy, business screens, application-instance heartbeat and SQL data providers remain migration dependencies. Do not ship the limited view as an employee workspace.
+[Workspace bootstrap](../docs/credential-review/p3-workspace.md) loads the existing JavaFX main.fxml after API authentication and a current policy check. ApiDesktop drives MainController independently of the legacy SceneRouter factories. The application instance, current employee, organization, role flags, two preferences and personal notifications are server-backed. The unpackaged legacy mode remains SQL-dependent. The API shell cannot yet replace the employee workspace.
 
 ## Minimum-version safe drain (Phase 11B)
 

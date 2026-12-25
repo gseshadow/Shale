@@ -71,6 +71,15 @@ class ApiSessionTest {
         assertThrows(ApiSession.Ended.class, client::poll);
     }
 
+    @Test void forbiddenReadLeavesBearerUsable() throws Exception {
+        client.login("pilot@example.test", "synthetic");
+        status = 403;
+        assertThrows(ApiSession.Denied.class, client::poll);
+        assertEquals(0, logout);
+        status = 200;
+        assertEquals(7, client.poll().unread());
+    }
+
     @Test void rejectionAndOutageNeverFallBack() {
         status = 401;
         assertNull(assertDoesNotThrow(() -> client.login("pilot@example.test", "synthetic")));
