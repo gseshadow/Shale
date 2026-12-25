@@ -102,6 +102,103 @@ class CredentialTest(unittest.TestCase):
             with self.assertRaises(gate.Block):
                 gate.Guard().content("custom.properties", value+MARK)
 
+    def test_confirmed_config_gaps(self):
+        cases = [
+            ("reverse.config", b'<add value="'+MARK+b'" key="password"/>'),
+            ("plain.yaml", b"db:\n  password:\n    "+MARK+b"\n"),
+            ("element.xml", b"<password>\n  "+MARK+b"\n</password>"),
+        ]
+        for name, data in cases:
+            with self.subTest(name=name):
+                with self.assertRaises(gate.Block):
+                    gate.inspect_config(name, data)
+
+    def test_xml_structure_and_encodings(self):
+        cases = [
+            '<setting VALUE = "fixture" other="on"\n NAME = "db.pass&#119;ord"/>',
+            '<x xmlns:s="urn:settings"><s:password>\n<![CDATA[fixture]]></s:password></x>',
+            '<x xmlns:s="urn:settings" s:key="password" s:value="fixture"/>',
+            '<option><value><data>fixture</data></value><key>pass<!--split-->word</key></option>',
+            '<entry key="pass word"><value>\nfixture\n</value></entry>',
+            '<node><apiKey><nested value="fixture"/></apiKey></node>',
+            '<section><field name="clientSecret">fi&#120;ture</field></section>',
+            '<Property Id="DB_PASSWORD" Value="fixture"/>',
+            '<node password="&#x0a;fixture"/>',
+        ]
+        for index, xml in enumerate(cases):
+            for encoding in ("utf-8-sig", "utf-16", "utf-32"):
+                with self.subTest(index=index, encoding=encoding), self.assertRaises(gate.Block):
+                    gate.inspect_config("settings.xml", xml.encode(encoding))
+        for ext in ("config", "xml", "wxs", "wxf"):
+            gate.inspect_config("clean."+ext, b'<settings><add value="dark" key="theme"/>'
+                                b'<password/><add key="password" value="" type="string"/></settings>')
+
+    def test_yaml_structure(self):
+        cases = [
+            'config:\n  - password:\n      fixture',
+            'data: {password: ["fixture"]}',
+            'password: |\n  fixture',
+            'password: >-\n  first\n  second',
+            '"pass\\u0077ord":\n  fixture',
+            '---\nmode: safe\n---\npassword:\n  fixture',
+            'key: password\nvalue:\n  nested: fixture',
+            'items:\n  - value: false\n    name: auth_token',
+            'secret:\n  - nested: 0',
+        ]
+        for index, yaml in enumerate(cases):
+            with self.subTest(index=index), self.assertRaises(gate.Block):
+                gate.inspect_config("settings.yml", yaml.encode("utf-16"))
+        gate.inspect_config("clean.yaml", b'ui:\n  theme: dark\n  labels: [one, two]\n'
+                            b'  description: |\n    first\n    second\npassword: ""\n')
+
+    def test_structured_bindings_and_empty_settings(self):
+        import plistlib
+        for name, data in [
+            ("a.json", br'{"pass\u0077ord":false}'),
+            ("a.json", b'{"outer":[{"value":0,"name":"password"}]}'),
+            ("a.json", b'{"api_key":{"nested":"fixture"}}'),
+            ("a.toml", b'[auth]\n"pass\\u0077ord" = """\nfixture"""'),
+            ("a.ini", b'[record]\nvalue = fixture\nkey = password'),
+            ("a.ini", b'[auth]\npassword =\n   fixture'),
+            ("a.cfg", b'password =\n   fixture'),
+            ("a.env", b'export password="\nfixture"'),
+            ("a.conf", b'password:\n  fixture'),
+            ("a.properties", br'pass\u0077ord=\u000afixture'),
+        ]:
+            with self.subTest(name=name), self.assertRaises(gate.Block):
+                gate.inspect_config(name, data)
+        for fmt in (plistlib.FMT_BINARY, plistlib.FMT_XML):
+            with self.assertRaises(gate.Block):
+                gate.inspect_config("a.plist", plistlib.dumps({"password": 0}, fmt=fmt))
+            gate.inspect_config("clean.plist", plistlib.dumps({"theme": "dark"}, fmt=fmt))
+        gate.inspect_config("clean.toml", b'[ui]\ntheme = "dark"\n')
+        gate.inspect_config("clean.json", b'{"password":"","enabled":false,"items":[0]}')
+        gate.inspect_config("clean.ini", b'[ui]\npassword=\ntheme=dark\n')
+
+    def test_reject_unsafe_or_ambiguous_input(self):
+        for name, data in [
+            ("a.xml", b'<!DOCTYPE x [<!ENTITY x "fixture">]><x>&x;</x>'),
+            ("a.xml", b'<a>'*65 + b'</a>'*65),
+            ("a.xml", b'<x value="fixture">'),
+            ("a.yaml", b'x: &a [one]\ny: *a'),
+            ("a.yaml", b'option: !!python/object:invalid {}'),
+            ("a.yaml", b'a: one\na: two'),
+            ("a.yaml", b'['*65 + b']'*65),
+            ("a.json", b'{"config":'),
+            ("a.toml", b'broken = ['),
+        ]:
+            with self.subTest(name=name), self.assertRaises(gate.Block):
+                gate.inspect_config(name, data)
+
+    def test_parser_failure_and_nested_redaction(self):
+        outside = self.root/"payload.jar"
+        for name, data in [("a.yml", b"password:\n  "+MARK),
+                           ("a.xml", b'<entry value="'+MARK+b'" key="password"/>'),
+                           ("a.yaml", b"config: ["+MARK),
+                           ("a.xml", b"<broken>"+MARK)]:
+            outside.write_bytes(archive(("nested.jar", archive((name, data)))))
+            self.run_guard(outside)
+
     def test_configuration(self):
         gate.Guard().content("example.properties", b"password=\nchannel=PRODUCTION\n")
         gate.Guard().content("manifest.json", b'{"version":"1.2.3","sha256":"abc"}')

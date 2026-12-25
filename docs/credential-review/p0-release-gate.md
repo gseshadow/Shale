@@ -22,6 +22,17 @@ Per top-level input limits include 384 MiB per file, 16 MiB per text configurati
 
 Pattern inspection cannot prove absence of arbitrary encoded, encrypted, fragmented, unlabeled or novel credentials. It is not a bytecode interpreter, forensic scan of unused filesystem sectors, exhaustive MSI custom-action review or parser for every container. Only use trusted release artifacts. Restrict other build products and test reports separately. Changes in native signing, Mac metadata or JDK layout can require reviewed detector updates. A new platform must pass clean and synthetic-negative checks on its native release host.
 
+## Structured configuration inspection
+
+The follow-up to #2045 reproduced three missed synthetic assignments on ba259e16 before correction. A value before its XML key, an indented plain YAML password and a multiline XML password element all passed the original check. Regression fixtures now require rejection, including inside nested archives. Clean examples exercise empty settings, unrelated fields and ordinary nested values.
+
+Use Python 3.10+ with PyYAML 6.x for YAML and tomli 2.x for TOML on Python 3.10. Python 3.11+ uses tomllib. Provision these from the approved build environment before release. The scanner never installs packages or contacts a package registry. A missing parser blocks the corresponding format. Run the full credential tests on each builder to check parser availability.
+
+* XML, .config and WiX inputs use Expat with namespace-local names. Attribute order is immaterial. Check decoded attributes, text, CDATA, nested values and key/name/id relationships. Reject DTDs except the standard external Apple plist declaration without an internal subset. No external entities are fetched. Use UTF-8 or BOM-marked UTF-16/32. Unsupported declarations and undecodable structured input block the build.
+* YAML uses parser events across all documents without object constructors, implicit scalar conversions or alias expansion. Anchors, aliases, explicit tags, merge keys, complex keys and duplicate mapping keys block release. JSON, TOML and plist traverse structured values including lists and named setting records. Numeric zero and false count as populated. Empty strings remain allowed for ordinary empty settings.
+* Java properties split continuation lines and find separators before decoding escapes. INI, launcher CFG, environment and other line-oriented files retain repeated settings and check indented continuations. These checks do not evaluate shell code or resolve runtime substitutions. Keep the existing ban on desktop application.properties.
+* The 16 MiB configuration limit still applies. XML and YAML parsing and structured traversal additionally enforce 64 levels and 100,000 nodes, including XML attributes and YAML mapping keys during parsing. XML expanded names also have a 16 Mi-character budget. JSON, plist and TOML use their library parsers before the traversal check. Keep host memory limits in place. Parser failures surface only as fixed classifications.
+
 ## Local evidence and release-host acceptance
 
 * Run `python -m unittest build.scripts.test_credential_guard build.scripts.test_windows_msi_payload build.scripts.test_windows_release_batch_contract build.scripts.test_windows_signing_contract build.scripts.test_windows_azure_signing`. The WiX case builds disposable synthetic positive and negative cabinets on Windows. It does not install them.

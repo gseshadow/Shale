@@ -86,34 +86,295 @@ def pairs(items):
     return result
 
 
+MAX_NODES = 100000
+MAX_DEPTH = 64
+LABELS = {"name", "key", "id"}
+VALUES = {"value", "data", "content", "text", "connectionstring"}
+
+
+def normalized(key):
+    # Fold compatibility characters, whitespace and invisible separators.
+    return "".join(ch for ch in unicodedata.normalize("NFKC", key).casefold()
+                   if not ch.isspace() and unicodedata.category(ch) != "Cf")
+
+
+def binding(key, populated):
+    if populated:
+        inspect_text(normalized(key) + "=present")
+
+
 def inspect_object(obj):
-    if isinstance(obj, dict):
-        for key, value in obj.items():
-            if value:
-                inspect_text(key + "=present")
-            inspect_object(value)
-    elif isinstance(obj, list):
-        for value in obj:
-            inspect_object(value)
-    elif isinstance(obj, str):
-        inspect_text(obj)
-    elif isinstance(obj, bytes):
-        require(not BINARY.search(obj), "credential")
+    """Return presence separately from truthiness. False and zero can be credentials."""
+    remaining = MAX_NODES
+
+    def walk(value, depth):
+        nonlocal remaining
+        remaining -= 1
+        require(remaining >= 0 and depth <= MAX_DEPTH, "budget")
+        if isinstance(value, dict):
+            labels = []
+            has_value = present = False
+            for key, child in value.items():
+                require(isinstance(key, str))
+                field = normalized(key)
+                filled = walk(child, depth+1)
+                binding(key, filled)
+                if field in LABELS and isinstance(child, str):
+                    labels.append(child)
+                if field in VALUES:
+                    has_value |= filled
+                present |= filled
+            for label in labels:
+                binding(label, has_value)
+            return present
+        if isinstance(value, list):
+            present = False
+            for child in value:
+                present |= walk(child, depth+1)
+            return present
+        if isinstance(value, str):
+            inspect_text(value)
+            return bool(value)
+        if isinstance(value, bytes):
+            require(not BINARY.search(value), "credential")
+            return bool(value)
+        return value is not None
+
+    walk(obj, 1)
+
+
+def inspect_xml(text, plist=False):
+    from xml.etree.ElementTree import TreeBuilder
+    from xml.parsers import expat
+
+    # Build only bounded trees. Never resolve DTDs, external references or custom entities.
+    parser = expat.ParserCreate(namespace_separator="}")
+    tree = TreeBuilder()
+    depth = count = expanded = 0
+
+    def begin(tag, attrs):
+        nonlocal depth, count, expanded
+        depth += 1
+        count += 1 + len(attrs)
+        require(depth <= MAX_DEPTH and count <= MAX_NODES, "budget")
+        expanded += len(tag) + sum(map(len, attrs))
+        require(expanded <= 16 * MIB, "budget")
+        tree.start(tag, attrs)
+
+    def end(tag):
+        nonlocal depth
+        tree.end(tag)
+        depth -= 1
+
+    def doctype(name, system, public, internal):
+        require(plist and name == "plist" and not internal and
+                system == "http://www.apple.com/DTDs/PropertyList-1.0.dtd" and
+                public == "-//Apple//DTD PLIST 1.0//EN")
+
+    def declaration(version, encoding, standalone):
+        # Expat receives Unicode. Reject legacy declarations rather than reinterpret bytes.
+        if encoding:
+            require(encoding.replace("-", "").lower() in
+                    ("utf8", "utf16", "utf16le", "utf16be", "utf32", "utf32le", "utf32be", "usascii"))
+
+    parser.XmlDeclHandler = declaration
+    parser.StartDoctypeDeclHandler = doctype
+    parser.StartElementHandler = begin
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = tree.data
+    parser.Parse(text, True)
+    root = tree.close()
+    if plist:
+        return  # plistlib checks the actual key/value pairs after this preflight.
+
+    def local(tag):
+        return normalized(tag.rsplit("}", 1)[-1])
+
+    def visit(node):
+        labels = []
+        filled = False
+        fragments = [node.text or ""]
+        for key, value in node.attrib.items():
+            field = local(key)
+            inspect_text(value)
+            binding(field, bool(value))
+            if field in LABELS:
+                labels.append(value)
+            elif field not in ("type", "serializeas") and value.strip():
+                filled = True
+        for child in node:
+            body, populated = visit(child)
+            if local(child.tag) in LABELS:
+                labels.append(body)
+            else:
+                filled |= populated
+                fragments.append(body)
+            fragments.append(child.tail or "")
+        body = "".join(fragments)
+        inspect_text(body)
+        filled |= bool(body.strip())
+        binding(local(node.tag), filled or bool(labels))
+        for label in labels:
+            binding(label, filled)
+        return body, filled
+
+    visit(root)
+
+
+def inspect_yaml(text):
+    # Parse events only. No object construction, implicit type coercion or alias expansion.
+    import yaml
+    from yaml import events
+
+    stream = yaml.parse(text, Loader=yaml.BaseLoader)
+    remaining = MAX_NODES
+
+    def read(event, depth):
+        nonlocal remaining
+        remaining -= 1
+        require(remaining >= 0 and depth <= MAX_DEPTH, "budget")
+        require(not isinstance(event, events.AliasEvent) and
+                event.anchor is None and event.tag is None)
+        if isinstance(event, events.ScalarEvent):
+            return event.value
+        if isinstance(event, events.SequenceStartEvent):
+            result = []
+            for item in stream:
+                if isinstance(item, events.SequenceEndEvent):
+                    return result
+                result.append(read(item, depth+1))
+        require(isinstance(event, events.MappingStartEvent))
+        items = []
+        for item in stream:
+            if isinstance(item, events.MappingEndEvent):
+                return pairs(items)
+            key = read(item, depth+1)
+            require(isinstance(key, str) and key != "<<")
+            items.append((key, read(next(stream), depth+1)))
+        raise Block("invalid")
+
+    require(isinstance(next(stream), events.StreamStartEvent))
+    for event in stream:
+        if isinstance(event, events.StreamEndEvent):
+            return
+        require(isinstance(event, events.DocumentStartEvent))
+        inspect_object(read(next(stream), 1))
+        require(isinstance(next(stream), events.DocumentEndEvent))
+    raise Block("invalid")
+
+
+def inspect_properties(text):
+    # Split logical lines and locate unescaped separators BEFORE decoding Java escapes.
+    parts = []
+    for line in io.StringIO(text, newline=None):
+        line = line.rstrip("\n")
+        line = line.lstrip(" \t\f")
+        if not parts and (not line or line.startswith(("#", "!"))):
+            continue
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            parts.append(line[:-1])
+            continue
+        parts.append(line)
+        logical = "".join(parts)
+        parts.clear()
+        end = 0
+        while end < len(logical) and logical[end] not in ":= \t\f":
+            end += 2 if logical[end] == "\\" else 1
+        key = logical[:end]
+        value = logical[end:].lstrip(" \t\f")
+        if value.startswith(("=", ":")):
+            value = value[1:].lstrip(" \t\f")
+        key = ESCAPE.sub(lambda m: chr(int(m[1], 16)) if m[1] else m[2], key)
+        binding(key, bool(value))
+    require(not parts, "invalid-config")
+
+
+def inspect_lines(text):
+    # Launcher CFG allows repeated java-options. Inspect each occurrence before overrides.
+    labels = set()
+    has_value = False
+    pending = None
+    for line in io.StringIO(text, newline=None):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", ";")):
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            labels = {stripped[1:-1]}
+            has_value = False
+            pending = None
+            continue
+        if pending and line[0].isspace():
+            binding(pending, True)
+            if normalized(pending) in VALUES:
+                has_value = True
+        pending = None
+        match = re.match(r"(?:export\s+)?([^=:]+)[:=]\s*(.*)", stripped)
+        if match:
+            key, value = match.groups()
+            if not value or value in ("''", '""'):
+                pending = key
+            else:
+                binding(key, True)
+                field = normalized(key)
+                if field in LABELS:
+                    labels.add(value.strip("\"'"))
+                    require(len(labels) <= MAX_NODES, "budget")
+                has_value |= field in VALUES
+        if has_value:
+            for label in labels:
+                binding(label, True)
+            labels.clear()
+
+
+class PlistDict(dict):
+    def __setitem__(self, key, value):
+        require(key not in self, "duplicate")
+        super().__setitem__(key, value)
 
 
 def inspect_config(name, data):
     require(len(data) <= 16 * MIB, "budget")
-    if name.endswith(".plist"):
-        inspect_object(plistlib.loads(data))
+    try:
+        parse_config(name.casefold(), data)
+    except Block:
+        raise
+    except Exception:
+        # Parser errors commonly quote offending input, including in chained exceptions.
+        raise Block("invalid-config") from None
+
+
+def parse_config(name, data):
+    plist = name.endswith(".plist")
+    if plist and data.startswith(b"bplist00"):
+        inspect_object(plistlib.loads(data, dict_type=PlistDict))
         return
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+    if data.startswith((b"\xff\xfe\0\0", b"\0\0\xfe\xff")):
+        text = data.decode("utf-32")
+    elif data.startswith((b"\xff\xfe", b"\xfe\xff")):
         text = data.decode("utf-16")
     else:
         try:
             text = data.decode("utf-8-sig")
         except UnicodeError:
+            require(name.endswith((".properties", ".properties.example", ".txt")))
             text = data.decode("latin1")
     require("\0" not in text)
+    if plist or name.endswith((".xml", ".config", ".wxf", ".wxs")):
+        inspect_xml(text, plist)
+        if plist:
+            inspect_object(plistlib.loads(data, dict_type=PlistDict))
+            return
+    elif name.endswith((".yml", ".yaml")):
+        inspect_yaml(text)
+    elif name.endswith(".toml"):
+        if sys.version_info >= (3, 11):
+            import tomllib
+        else:
+            import tomli as tomllib
+        inspect_object(tomllib.loads(text))
+    elif name.endswith((".ini", ".cfg", ".env", ".conf", ".url", ".txt")):
+        inspect_lines(text)
+
     if name.endswith(".json"):
         obj = json.loads(text, object_pairs_hook=pairs)
         if name == "shale-signing.json":
@@ -126,6 +387,8 @@ def inspect_config(name, data):
             require(isinstance(obj, dict) and "version" in obj and obj["version"])
         inspect_object(obj)
     if name.endswith((".properties", ".properties.example", ".env")):
+        if not name.endswith(".env"):
+            inspect_properties(text)
         # Java continuations remove leading whitespace on the following line.
         text = re.sub(r"\\(?:\r\n?|\n)[ \t\f]*", "", text)
         require(not re.search(r"\\u(?![0-9a-fA-F]{4})", text))
@@ -138,11 +401,6 @@ def inspect_config(name, data):
             require(not re.match(r"(?i)^(?:SHALE_(?:APP|RT|AI_DATA)_(?:DB_)?(?:PASS(?:WORD)?|USER(?:NAME)?|(?:JDBC_)?URL)|(?:LIVE_)?(?:NEGOTIATE|PUBLISH)_ENDPOINT_URL)\s*(?:[=:]|\s)\s*\S", line), "runtime-setting")
             inspect_text(re.sub(r"^([^\s=:]+)\s+(?![:=])", r"\1=", line))
     inspect_text(text)
-    if name.endswith((".xml", ".config", ".wxf", ".wxs")):
-        import html
-        inspect_text(html.unescape(text))
-        for key, val in re.findall(r"""(?i)(?:name|key)=["']([^"']+)["']\s+value=["']([^"']+)""", text):
-            inspect_text(key + "=" + val)
 
 
 class Guard:
