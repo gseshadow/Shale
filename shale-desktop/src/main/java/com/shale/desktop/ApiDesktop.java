@@ -508,6 +508,12 @@ final class ApiDesktop {
                 route.startsWith("Organization ") ? "organization" :
                 route.equals("Contacts") ? "contacts" : route.equals("Organizations") ? "organizations" : null;
         if (view==null) return false;
+        subtitle = switch(view) {
+            case "contacts" -> "Manage clients, experts, and other contacts.";
+            case "organizations" -> "Browse, search, and manage organizations.";
+            case "search" -> "Results for: \"" + route.substring(7) + "\"";
+            default -> subtitle;
+        };
         if (route.equals(directoryPage) && directoryRoot!=null) {
             shell.workspacePage(search ? "Search" : route,subtitle,directoryRoot,true);
             return true;

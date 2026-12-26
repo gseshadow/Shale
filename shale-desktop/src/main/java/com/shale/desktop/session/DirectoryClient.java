@@ -207,7 +207,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
                         (StructuredContactMutation)q.contactMutation()));
                 findById(id);
                 confirmed();
-                yield firm.types();
+                yield new OrganizationAggregateResult(id,firm.version(),firm.types(),q.fields(),firm.methods());
             }
             case "updateOrganizationAggregate" -> {
                 var q=(UpdateOrganizationAggregateCommand)args[0];
