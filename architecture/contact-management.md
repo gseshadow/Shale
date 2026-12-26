@@ -276,3 +276,9 @@ failure rolls back and rethrows. There is no destructive down script. Before app
 rollback means leaving the additive unused schema/history in place. After Phase 2C-B, rollback must follow
 its future dual-write reconciliation plan. Neither the migration nor verification may print contact-point
 values, Contact names, or PHI.
+
+## API desktop directory
+
+[Directory routes and evidence](../docs/credential-review/p4d.md) describe the authenticated path. DirectoryClient adapts screen operations to the existing UI ports. Reuse its paginated choices and mini cards for P4E and validate the selected identifier again on the server. Never use a search result as authorization. DirectoryController derives the actor from the current session. The aggregate mutation, entity audit and request receipt use one transaction. CASE_OVERVIEW_EDIT does not govern directory changes.
+
+A contact has one optional primary organization. A profile change sets or clears Contacts.OrganizationId using the contact version. The effective Case Parties view resolves the side from OverrideSideId or DefaultSideId and reads the party organization from the participant. It does not join the primary organization to determine the side. No party or history rows are rewritten. Employment history, multiple employers and contact restoration have no legacy directory workflow and are outside P4D.

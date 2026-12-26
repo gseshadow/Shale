@@ -44,7 +44,9 @@ Read and write columns describe the connected desktop route. Existing server han
 | Case Parties | Overview summary | none | party links and contacts | closed | pending |
 | Case Materials and locations | existing item HTTP port | existing item HTTP port | parent case and request workflows | closed | pending |
 | Material requests and custody | partial item port | partial item port | requests and related lookups | closed | pending |
-| Contacts and organizations | none | none | search, profiles and edits | closed | pending |
+| Contacts | directory, details, options, related cases and shared links | aggregate create/edit, primary organization, admin removal | definition administration | cards, profile, organization and case routes | [P4D partial](p4d.md) |
+| Organizations | directory, profile, related cases and contacts | aggregate create/edit, admin remove and restore | definition administration | cards, profile and contact routes | [P4D partial](p4d.md) |
+| Universal search | suggestions, seven result groups, employee lookup | none | remaining destination editors and Case Parties selector wiring | case, contact, organization, task | [P4D partial](p4d.md) |
 | Employees and firm roles | current user flags | none | directory, membership, permission edits | closed | pending |
 | Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
 | Reports, audit and history | none | none | report projections and audit history | closed | pending |

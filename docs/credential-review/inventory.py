@@ -62,7 +62,7 @@ for n, loc in source.items():
     if loc.startswith('shale-server/') and 'Controller.java:' in loc:
         file, num = loc.rsplit(':', 1)
         lines = Path(file).read_text(encoding='utf8').splitlines()
-        snippet = ' '.join(lines[int(num)-1:int(num)+12]).split(short(n).split('#')[1]+'(')[0]
+        snippet = ' '.join(lines[int(num)-1:int(num)+12]).split(re.sub(r'^<.*?>', '', short(n).split('#')[1])+'(')[0]
         match = re.search(r'@(Get|Post|Put|Delete|Patch)Mapping(?:\s*\(\s*(?:value\s*=\s*)?"([^"]*)")?', snippet)
         if match and not re.search(r'(?:^|\s)public\s+[\w.<>?, ]+\s+\w+\(',snippet[:match.start()]):
             prefix = re.search(r'@RequestMapping\(\s*(?:value\s*=\s*)?"([^"]*)"', '\n'.join(lines))
@@ -110,7 +110,7 @@ for n in sorted(source):
                  api.get(origin, ''), path(n,server) if n in server else 'no traced route',
                  'existing HTTP client' if status == 'HTTP binding' else 'verify DTO and policy' if n in server else 'map or add endpoint'])
 write('inventory','scope layer feature source method mechanism intent authorization transaction size desktop_path route API_path gap',rows)
-assert len(api) == len(set(api.values())) == 108, "Reconcile mapping changes"
+assert len(api) == len(set(api.values())) == 127, "Reconcile mapping changes"
 assert any('AuthService#login' in n for n in desktop)
 assert any('CaseDao#createIntake' in n for n in desktop)
 assert not any('MaterialItemDao#' in n for n in desktop)

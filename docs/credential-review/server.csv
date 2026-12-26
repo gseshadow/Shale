@@ -44,6 +44,10 @@ com.shale.server.controller.DesktopSessionController,shale-server/src/main/java/
 com.shale.server.controller.DesktopSessionController$1,shale-server/src/main/java/com/shale/server/controller/DesktopSessionController.java
 com.shale.server.controller.DevIdentityController,shale-server/src/main/java/com/shale/server/controller/DevIdentityController.java
 com.shale.server.controller.DevIdentityController$DevWhoamiResponse,shale-server/src/main/java/com/shale/server/controller/DevIdentityController.java
+com.shale.server.controller.DirectoryController,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
+com.shale.server.controller.DirectoryController$Mutation,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
+com.shale.server.controller.DirectoryController$Unit,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
+com.shale.server.controller.DirectoryController$Work,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
 com.shale.server.controller.HealthController,shale-server/src/main/java/com/shale/server/controller/HealthController.java
 com.shale.server.controller.MaterialInventoryController,shale-server/src/main/java/com/shale/server/controller/MaterialInventoryController.java
 com.shale.server.controller.MaterialLocationController,shale-server/src/main/java/com/shale/server/controller/MaterialLocationController.java
