@@ -1,5 +1,6 @@
 package com.shale.desktop;
 
+import com.shale.data.dao.RolePermission;
 import com.shale.data.dao.CaseProfile;
 import com.shale.data.dao.TaskEditor;
 import com.shale.data.dao.TaskEditor.*;
@@ -289,6 +290,72 @@ final class ApiDesktop {
             if (current()) taskError(stage, feature + " is unavailable in API-only mode.");
         }
 
+        public void confirm(CaseProfile.Confirmation confirmation) {
+            if (!current()) return;
+            worker.execute(() -> {
+                try {
+                    session.confirmDate(id, confirmation);
+                    Platform.runLater(this::refresh);
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> end(session));
+                } catch (Exception error) {
+                    Platform.runLater(() -> {
+                        if (!current()) return;
+                        refresh();
+                        taskError(stage, "Date confirmation could not be verified. Check access and the latest date.");
+                    });
+                }
+            });
+        }
+
+        public void browse(CaseProfile.Part part) {
+            if (!current()) return;
+            var dialog = new javafx.scene.control.Dialog<Void>();
+            dialog.initOwner(stage);
+            dialog.setTitle("Case " + id + " · " + part.name().toLowerCase(java.util.Locale.ROOT).replace('_',' '));
+            dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+            var rows = new javafx.scene.control.ListView<String>();
+            rows.setPrefSize(540, 440);
+            var previous = button("Previous", "caseSectionPrevious", () -> {});
+            var next = button("Next", "caseSectionNext", () -> {});
+            var status = new Label();
+            dialog.getDialogPane().setContent(new VBox(10,rows,new javafx.scene.layout.HBox(12,previous,status,next)));
+            long route = navigation;
+            class Pager {
+                int offset;
+                void load(int position) {
+                    if (!current() || route != navigation) { dialog.close(); return; }
+                    previous.setDisable(true);
+                    next.setDisable(true);
+                    status.setText("Loading…");
+                    worker.execute(() -> {
+                        try {
+                            var page = session.caseSection(id, part, position);
+                            Platform.runLater(() -> {
+                                if (!dialog.isShowing() || !current() || navigation != route) { dialog.close(); return; }
+                                offset = position;
+                                rows.getItems().setAll(page.rows());
+                                rows.scrollTo(0);
+                                previous.setDisable(offset == 0);
+                                next.setDisable(!page.more());
+                                status.setText(page.rows().isEmpty() ? "No entries" :
+                                        (offset + 1) + "–" + (offset + page.rows().size()));
+                            });
+                        } catch (Exception failure) {
+                            Platform.runLater(dialog::close);
+                            if (failure instanceof ApiSession.Ended) Platform.runLater(() -> end(session));
+                            else Platform.runLater(() -> { if (current()) taskError(stage, "Section unavailable."); });
+                        }
+                    });
+                }
+            }
+            Pager pager = new Pager();
+            previous.setOnAction(e -> pager.load(pager.offset - 40));
+            next.setOnAction(e -> pager.load(pager.offset + 40));
+            dialog.setOnShown(e -> pager.load(0));
+            dialog.show();
+        }
+
         public void save(CaseProfile.Edit edit) {
             // An open dialog can outlive the shell during a connection interruption.
             // Keep its original version and require the same authenticated case.
@@ -308,7 +375,9 @@ final class ApiDesktop {
                     Platform.runLater(() -> {
                         if (!current()) return;
                         refresh();
-                        taskError(stage, failure instanceof ApiSession.Conflict
+                        taskError(stage, failure instanceof ApiSession.Denied
+                                ? "You no longer have permission to edit this case."
+                                : failure instanceof ApiSession.Conflict
                                 ? "Case changed. Review the latest values before editing again."
                                 : "Save could not be confirmed. Check the refreshed case.");
                     });
@@ -517,6 +586,41 @@ final class ApiDesktop {
         dashboard.acceptDashboard(data.dashboard());
     }
 
+    private void manageRolePermissions(VBox box, ApiSession session, RolePermission update) {
+        if (active != session || data == null || !data.context().identity().admin()) return;
+        box.setDisable(true);
+        long route = navigation;
+        worker.execute(() -> {
+            try {
+                String feedback = "";
+                if (update != null) {
+                    try {
+                        session.setOverviewPermission(update);
+                        feedback = "Permission saved.";
+                    } catch (ApiSession.Conflict conflict) {
+                        feedback = "This role changed. Review the latest permissions before trying again.";
+                    }
+                }
+                var settings = session.rolePermissions();
+                String message = feedback;
+                Platform.runLater(() -> {
+                    if (active != session || route != navigation || data == null || !data.context().identity().admin()) return;
+                    box.setDisable(false);
+                    box.getChildren().setAll(com.shale.ui.controller.FirmWideRoleAdminPane.permissions(
+                            settings, role -> manageRolePermissions(box, session, role)), new Label(message));
+                });
+            } catch (ApiSession.Ended ended) {
+                Platform.runLater(() -> end(session));
+            } catch (Exception error) {
+                Platform.runLater(() -> {
+                    if (active != session || route != navigation || data == null) return;
+                    box.setDisable(false);
+                    box.getChildren().setAll(new Label("Cannot confirm permissions. Check access and refresh."));
+                });
+            }
+        });
+    }
+
     private void render() {
         var context = data.context();
         var identity = context.identity();
@@ -555,6 +659,19 @@ final class ApiDesktop {
 
             }
             case "Settings" -> {
+                if (identity.admin()) {
+                    var row = new com.shale.ui.component.SettingsManagementRow();
+                    row.setTitle("Firm-wide roles");
+                    row.setDescription("Manage which roles can edit the case overview.");
+                    row.setActionText("Manage permissions");
+                    row.getActionButton().setId("manageOverviewPermissions");
+                    VBox permissions = new VBox(8);
+                    var session = active;
+                    row.setOnAction(event -> {
+                        if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
+                    });
+                    box.getChildren().addAll(row, permissions);
+                }
                 if (!context.features().contains("preferences")) break;
                 boolean dark = ThemeManager.application().getActiveTheme() == Theme.DARK;
                 boolean latest = "Due Date (Latest)".equals(settings.get("my_shale_tasks.task_sort"));

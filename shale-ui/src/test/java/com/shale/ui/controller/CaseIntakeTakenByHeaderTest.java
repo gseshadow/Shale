@@ -29,7 +29,7 @@ final class CaseIntakeTakenByHeaderTest {
         int intake = fxml.indexOf("fx:id=\"intakeTakenByUserHost\"");
         int status = fxml.indexOf("fx:id=\"statusHost\"");
 
-        assertTrue(fxml.contains("<FlowPane hgap=\"8.0\" vgap=\"4.0\""));
+        assertTrue(fxml.contains("<FlowPane fx:id=\"caseMetadataFlow\" hgap=\"8.0\" vgap=\"6.0\""));
         assertTrue(number >= 0 && number < intake && intake < status);
         assertTrue(fxml.contains("text=\"Intake by:\""));
         assertFalse(fxml.contains("fx:id=\"intakeTakenByLabel\""));

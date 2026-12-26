@@ -40,7 +40,7 @@ public final class CaseProfileController {
         try (var c = db.requireConnection()) {
             c.setAutoCommit(false);
             try {
-                authorize(c, id, tenant, actor, true);
+                if (!authorize(c, id, tenant, actor, false)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 DbSessionProvider local = () -> TaskEditorController.borrowed(c);
                 var dao = new TaskDao(local);
                 int total, incomplete;
@@ -81,6 +81,48 @@ public final class CaseProfileController {
         }
     }
 
+    @GetMapping("/{id}/sections")
+    public ResponseEntity<CaseProfile.Section> section(@PathVariable("id") int id,
+            @RequestParam("section") CaseProfile.Part section, @RequestParam("offset") int offset) {
+        if (offset < 0 || offset % 40 != 0) throw invalid();
+        var principal = sessions.requirePrincipal();
+        int tenant = principal.shaleClientId(), actor = principal.userId();
+        try (var c = db.requireConnection()) {
+            c.setAutoCommit(false);
+            try {
+                authorize(c, id, tenant, actor, false);
+                var result = CaseSectionReader.read(c, tenant, id, section, offset);
+                new AuditLogDao(() -> TaskEditorController.borrowed(c)).appendPhiWriteAudit(actor, 1, (long) id,
+                        "Case.Overview.Read", 4, "action=READ;screen=Case.Overview", null);
+                c.commit();
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+            } catch (Exception failure) {
+                c.rollback();
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping("/{id}/date-confirmations")
+    public ResponseEntity<Void> confirm(@PathVariable("id") int id, @RequestBody CaseProfile.Confirmation input) {
+        if (id <= 0 || input == null || input.date() <= 0 || input.requirement() <= 0 || input.revision() <= 0
+                || input.dateVersion() == null || input.requirementVersion() == null) throw invalid();
+        var principal = sessions.requirePrincipal();
+        try {
+            var dates = new FieldConfirmationDao(db);
+            dates.confirmCaseDate(new com.shale.core.service.CaseServicePort.ConfirmCaseDateCommand(
+                    principal.shaleClientId(), principal.userId(), id, input.date(), input.requirement(), input.revision(),
+                    Base64.getDecoder().decode(input.dateVersion()), Base64.getDecoder().decode(input.requirementVersion())));
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        } catch (IllegalStateException failure) {
+            throw new ResponseStatusException(failure.getCause() == null ? HttpStatus.CONFLICT : HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
     @PostMapping("/{id}/overview")
     public ResponseEntity<Void> edit(@PathVariable("id") int id, @RequestBody CaseProfile.Edit change) {
         if (change == null || change.field() == null || change.version() == null) throw invalid();
@@ -109,9 +151,7 @@ public final class CaseProfileController {
             q.setInt(3, actor);
             try (var r = q.executeQuery()) {
                 if (!r.next()) throw absent();
-                boolean memberOrAdmin = r.getBoolean(1);
-                if (write && !memberOrAdmin) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                return memberOrAdmin;
+                return r.getBoolean(1);
             }
         }
     }
@@ -124,6 +164,8 @@ public final class CaseProfileController {
             c.setAutoCommit(false);
             try {
                 boolean memberOrAdmin = authorize(c, id, tenant, actor, change != null);
+                boolean canEdit = UserDao.mayEditOverview(c, tenant, actor);
+                if (change != null && !canEdit) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 DbSessionProvider local = () -> TaskEditorController.borrowed(c);
                 var cases = new CaseDao(local);
                 var excluded = change == null ? oversized(c, id, tenant) : List.<String>of();
@@ -139,7 +181,7 @@ public final class CaseProfileController {
                     c.commit();
                     return null;
                 }
-                CaseProfile result = project(local, cases, id, tenant, actor, overview, detail, version, excluded, memberOrAdmin);
+                CaseProfile result = project(local, cases, id, tenant, actor, overview, detail, version, excluded, memberOrAdmin, canEdit);
                 new AuditLogDao(local).appendPhiWriteAudit(actor, 1, (long) id, "Case.Overview.Read", 4,
                         "action=READ;screen=Case.Overview", null);
                 c.commit();
@@ -184,7 +226,7 @@ public final class CaseProfileController {
     }
 
     private CaseProfile project(DbSessionProvider local, CaseDao cases, int id, int tenant, int actor,
-            CaseOverviewDto overview, CaseDetailDto detail, String version, List<String> excluded, boolean memberOrAdmin) {
+            CaseOverviewDto overview, CaseDetailDto detail, String version, List<String> excluded, boolean memberOrAdmin, boolean canEdit) {
         var service = new CaseServiceAdapter(cases);
         List<CaseTeamMembershipDto> members = excluded.contains("team") ? List.of() : bounded(service.listCaseTeamMemberships(tenant, actor, id));
         List<CasePartyDto> parties = excluded.contains("parties") ? List.of() : bounded(cases.listCaseParties(id));
@@ -193,13 +235,26 @@ public final class CaseProfileController {
         if (members.stream().anyMatch(m -> m.caseId() != id)
                 || parties.stream().anyMatch(m -> m.getCaseId() != id)
                 || dates.stream().anyMatch(m -> m.caseId() != id)) throw absent();
+        var confirmations = excluded.contains("dates") ? List.<CaseDateConfirmationDto>of()
+                : bounded(service.listCaseDateConfirmationsForCase(id, tenant, actor));
+        var names = new HashMap<Integer,String>();
+        var eligible = new HashSet<Integer>();
+        var required = confirmations.stream().map(CaseDateConfirmationDto::requiredFirmWideRoleDefinitionId)
+                .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        if (!required.isEmpty()) {
+            for (var role : service.listConfirmationRoles(tenant, actor)) {
+                if (!required.contains(role.id())) continue;
+                names.put(role.id(), role.name());
+                if (service.currentActorHasConfirmationRole(tenant, actor, role.id())) eligible.add(role.id());
+            }
+        }
         return new CaseProfile(id, tenant, actor, version, overview, detail.getIntakeTakenByUserId(),
                 detail.getIntakeTakenByDisplayName(), detail.getNonEngagementLetterSent(), detail.getUpdatedAt(),
                 members, parties, excluded.contains("history") ? List.of() : bounded(cases.listCaseStatusHistory(id)), excluded.contains("statuses") ? List.of() : bounded(cases.listStatusesForTenant(tenant)),
                 excluded.contains("practice areas") ? List.of() : bounded(cases.listPracticeAreasForTenant(tenant)), service.getCaseOverviewDateConfiguration(id, tenant, actor),
                 excluded.contains("dates") ? List.of() : service.resolveCaseDatePresentation(id, tenant, actor, CaseDatePresentationPurpose.CASE_OVERVIEW),
-                dates, excluded.contains("dates") ? List.of() : bounded(service.listCaseDateConfirmationsForCase(id, tenant, actor)),
-                cases.getPrimaryCaseLink(id, tenant).orElse(null), updates.items(), updates.next()!=null, excluded, memberOrAdmin);
+                dates, confirmations,
+                cases.getPrimaryCaseLink(id, tenant).orElse(null), updates.items(), updates.next()!=null, excluded, memberOrAdmin, canEdit, names, eligible);
     }
 
     private void mutate(Connection c, CaseDao cases, int id, int tenant, int actor, CaseOverviewDto before,

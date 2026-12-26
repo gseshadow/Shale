@@ -71,8 +71,8 @@ final class CasesPhase3AStylingContractTest {
             var factory = new CaseCardFactory(id -> { });
             var model = new CaseCardFactory.CaseCardModel(17, "Long Case Name", "Attorney", "#228855", true,
                     "Denied", "#AA3344", "#3366AA", List.of(
-                    new CaseCardFactory.PresentationDate("TYPE:1", null, "Deadline", LocalDate.now().plusDays(10), false),
-                    new CaseCardFactory.PresentationDate("TYPE:2", null, "Deadline", LocalDate.now().plusDays(90), false)));
+                    new CaseCardFactory.PresentationDate("SYSTEM:statute_of_limitations", "statute_of_limitations", "SOL", LocalDate.now().plusDays(10), false),
+                    new CaseCardFactory.PresentationDate("SYSTEM:tort_notice_deadline", "tort_notice_deadline", "TCN", LocalDate.now().plusDays(90), false)));
             CaseCard card = assertInstanceOf(CaseCard.class,
                     factory.create(model, CaseCardFactory.Variant.COMPACT));
 

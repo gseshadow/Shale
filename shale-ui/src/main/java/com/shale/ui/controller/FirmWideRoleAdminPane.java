@@ -1,5 +1,6 @@
 package com.shale.ui.controller;
 
+import com.shale.data.dao.RolePermission;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -106,6 +107,41 @@ public final class FirmWideRoleAdminPane {
             return;
         }
         definitions.forEach(definition -> roles.getChildren().add(card(definition)));
+    }
+
+    /** API workspace counterpart of the role definition cards. Membership stays in User Management. */
+    public static Node permissions(RolePermission.Settings settings, java.util.function.Consumer<RolePermission> save) {
+        VBox panel = new VBox(10);
+        panel.getStyleClass().add("management-window-content");
+        Label title = new Label("Edit Case Overview");
+        title.getStyleClass().add("shale-subsection-title");
+        Label description = new Label("Allows employees with this role to edit case names, numbers, descriptions, statuses and practice areas across the firm.");
+        description.setWrapText(true);
+        description.getStyleClass().add("management-window-help");
+        panel.getChildren().addAll(title, description);
+        for (var role : settings.roles()) {
+            Label name = new Label(role.name());
+            name.getStyleClass().add("shale-subsection-title");
+            Label status = new Label(role.permanent() ? "Always enabled" :
+                    role.active() ? "Active" : "Inactive role · no current access");
+            status.getStyleClass().add("management-result-count");
+            VBox identity = new VBox(3, name, status);
+            HBox.setHgrow(identity, Priority.ALWAYS);
+            var toggle = new javafx.scene.control.CheckBox("Edit Case Overview");
+            toggle.setId("overviewPermission" + role.roleId());
+            toggle.setAccessibleText(role.name() + " — Edit Case Overview");
+            toggle.setSelected(role.permanent() || role.enabled());
+            toggle.setDisable(role.permanent());
+            toggle.setOnAction(event -> {
+                toggle.setSelected(role.enabled());
+                if (!role.permanent()) save.accept(role);
+            });
+            HBox card = new HBox(12, identity, toggle);
+            card.setAlignment(Pos.CENTER_LEFT);
+            card.getStyleClass().add("shale-card-surface");
+            panel.getChildren().add(card);
+        }
+        return panel;
     }
 
     private Node card(FirmWideRoleDefinition definition) {

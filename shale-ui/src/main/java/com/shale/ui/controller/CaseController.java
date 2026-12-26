@@ -902,11 +902,14 @@ public class CaseController {
         void create();
         void refresh();
         void save(CaseProfile.Edit edit);
+        void confirm(CaseProfile.Confirmation confirmation);
+        void browse(CaseProfile.Part part);
         void unavailable(String feature);
     }
 
     private ProfileActions api;
     private CaseProfile profile;
+    private final javafx.scene.control.MenuButton browseSections = new javafx.scene.control.MenuButton("Browse");
     private String editingVersion;
     private int taskOffset;
     private int taskCount;
@@ -917,6 +920,8 @@ public class CaseController {
         init(value.id());
         appState = state;
         api = actions;
+        browseSections.setId("browseCaseSection");
+        ((HBox)contentTitleLabel.getParent()).getChildren().add(browseSections);
         setOnOpenUser(id -> api.unavailable("Employee"));
         setOnOpenStatus(id -> api.unavailable("Status details"));
         setOnOpenContact(id -> api.unavailable("Contact"));
@@ -952,6 +957,8 @@ public class CaseController {
         overviewDateConfiguration = value.configuration();
         overviewSelectedOccurrences = value.selected();
         overviewConfiguredDateValues = value.dates();
+        confirmationRoleNames = value.confirmationRoleNames();
+        actorConfirmationRoles = value.eligibleConfirmationRoles();
         caseDateConfirmations = value.confirmations().stream().collect(java.util.stream.Collectors.toMap(c -> c.caseDate().id(), c -> c));
         applyOverviewEditSafe(applyCallerFromCaseParties(value.overview(), caseParties));
         renderConfiguredOverviewDates();
@@ -968,12 +975,22 @@ public class CaseController {
         generateSummaryMenuButton.setDisable(true);
         submitCaseUpdateButton.setDisable(true);
         viewAllCaseUpdatesButton.setDisable(true);
-        boolean readOnly = !value.memberOrAdmin();
+        boolean readOnly = !value.canEditOverview();
         editCaseNameButton.setDisable(readOnly);
         editCaseNumberButton.setDisable(readOnly);
         editDescriptionButton.setDisable(readOnly);
         changeStatusButton.setDisable(readOnly || value.oversized().contains("statuses"));
         changePracticeAreaButton.setDisable(readOnly || value.oversized().contains("practice areas"));
+        if (!browseSections.isShowing()) {
+            browseSections.getItems().clear();
+            for (String label : value.oversized()) {
+                var item = new javafx.scene.control.MenuItem("Browse " + label);
+                var part = CaseProfile.Part.valueOf(label.replace(' ', '_').toUpperCase(java.util.Locale.ROOT));
+                item.setOnAction(e -> api.browse(part));
+                browseSections.getItems().add(item);
+            }
+            setVisibleManaged(browseSections, !value.oversized().isEmpty());
+        }
         if (!value.oversized().isEmpty())
             showError("Too many records to display — " + String.join(", ", value.oversized()));
         else clearError();
@@ -2358,6 +2375,16 @@ public class CaseController {
 	}
 
 	private void confirmCaseDate(CaseDateConfirmationDto confirmation){
+        if (api != null) {
+            if (confirmation != null && confirmation.status() == CaseDateConfirmationDto.Status.PENDING) {
+                var b64 = java.util.Base64.getEncoder();
+                api.confirm(new CaseProfile.Confirmation(confirmation.caseDate().id(),
+                        confirmation.confirmationRequirementId(), confirmation.businessValueRevision(),
+                        b64.encodeToString(confirmation.caseDate().rowVer()),
+                        b64.encodeToString(confirmation.confirmationRequirementRowVer())));
+            }
+            return;
+        }
 		if(confirmation==null||confirmation.status()!=CaseDateConfirmationDto.Status.PENDING||caseService==null||appState==null||caseId==null)return;
 		int tenant=appState.getShaleClientId(),actor=appState.getUserId();long activeCase=caseId;
 		caseDateExecutor.submit(()->{try{caseService.confirmCaseDate(new CaseServicePort.ConfirmCaseDateCommand(tenant,actor,activeCase,confirmation.caseDate().id(),confirmation.confirmationRequirementId(),confirmation.businessValueRevision(),confirmation.caseDate().rowVer(),confirmation.confirmationRequirementRowVer()));Platform.runLater(()->{if(caseId!=null&&caseId.longValue()==activeCase){loadCaseDatesAsync();loadOverviewConfigurationAsync();publishCaseDatesChanged(activeCase,LiveUpdateEvents.CHANGE_UPDATED);}});}catch(RuntimeException ex){LOG.warn("Case Date confirmation failed tenantId={} actorId={} caseId={} caseDateId={}",tenant,actor,activeCase,confirmation.caseDate().id());Platform.runLater(()->{if(caseId!=null&&caseId.longValue()==activeCase){AppDialogs.showError(caseDatesOwner(),"Confirm Case Date",confirmationFailureMessage(ex));loadCaseDatesAsync();loadOverviewConfigurationAsync();}});}});
@@ -2367,7 +2394,7 @@ public class CaseController {
 
 	static String caseDateCardAccentStyle(String storedColor) {
 		String normalized = ColorUtil.normalizeStoredColor(storedColor);
-		return normalized == null ? "" : "-shale-case-date-type-wash: " + ColorUtil.toCssRgba(normalized, 0.50) + ";";
+		return normalized == null ? "" : "-shale-case-date-type-wash: " + ColorUtil.toCssRgba(normalized, 0.12) + ";";
 	}
 
 	private String formatCaseDateOccurrence(CaseDateDto d) { if (d == null || d.startsAt() == null) return "—"; DateTimeFormatter df = DateTimeFormatter.ofPattern("MMM d, yyyy"); DateTimeFormatter dtf = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"); if (d.allDay()) { String s = d.startsAt().toLocalDate().format(df); return d.endsAt() == null ? s : s + " – " + d.endsAt().toLocalDate().format(df); } String s = d.startsAt().format(dtf); return d.endsAt() == null ? s : s + " – " + d.endsAt().format(dtf); }
@@ -4657,7 +4684,7 @@ public class CaseController {
 		caseDateExecutor.submit(()->{try{CaseOverviewDateConfigurationDto config=caseService.getCaseOverviewDateConfiguration(activeCase,tenant,actor);List<com.shale.core.dto.SelectedCaseDateOccurrenceDto> selected=caseService.resolveCaseDatePresentation(activeCase,tenant,actor,com.shale.core.model.CaseDatePresentationPurpose.CASE_OVERVIEW);List<EffectiveCaseDateTypeDto> types=caseService.listEffectiveCaseDateTypes(tenant,actor);List<CaseDateDto> values=caseService.listCaseDatesForCase(activeCase,tenant,actor);List<CaseDateConfirmationDto> confirmations=caseService.listCaseDateConfirmationsForCase(activeCase,tenant,actor);List<CaseServicePort.ConfirmationRole> roles=caseService.listConfirmationRoles(tenant,actor);Set<Integer> eligible=confirmations.stream().filter(c->c.status()==CaseDateConfirmationDto.Status.PENDING).map(CaseDateConfirmationDto::requiredFirmWideRoleDefinitionId).filter(Objects::nonNull).filter(role->caseService.currentActorHasConfirmationRole(tenant,actor,role)).collect(Collectors.toSet());Platform.runLater(()->{if(caseId==null||caseId.longValue()!=activeCase||generation!=overviewConfigurationGeneration)return;overviewDateConfiguration=config;overviewSelectedOccurrences=selected==null?List.of():List.copyOf(selected);effectiveCaseDateTypes=types==null?List.of():List.copyOf(types);overviewConfiguredDateValues=values==null?List.of():List.copyOf(values);caseDateConfirmations=confirmations.stream().collect(Collectors.toUnmodifiableMap(c->c.caseDate().id(),Function.identity()));confirmationRoleNames=roles.stream().collect(Collectors.toUnmodifiableMap(CaseServicePort.ConfirmationRole::id,CaseServicePort.ConfirmationRole::name));actorConfirmationRoles=Set.copyOf(eligible);renderConfiguredOverviewDates();if(compatibilityDates.isLoaded())renderCompatibilityDates();});}catch(RuntimeException ex){LOG.error("Case Overview configuration load failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);Platform.runLater(()->{if(generation==overviewConfigurationGeneration)configuredOverviewDates.getChildren().setAll(new Label("Overview dates could not be loaded."));});}});
 	}
 
-	private void renderConfiguredOverviewDates(){configuredOverviewDates.getChildren().clear();if(overviewDateConfiguration==null)return;for(int index=0;index<overviewDateConfiguration.visibleDateTypes().size();index++){EffectiveCaseDateTypeDto type=overviewDateConfiguration.visibleDateTypes().get(index);var selected=index<overviewSelectedOccurrences.size()?overviewSelectedOccurrences.get(index):null;CaseDateDto value=selected==null||selected.caseDateId()==null?null:overviewConfiguredDateValues.stream().filter(d->d.id()==selected.caseDateId()).findFirst().orElse(null);String displayName=selected!=null&&selected.displayName()!=null&&!selected.displayName().isBlank()?selected.displayName():type.name();String displayColor=selected!=null&&selected.displayColor()!=null?selected.displayColor():type.color();Region color=new Region();color.getStyleClass().add("case-overview-date-color");String accent=ColorUtil.toCssBackgroundColorOrNull(displayColor);if(accent!=null)color.setStyle("-fx-background-color: "+accent+";");color.setAccessibleText(displayName+" color accent");CaseDateConfirmationDto confirmation=value==null?null:caseDateConfirmations.get(value.id());Node confirmationView=confirmation==null||confirmation.status()==CaseDateConfirmationDto.Status.NOT_REQUIRED?null:CaseDateConfirmationView.create(confirmation,confirmationRoleNames.get(confirmation.requiredFirmWideRoleDefinitionId()),actorConfirmationRoles.contains(confirmation.requiredFirmWideRoleDefinitionId()),()->confirmCaseDate(confirmation));Button action=ActionButtonFactory.semantic("✎",e->openOverviewDate(type,value),ControlStyles.Purpose.GHOST,ControlStyles.Size.SMALL);action.setAccessibleText((value==null?"Add ":"Edit ")+displayName);action.setTooltip(new Tooltip(action.getAccessibleText()));configuredOverviewDates.getChildren().add(CaseOverviewDateRow.create(color,displayName,value==null?"—":formatCaseDateOccurrence(value),confirmationView,action));}}
+	private void renderConfiguredOverviewDates(){configuredOverviewDates.getChildren().clear();if(overviewDateConfiguration==null)return;for(int index=0;index<overviewDateConfiguration.visibleDateTypes().size();index++){EffectiveCaseDateTypeDto type=overviewDateConfiguration.visibleDateTypes().get(index);var selected=index<overviewSelectedOccurrences.size()?overviewSelectedOccurrences.get(index):null;CaseDateDto value=selected==null||selected.caseDateId()==null?null:overviewConfiguredDateValues.stream().filter(d->d.id()==selected.caseDateId()).findFirst().orElse(null);String displayName=selected!=null&&selected.displayName()!=null&&!selected.displayName().isBlank()?selected.displayName():type.name();String displayColor=selected!=null&&selected.displayColor()!=null?selected.displayColor():type.color();Region color=new Region();color.getStyleClass().add("case-overview-date-color");String accent=ColorUtil.toCssBackgroundColorOrNull(displayColor);if(accent!=null)color.setStyle("-fx-background-color: "+accent+";");color.setAccessibleText(displayName+" color accent");CaseDateConfirmationDto confirmation=value==null?null:caseDateConfirmations.get(value.id());Node confirmationView=confirmation==null||confirmation.status()==CaseDateConfirmationDto.Status.NOT_REQUIRED?null:CaseDateConfirmationView.create(confirmation,confirmationRoleNames.get(confirmation.requiredFirmWideRoleDefinitionId()),actorConfirmationRoles.contains(confirmation.requiredFirmWideRoleDefinitionId()),()->confirmCaseDate(confirmation));Button action=ActionButtonFactory.semantic("✎",e->openOverviewDate(type,value),ControlStyles.Purpose.GHOST,ControlStyles.Size.SMALL);if(api!=null)action.setDisable(true);action.setAccessibleText((value==null?"Add ":"Edit ")+displayName);action.setTooltip(new Tooltip(action.getAccessibleText()));configuredOverviewDates.getChildren().add(CaseOverviewDateRow.create(color,displayName,value==null?"—":formatCaseDateOccurrence(value),confirmationView,action));}}
 
 	private void openOverviewDate(EffectiveCaseDateTypeDto type,CaseDateDto value){if(value!=null){openCaseDateDialog(value);return;}List<EffectiveCaseDateTypeDto> ordered=new ArrayList<>();ordered.add(type);effectiveCaseDateTypes.stream().filter(t->t.id()!=type.id()).forEach(ordered::add);effectiveCaseDateTypes=List.copyOf(ordered);openCaseDateDialog(null);}
 

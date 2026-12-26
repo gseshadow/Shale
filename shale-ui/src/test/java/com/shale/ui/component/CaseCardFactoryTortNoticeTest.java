@@ -38,7 +38,8 @@ final class CaseCardFactoryTortNoticeTest {
         assertTrue(source.contains("applyDeadlineState(solLabel, solDate);"));
         assertTrue(source.contains("applyDeadlineState(tortNoticeLabel, tortNoticeDeadline);"));
         assertTrue(source.contains("case-card__deadline-urgent"));
-        assertTrue(factory.contains("card.setTortNoticeDeadline(vm.tortNoticeDeadline());"));
+        assertTrue(factory.contains("card.setPresentationDates(vm.presentationDates());"));
+        assertTrue(source.contains("applyDeadlineState(label, date.date());"));
     }
 
     @Test

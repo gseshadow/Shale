@@ -1,5 +1,6 @@
 package com.shale.desktop.session;
 
+import com.shale.data.dao.RolePermission;
 import com.shale.data.dao.CaseProfile;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -286,6 +287,8 @@ public final class ApiSession implements UiAuthService {
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
+        if (path.startsWith("/api/workspace/role-permissions/") && response.statusCode() == 409)
+            throw new Conflict();
         if (path.startsWith("/api/workspace/cases/")) {
             if (response.statusCode() == 404) throw new CaseFailure("Case not found.");
             if (response.statusCode() == 413) throw new CaseFailure("Case results exceed the supported size.");
@@ -313,6 +316,30 @@ public final class ApiSession implements UiAuthService {
 
     public static final class CaseFailure extends IOException {
         CaseFailure(String message) { super(message); }
+    }
+
+    public synchronized RolePermission.Settings rolePermissions() throws Exception {
+        verifyOwner();
+        return gson.fromJson(send("/api/workspace/role-permissions", false, null), RolePermission.Settings.class);
+    }
+
+    public synchronized void setOverviewPermission(RolePermission role) throws Exception {
+        verifyOwner();
+        send("/api/workspace/role-permissions/" + role.roleId() + "/overview", true,
+                new RolePermission.Change(!role.enabled(), role.version()));
+    }
+
+    public synchronized CaseProfile.Section caseSection(int id, CaseProfile.Part part, int offset) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id + "/sections?section=" + part + "&offset=" + offset, false, null);
+        var result = gson.fromJson(raw, CaseProfile.Section.class);
+        if (result.id() != id || result.part() != part || result.offset() != offset) throw new Denied();
+        return result;
+    }
+
+    public synchronized void confirmDate(int id, CaseProfile.Confirmation confirmation) throws Exception {
+        verifyOwner();
+        send("/api/workspace/cases/" + id + "/date-confirmations", true, confirmation);
     }
 
     public synchronized CaseProfile.TaskPage caseTasks(int id, String sort, int offset, boolean completed) throws Exception {

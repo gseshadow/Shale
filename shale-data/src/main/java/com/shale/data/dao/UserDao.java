@@ -654,24 +654,8 @@ public final class UserDao {
 		try (Connection con = db.requireConnection()) {
 			verifyTenantMatchesSession(con, shaleClientId);
 			Integer actorUserId = requireCurrentPrincipalUserId(con);
-			String sql = """
-					SELECT CASE WHEN EXISTS (
-					  SELECT 1
-					  FROM dbo.Users u
-					  JOIN dbo.FirmWideRoleDefinitions d
-					    ON d.Id=? AND d.ShaleClientId=u.ShaleClientId
-					   AND d.IsActive=1 AND d.IsDeleted=0
-					  LEFT JOIN dbo.UserFirmWideRoleAssignments a
-					    ON a.ShaleClientId=u.ShaleClientId AND a.UserId=u.Id
-					   AND a.FirmWideRoleDefinitionId=d.Id AND a.IsDeleted=0
-					  WHERE u.Id=? AND u.ShaleClientId=?
-					    AND COALESCE(u.is_deleted,0)=0 AND COALESCE(u.IsRemoved,0)=0
-					    AND ((d.SystemKey='ADMIN' AND COALESCE(u.is_admin,0)=1)
-					      OR (d.SystemKey='ATTORNEY' AND COALESCE(u.is_attorney,0)=1)
-					      OR (d.SystemKey NOT IN ('ADMIN','ATTORNEY') AND a.Id IS NOT NULL))
-					) THEN 1 ELSE 0 END
-					""";
-			try (PreparedStatement ps = con.prepareStatement(sql)) {
+			String sql = roleEligibilitySql(false);
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
 				ps.setInt(1, firmWideRoleDefinitionId);
 				ps.setInt(2, actorUserId);
 				ps.setInt(3, shaleClientId);
@@ -685,7 +669,54 @@ public final class UserDao {
 		}
 	}
 
-	public List<FirmWideRoleDefinition> listFirmWideRolesForAdministration(int tenant,int actor){
+	private static String roleEligibilitySql(boolean permission) {
+        return """
+					SELECT CASE WHEN EXISTS (
+					  SELECT 1
+					  FROM dbo.Users u WITH (HOLDLOCK)
+					  JOIN dbo.FirmWideRoleDefinitions d WITH (HOLDLOCK)
+					    ON %s AND d.ShaleClientId=u.ShaleClientId
+					   AND d.IsActive=1 AND d.IsDeleted=0
+					  LEFT JOIN dbo.UserFirmWideRoleAssignments a WITH (HOLDLOCK)
+					    ON a.ShaleClientId=u.ShaleClientId AND a.UserId=u.Id
+					   AND a.FirmWideRoleDefinitionId=d.Id AND a.IsDeleted=0
+					  WHERE u.Id=? AND u.ShaleClientId=?
+					    AND COALESCE(u.is_deleted,0)=0 AND COALESCE(u.IsRemoved,0)=0
+					    AND ((d.SystemKey='ADMIN' AND COALESCE(u.is_admin,0)=1)
+					      OR (d.SystemKey='ATTORNEY' AND COALESCE(u.is_attorney,0)=1)
+					      OR (d.SystemKey NOT IN ('ADMIN','ATTORNEY') AND a.Id IS NOT NULL))
+					) THEN 1 ELSE 0 END
+					""".formatted(permission ? """
+                        EXISTS (SELECT 1 FROM dbo.FirmRolePermissions g WITH (HOLDLOCK)
+                          WHERE g.ShaleClientId=d.ShaleClientId AND g.RoleId=d.Id
+                            AND g.PermissionKey=? AND g.Enabled=1)
+                        """ : "d.Id=?");
+    }
+
+    /** Hold eligibility through the caller's mutation transaction. */
+    public static boolean mayEditOverview(Connection c, int tenant, int actor) throws SQLException {
+        verifyTenantMatchesSession(c, tenant);
+        if (requireCurrentPrincipalUserId(c) != actor) return false;
+        try (var q = c.prepareStatement("""
+                SELECT is_admin FROM dbo.Users WITH (HOLDLOCK)
+                WHERE ShaleClientId=? AND Id=? AND ISNULL(is_deleted,0)=0 AND ISNULL(IsRemoved,0)=0
+                """)) {
+            q.setInt(1, tenant);
+            q.setInt(2, actor);
+            try (var r = q.executeQuery()) {
+                if (!r.next()) return false;
+                if (r.getBoolean(1)) return true;
+            }
+        }
+        try (var q = c.prepareStatement(roleEligibilitySql(true))) {
+            q.setString(1, RolePermission.OVERVIEW);
+            q.setInt(2, actor);
+            q.setInt(3, tenant);
+            try (var r = q.executeQuery()) { return r.next() && r.getBoolean(1); }
+        }
+    }
+
+    public List<FirmWideRoleDefinition> listFirmWideRolesForAdministration(int tenant,int actor){
 		try(Connection c=db.requireConnection()){requireRoleAdmin(c,tenant,actor);try(PreparedStatement p=c.prepareStatement("SELECT Id,ShaleClientId,SystemKey,Name,IsActive,IsDeleted,RowVer FROM dbo.FirmWideRoleDefinitions WHERE ShaleClientId=? ORDER BY SortOrder,Name,Id")){p.setInt(1,tenant);try(ResultSet r=p.executeQuery()){List<FirmWideRoleDefinition> out=new ArrayList<>();while(r.next())out.add(roleDefinition(r));return List.copyOf(out);}}}catch(SQLException e){throw new RuntimeException("Failed to list firm-wide roles",e);}}
 
 	public List<FirmWideRoleAssignment> listUserFirmWideRoleAssignments(int tenant,int actor,int user){
