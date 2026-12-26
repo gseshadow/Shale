@@ -219,6 +219,11 @@ public final class CaseSummaryDao {
 	}
 
 	private List<RelatedCaseRow> listActiveRelated(int tenantId, int entityId, boolean contact) {
+        return relatedPage(tenantId,entityId,contact,-1);
+    }
+
+    public List<RelatedCaseRow> relatedPage(int tenantId,int entityId,boolean contact,int offset) {
+        if (offset < -1 || offset > 1_000_000) throw new IllegalArgumentException("Invalid offset");
 		if (tenantId <= 0) throw new IllegalArgumentException("requestedTenantId must be > 0");
 		if (entityId <= 0) throw new IllegalArgumentException((contact ? "contactId" : "organizationId") + " must be > 0");
 		String entityTable = contact ? "dbo.Contacts" : "dbo.Organizations";
@@ -265,6 +270,7 @@ public final class CaseSummaryDao {
 				WHERE cp.%s=? AND c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0
 				ORDER BY CASE WHEN ISNULL(cp.IsPrimary,0)=1 THEN 0 ELSE 1 END,c.Name ASC,c.Id ASC,cp.Id ASC
 				""".formatted(entityTable, entityColumn, statusApplySql(), entityColumn);
+            if (offset >= 0) sql += " OFFSET " + offset + " ROWS FETCH NEXT 101 ROWS ONLY";
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
 				ps.setInt(1, tenantId);
 				ps.setInt(2, RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY);

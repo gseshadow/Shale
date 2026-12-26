@@ -23,6 +23,17 @@ public final class ContactDetailService {
 
     private record CacheKey(int contactId, int shaleClientId) {}
 
+    public interface Remote {
+        ContactDetailSnapshot load(int id);
+        boolean remove(int id);
+    }
+    private Remote remote;
+    public ContactDetailService(Remote remote) {
+        this.remote = Objects.requireNonNull(remote);
+        contactDao = null;
+        caseSummaryDao = null;
+    }
+
     private final ContactDao contactDao;
     private final CaseSummaryDao caseSummaryDao;
     private final Map<CacheKey, ContactDetailSnapshot> sessionCache = new ConcurrentHashMap<>();
@@ -31,6 +42,8 @@ public final class ContactDetailService {
         this.contactDao = Objects.requireNonNull(contactDao, "contactDao");
         this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
     }
+
+    public boolean remote() { return remote != null; }
 
     public ContactDetailRow loadContact(int contactId, int shaleClientId) {
         long started = PerfLog.start();
@@ -47,6 +60,7 @@ public final class ContactDetailService {
     }
 
     public ContactDetailSnapshot loadSnapshot(int contactId, int shaleClientId) {
+        if (remote != null) return remote.load(contactId);
         CacheKey key = new CacheKey(contactId, shaleClientId);
         ContactDetailSnapshot cached = sessionCache.get(key);
         if (cached != null) {
@@ -75,6 +89,7 @@ public final class ContactDetailService {
     }
 
     public boolean softDeleteContact(int contactId, int shaleClientId) {
+        if (remote != null) return remote.remove(contactId);
         long started = PerfLog.start();
         boolean deleted = contactDao.softDeleteContact(contactId, shaleClientId);
         if (deleted) {

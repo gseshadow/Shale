@@ -115,7 +115,10 @@ public final class SearchController {
 		return t;
 	});
 
-	public void init(AppState appState,
+	private java.util.function.Supplier<SearchService.SearchResults> apiSearch;
+    public void bindSearch(java.util.function.Supplier<SearchService.SearchResults> search) { apiSearch = search; }
+
+    public void init(AppState appState,
 			SearchService searchService,
 			CaseDetailService caseDetailService,
 			UiRuntimeBridge runtimeBridge,
@@ -244,7 +247,7 @@ public final class SearchController {
 		dbExec.submit(() ->
 		{
 			try {
-				SearchService.SearchResults results = searchService.searchAll(tenantId, userId, trimmedQuery, canViewDeletedCasesInSearch());
+				SearchService.SearchResults results = apiSearch != null ? apiSearch.get() : searchService.searchAll(tenantId, userId, trimmedQuery, canViewDeletedCasesInSearch());
 				Platform.runLater(() ->
 				{
 					if (!isCurrent(generationAtSubmit, tenantId, userId)) {
@@ -561,7 +564,7 @@ public final class SearchController {
 	}
 
 	private boolean canViewDeletedCasesInSearch() {
-		return caseDetailService != null && caseDetailService.canViewDeletedCasesInSearch();
+		return apiSearch != null ? appState.isAdmin() : caseDetailService != null && caseDetailService.canViewDeletedCasesInSearch();
 	}
 
 	private void publishDeletedStateUpdate(long caseId, int deletedValue) {

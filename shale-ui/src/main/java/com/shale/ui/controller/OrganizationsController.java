@@ -62,10 +62,12 @@ public final class OrganizationsController {
 
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
-	private OrganizationDao organizationDao;
+	private com.shale.data.dao.Directory.OrganizationRecords organizationDao;
 	private OrganizationCardFactory organizationCardFactory;
 	private Consumer<Integer> onOpenOrganization;
 	private SceneManager sceneManager;
+    private Runnable createRemote;
+    public void setCreateRemote(Runnable create) { createRemote = create; }
 	private Consumer<EntityUpdatedEvent> liveOrganizationUpdatedHandler;
 	private boolean liveSubscribed;
 
@@ -93,7 +95,7 @@ public final class OrganizationsController {
 		return t;
 	});
 
-	public void init(AppState appState, UiRuntimeBridge runtimeBridge, OrganizationDao organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
+	public void init(AppState appState, UiRuntimeBridge runtimeBridge, com.shale.data.dao.Directory.OrganizationRecords organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
 		this.appState = appState;
 		this.runtimeBridge = runtimeBridge;
 		this.organizationDao = organizationDao;
@@ -396,7 +398,8 @@ public final class OrganizationsController {
 	}
 
 	private void onAddOrganization() {
-		if (sceneManager == null) {
+		if (createRemote != null) { createRemote.run(); return; }
+        if (sceneManager == null) {
 			return;
 		}
 		sceneManager.showNewOrganizationDialog(this::handleOrganizationCreated);

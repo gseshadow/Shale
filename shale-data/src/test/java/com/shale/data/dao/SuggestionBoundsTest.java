@@ -14,6 +14,14 @@ import org.junit.jupiter.api.Test;
 
 /** Executes real DAO search paths with deterministic JDBC capture, including schema discovery. */
 class SuggestionBoundsTest {
+    @Test void pageOffsetsAreBoundedAndRetainStableTieBreak() {
+        assertThrows(IllegalArgumentException.class, () -> new SuggestionBounds(5,null,-1));
+        assertThrows(IllegalArgumentException.class, () -> new SuggestionBounds(5,null,Integer.MAX_VALUE));
+        var sql=new SuggestionBounds(5,null,4).sql("SELECT Name,Id FROM t ORDER BY Id",
+                "Name","Id",java.util.List.of("Name"),java.util.List.of());
+        assertTrue(sql.endsWith("Id OFFSET 4 ROWS FETCH NEXT ? ROWS ONLY"));
+    }
+
     @Test void everyProviderIsBoundedAfterRankingAndKeepsItsExistingVisibilityAndBindings() {
         var harness = new Harness();
         var bounds = new SuggestionBounds(3);
