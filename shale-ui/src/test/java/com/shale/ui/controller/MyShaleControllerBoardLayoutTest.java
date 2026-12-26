@@ -94,8 +94,8 @@ final class MyShaleControllerBoardLayoutTest {
 				"Important Dates should reuse active assigned case data with terminal status filtering");
 		assertTrue(source.contains("TORT_NOTICE"),
 				"Important Dates should include Tort Notice deadlines from the assigned case model");
-		assertTrue(source.contains("TODO: Add Calendar important dates"),
-				"Calendar integration should remain a TODO until a reliable My Shale loaded path exists");
+		assertTrue(source.contains("event.startsAt().toLocalDate()"),
+				"Important dates must use the authenticated local calendar date");
 		assertTrue(source.contains("DashboardWidgetFactory.widget"),
 				"Important Dates should be built with DashboardWidgetFactory");
 	}

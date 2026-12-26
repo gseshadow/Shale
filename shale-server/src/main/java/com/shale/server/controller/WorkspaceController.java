@@ -48,7 +48,13 @@ public final class WorkspaceController {
     }
 
     static boolean allowed(String key, String value) {
-        return key != null && value != null && VALUES.getOrDefault(key, Set.of()).contains(value);
+        if (key == null || value == null) return false;
+        return switch (key) {
+            case "my_shale_tasks.show_completed" -> value.equals("true") || value.equals("false");
+            case "my_shale_tasks.lane_order" -> Set.of("Case Name", "Oldest Incomplete Due Date").contains(value);
+            case "my_shale_tasks.case_filter", "my_shale_tasks.priority_filter" -> value.matches("[0-9]{0,18}");
+            default -> VALUES.getOrDefault(key, Set.of()).contains(value);
+        };
     }
 
     @PostMapping("/preferences")
@@ -56,7 +62,7 @@ public final class WorkspaceController {
     public void save(@RequestBody Preference change) {
         var p = state.requirePrincipal();
         if (!allowed(change.key(), change.value())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        preferences.upsertPreference(p.shaleClientId(), p.userId(), change.key(), change.value(), "STRING", p.userId());
+        preferences.upsertPreference(p.shaleClientId(), p.userId(), change.key(), change.value(), change.key().endsWith(".show_completed") ? "BOOLEAN" : "STRING", p.userId());
     }
 
     @PostMapping("/notifications/{id}/read")

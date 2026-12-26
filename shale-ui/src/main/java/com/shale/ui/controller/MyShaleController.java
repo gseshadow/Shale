@@ -226,7 +226,66 @@ public final class MyShaleController {
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
 	private PhiReadAuditService phiReadAuditService;
-	private UserPreferencesService userPreferencesService;
+	private com.shale.ui.services.DashboardPreferences userPreferencesService;
+    private com.shale.data.dao.DashboardSnapshot snapshot;
+    private DashboardActions api;
+
+    public interface DashboardActions extends com.shale.ui.services.DashboardPreferences {
+        void request(boolean created, boolean descending, boolean completed);
+        void lane(long id, boolean pinned, boolean collapsed);
+        void unavailable(String feature);
+    }
+
+    /** Inject before FXMLLoader.initialize so selection listeners restore the same employee settings. */
+    public void initDashboard(AppState state, DashboardActions actions, NotificationCenterService notifications,
+                              Runnable center, Consumer<Integer> employee) {
+        init(state, null, null, null, null, null, null, notifications, center,
+                id -> actions.unavailable("Case details"), employee, null);
+        api = actions;
+        userPreferencesService = actions;
+        onOpenTask = id -> actions.unavailable("Task details");
+    }
+
+    public void acceptDashboard(com.shale.data.dao.DashboardSnapshot value) {
+        if (api == null || appState == null || !Objects.equals(appState.getUserId(), value.employee())
+                || !Objects.equals(appState.getShaleClientId(), value.tenant())) return;
+        if (value.equals(snapshot)) return;
+        snapshot = value;
+        int tenant = value.tenant(), employee = value.employee(), generation = ++taskLoadGeneration;
+        myCaseCardDates = taskCaseCardDates = value.dates();
+        myAssignedCasesBoard = value.cases().stream().map(this::toVm).toList();
+        cachedCasesUserId = employee;
+        cachedCasesTenantId = tenant;
+        myCasesLoadedOnce = caseStatusOptionsInitialized = true;
+        loadingMyCases = myCasesLoadFailed = myCasesDirty = false;
+        statusFilterOptions = value.caseStatuses().stream().map(status -> new CaseListUiSupport.StatusFilterOption(
+                status.id(), safe(status.name()).isBlank() ? ("Status #" + status.id()) : safe(status.name()),
+                CaseDao.isTerminalStatus(status))).toList();
+        syncMyCasesBoardStatusFilterOptions();
+        applyPendingMyCaseSummaryStatusFilter();
+        pinnedTaskLaneCaseIds.clear();
+        collapsedTaskLaneCaseIds.clear();
+        for (var key : value.pinned()) addLane(pinnedTaskLaneCaseIds, key);
+        for (var key : value.collapsed()) addLane(collapsedTaskLaneCaseIds, key);
+        myTaskPrioritiesById = value.priorities().stream().collect(java.util.stream.Collectors.toMap(
+                TaskPriorityOptionDto::id, option -> safe(option.name()).isBlank()
+                        ? "Priority #" + option.id() : option.name().trim(), (x,y) -> x, LinkedHashMap::new));
+        myTaskStatusOptions = value.statuses();
+        myTaskAssignedUsers = value.assignees().stream().collect(java.util.stream.Collectors.groupingBy(
+                row -> row.taskId(), java.util.stream.Collectors.mapping(
+                        row -> new TaskCardFactory.AssignedUserModel(row.userId(), row.displayName(), row.color()),
+                        java.util.stream.Collectors.toList())));
+        syncMyTaskPriorityFilterOptions();
+        syncMyTaskStatusFilterOptions();
+        taskPrioritiesHydrated = taskStatusesHydrated = taskAssignedUsersHydrated = true;
+        applyTasks(generation, tenant, employee, value.tasks(), PerfLog.start());
+        renderMyCasesBoard();
+    }
+
+    private static void addLane(Set<Long> target, String key) {
+        try { if (Long.parseLong(key) > 0) target.add(Long.parseLong(key)); }
+        catch (NumberFormatException ignored) { /* Skip an invalid legacy lane key. */ }
+    }
 	private NotificationCenterService notificationCenterService;
 	private Runnable onOpenNotificationCenter;
 	private Consumer<Integer> onOpenCase;
@@ -899,6 +958,11 @@ public final class MyShaleController {
 	}
 
 	private void refreshMyTasks(boolean force) {
+        if (api != null) {
+            if (force) api.request(myTasksSource == MyTasksSource.CREATED_BY_ME,
+                    selectedMyTaskSort() == CaseTaskService.MyTasksSortOption.DUE_DATE_DESC, showCompletedMyTasks);
+            return;
+        }
 		if (caseTaskService == null || appState == null) return;
 		if (loadingMyTasks && !force) return;
 		loadingOverview = true;
@@ -1864,6 +1928,17 @@ public final class MyShaleController {
 	}
 
 	private void refreshRecentCaseActivity() {
+        if (snapshot != null) {
+            var names = activeAssignedCaseRadarSource().stream().collect(java.util.stream.Collectors.toMap(
+                    item -> item.id, item -> safe(item.name).isBlank() ? "Case #" + item.id : item.name.trim(), (x,y) -> x));
+            var items = new ArrayList<RecentCaseActivityItem>();
+            snapshot.updates().forEach(update -> items.add(RecentCaseActivityItem.caseUpdate(update)));
+            items.addAll(taskActivitiesForAssignedCases(myTasks, names));
+            recentCaseActivities = sortRecentCaseActivities(items).stream().limit(RECENT_CASE_ACTIVITY_ROW_LIMIT).toList();
+            loadingRecentCaseActivity = recentCaseActivityLoadFailed = false;
+            renderOverviewWidgets();
+            return;
+        }
 		if (caseDao == null || appState == null || loadingMyCases) {
 			return;
 		}
@@ -2087,6 +2162,7 @@ public final class MyShaleController {
 	}
 
 	private void handleNotificationBriefingRowClicked(AppNotification notification) {
+        if (api != null) { onOpenNotificationCenter.run(); return; }
 		if (notification == null || notificationCenterService == null) {
 			return;
 		}
@@ -2555,7 +2631,17 @@ public final class MyShaleController {
 						null));
 			}
 		}
-		// TODO: Add Calendar important dates when My Shale has a reliable loaded calendar feed/service path to reuse without new calendar infrastructure.
+		if (snapshot != null) {
+            for (var event : snapshot.events()) {
+                LocalDate date = event.startsAt().toLocalDate();
+                if (isDateInWindow(date, effectiveToday, end)) {
+                    String title = event.allDay() ? event.title() : event.startsAt().toLocalTime()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) + " " + event.title();
+                    items.add(new ImportantDateItem(date, ImportantDateType.CALENDAR,
+                            ImportantDateSeverity.fromDate(date, effectiveToday), title, null, null));
+                }
+            }
+        }
 		return sortImportantDateItems(items);
 	}
 
@@ -3446,6 +3532,10 @@ public final class MyShaleController {
 	}
 
 	private void persistLanePinnedState(TaskLaneKey key, boolean isPinned) {
+        if (api != null && key != null && key.caseId() != null) {
+            api.lane(key.caseId(), isPinned, isCollapsedLane(key));
+            return;
+        }
 		if (key == null || key.caseId() == null || key.caseId() <= 0 || userBoardLanePreferencesDao == null || appState == null) {
 			return;
 		}
@@ -3471,6 +3561,10 @@ public final class MyShaleController {
 	}
 
 	private void persistLaneCollapseState(TaskLaneKey key, boolean isCollapsed) {
+        if (api != null && key != null && key.caseId() != null) {
+            api.lane(key.caseId(), isPinnedLane(key), isCollapsed);
+            return;
+        }
 		if (key == null || key.caseId() == null || key.caseId() <= 0 || userBoardLanePreferencesDao == null || appState == null) {
 			return;
 		}
@@ -3869,6 +3963,7 @@ public final class MyShaleController {
 	}
 
 	private void onToggleMyTaskComplete(Long taskId) {
+        if (api != null) { api.unavailable("Task completion"); renderMyTasks(); return; }
 		if (taskId == null || taskId <= 0 || caseTaskService == null || appState == null) {
 			return;
 		}

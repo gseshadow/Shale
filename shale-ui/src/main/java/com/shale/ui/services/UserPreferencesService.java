@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
-public final class UserPreferencesService {
+public final class UserPreferencesService implements DashboardPreferences {
 	private static final String TYPE_BOOLEAN = "BOOLEAN";
 	private static final String TYPE_STRING = "STRING";
 
