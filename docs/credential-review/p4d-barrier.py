@@ -7,7 +7,7 @@ from shutil import copyfile
 for name in ("DevWorkers.java","Launch.ps1","LocalBoot.java","LocalInvalidations.java","loopback.policy"):
     copyfile(Path("tools/local-dev")/name,lab/name)
 src=(s/'DirectoryController.java').read_text()
-for marker,phase in [('var u = new Unit(c, actor);','before'),('sessions.fenceDesktopWrite(c, actor);','pending'),('return ResponseEntity.ok().cacheControl','committed')]:
+for marker,phase in [('var u = new Unit(c, actor);','before'),('sessions.fenceDesktopWrite(c, actor);','pending'),('return response.body(result);','committed')]:
  if src.count(marker)!=1: raise RuntimeError("Unexpected directory boundary")
  src=src.replace(marker,'barrier("'+phase+'"); '+marker)
 src=src.replace('    private final ServerRuntimeSessionState','''    private static void barrier(String phase) throws Exception {

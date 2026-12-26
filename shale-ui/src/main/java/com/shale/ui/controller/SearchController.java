@@ -219,6 +219,7 @@ public final class SearchController {
 	}
 
 	private void loadResults() {
+        if(directoryDisposed)return;
 		loadGeneration++;
 		final int generationAtSubmit = loadGeneration;
 		String trimmedQuery = query == null ? "" : query.trim();
@@ -249,7 +250,7 @@ public final class SearchController {
 			try {
 				SearchService.SearchResults results = apiSearch != null ? apiSearch.get() : searchService.searchAll(tenantId, userId, trimmedQuery, canViewDeletedCasesInSearch());
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(generationAtSubmit, tenantId, userId)) {
 						return;
 					}
@@ -258,7 +259,7 @@ public final class SearchController {
 				});
 			} catch (RuntimeException ex) {
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(generationAtSubmit, tenantId, userId)) {
 						return;
 					}
@@ -536,7 +537,7 @@ public final class SearchController {
 			try {
 				boolean restored = caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))
 						return;
 					if (!restored) {
@@ -549,7 +550,7 @@ public final class SearchController {
 				});
 			} catch (RuntimeException ex) {
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))
 						return;
 					AppDialogs.showError(dialogOwner(), "Restore Case", "Failed to restore case.");
@@ -609,7 +610,11 @@ public final class SearchController {
 		flowPane.setVgap(vgap);
 		flowPane.setPrefWrapLength(wrapLength);
 	}
+    private boolean directoryDisposed;
+
     public void disposeDirectory() {
+        if(directoryDisposed) return;
+        directoryDisposed=true;
         dbExec.shutdown();
     }
 }

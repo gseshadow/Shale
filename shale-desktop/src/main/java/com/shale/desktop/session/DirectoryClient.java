@@ -62,12 +62,36 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
         this.paging = paging;
     }
 
+    private final Cursor listCursor=new Cursor(), choiceCursor=new Cursor(), membersCursor=new Cursor(), linksCursor=new Cursor();
+    private Cursor documentCursor=new Cursor();
+    private Runnable restart=()->{};
+
+    public void continueDocument(Cursor cursor,Runnable restart) {
+        this.documentCursor=cursor;
+        this.restart=restart;
+    }
+
     private <T> T request(String route,Object value,Class<T> type) {
+        return request(route,value,type,null,0);
+    }
+
+    private <T> T request(String route,Object value,Class<T> type,Cursor cursor,int position) {
         if (!current.getAsBoolean()) throw new IllegalStateException("Document closed.");
         try {
-            var result = session.directory(route,value,type);
+            T result;
+            try {
+                result=session.directory(route,value,type,cursor,position);
+            } catch(Changed stale) {
+                if(cursor==null || position!=0 || !current.getAsBoolean())throw stale;
+                result=session.directory(route,value,type,cursor,position);
+            }
             if (!current.getAsBoolean()) throw new IllegalStateException();
             return result;
+        } catch (Changed stale) {
+            if(cursor==documentCursor && position>0) javafx.application.Platform.runLater(()->{
+                if(current.getAsBoolean())restart.run();
+            });
+            throw stale;
         } catch (ApiSession.Ended e) {
             javafx.application.Platform.runLater(ended);
             throw new SecurityException("Session ended.");
@@ -115,13 +139,13 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     private Related related(String kind,int id,Related first) {
-        var result=offset==0 ? first : request("related/"+kind+"/"+id+"/"+offset,null,Related.class);
+        var result=offset==0 ? first : request("related/"+kind+"/"+id+"/"+offset,null,Related.class,documentCursor,offset);
         paging.accept(result.more());
         return result;
     }
 
     @Override public ContactDetailService.ContactDetailSnapshot load(int id) {
-        person=request("contacts/"+id,null,Person.class);
+        person=request("contacts/"+id,null,Person.class,documentCursor,offset);
         related=related("contacts",id,person.related());
         return new ContactDetailService.ContactDetailSnapshot(person.detail(),related.cases());
     }
@@ -152,7 +176,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     public ContactServicePort contacts() {
         return port(ContactServicePort.class,(method,args) -> switch(method) {
             case "getContactDirectoryPage" -> request("contacts",new Contacts((int)args[2],(int)args[3],
-                    (String)args[4],(DirectoryFilters)args[5]),DirectoryPage.class);
+                    (String)args[4],(DirectoryFilters)args[5]),DirectoryPage.class,listCursor,(int)args[2]);
             case "getEffectiveContactTypes" -> options().types();
             case "getEffectiveSpecialties" -> options().specialties();
             case "getEffectiveCredentialDefinitions" -> options().credentials();
@@ -164,17 +188,17 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     public Links employer(int id) { return displayedEmployer=request("contacts/"+id+"/organization",null,Links.class); }
-    public Links members(int id,int offset) { return request("organizations/"+id+"/contacts/"+offset,null,Links.class); }
+    public Links members(int id,int offset) { return request("organizations/"+id+"/contacts/"+offset,null,Links.class,membersCursor,offset); }
 
     public Links choices(String text,int index,boolean firms) {
         if (!firms) {
-            var people=request("contacts",new Contacts(index,20,text,DirectoryFilters.EMPTY),DirectoryPage.class);
+            var people=request("contacts",new Contacts(index,20,text,DirectoryFilters.EMPTY),DirectoryPage.class,choiceCursor,index);
             return new Links(people.items().stream().map(r->new Entry(r.id(),r.displayName())).toList(),
                     (index+1)*20L<people.total());
         }
         var query=new OrganizationDao.OrganizationSearchCriteria(session.directoryTenant(),text,List.of(),OrganizationDao.DirectorySort.NAME,
                 OrganizationDao.SortDirection.ASC,index*20,20);
-        var page=request("organizations",query,Organizations.class).page();
+        var page=request("organizations",query,Organizations.class,choiceCursor,index).page();
         return new Links(page.items().stream().map(r->new Entry(r.id(),r.name(),r.phone(),r.email())).toList(),(index+1)*20L<page.total());
     }
 
@@ -185,7 +209,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     public List<com.shale.core.dto.ContactSharedCaseLinkDto> sharedLinks(int id,int page) {
-        return request("contacts/"+id+"/shared-links/"+page,null,SharedLinks.class).rows();
+        return request("contacts/"+id+"/shared-links/"+page,null,SharedLinks.class,linksCursor,page).rows();
     }
 
     public CaseServicePort cases() {
@@ -197,7 +221,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     @Override public Organization findById(int id) {
-        firm=request("organizations/"+id,null,Firm.class);
+        firm=request("organizations/"+id,null,Firm.class,documentCursor,offset);
         related=related("organizations",id,firm.related());
         return firm.detail();
     }
@@ -217,7 +241,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
         return request("organization-types",null,Directory.Types.class).items();
     }
     @Override public OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(OrganizationDao.OrganizationSearchCriteria q) {
-        organizations=request("organizations",q,Organizations.class);
+        organizations=request("organizations",q,Organizations.class,listCursor,q.offset());
         return organizations.page();
     }
     @Override public OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(int page,int size,String text) {
@@ -253,7 +277,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     public SearchResults search(String query,int page) {
-        var r=request("search",new Query(query,page,null,null),Matches.class);
+        var r=request("search",new Query(query,page,null,null),Matches.class,documentCursor,page);
         paging.accept(r.more());
         return new SearchResults(query,r.cases(),r.deletedCases(),r.caseCardDates(),r.contacts().stream()
                 .map(SearchService::credentialAware).toList(),r.organizations(),r.users(),r.tasks(),r.calendarEvents(),List.of());

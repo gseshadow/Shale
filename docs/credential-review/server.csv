@@ -48,6 +48,12 @@ com.shale.server.controller.DirectoryController,shale-server/src/main/java/com/s
 com.shale.server.controller.DirectoryController$Mutation,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
 com.shale.server.controller.DirectoryController$Unit,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
 com.shale.server.controller.DirectoryController$Work,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java
+com.shale.server.controller.DirectorySearchCache,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
+com.shale.server.controller.DirectorySearchCache$Index,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
+com.shale.server.controller.DirectorySearchCache$Key,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
+com.shale.server.controller.DirectorySearchCache$Rank,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
+com.shale.server.controller.DirectorySearchCache$Scope,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
+com.shale.server.controller.DirectorySearchCacheTest,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCacheTest.java
 com.shale.server.controller.HealthController,shale-server/src/main/java/com/shale/server/controller/HealthController.java
 com.shale.server.controller.MaterialInventoryController,shale-server/src/main/java/com/shale/server/controller/MaterialInventoryController.java
 com.shale.server.controller.MaterialLocationController,shale-server/src/main/java/com/shale/server/controller/MaterialLocationController.java

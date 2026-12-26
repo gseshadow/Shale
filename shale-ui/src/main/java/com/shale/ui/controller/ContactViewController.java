@@ -716,6 +716,11 @@ public final class ContactViewController {
                         LOG.info(() -> "operation=contacts.sharedLinks.failureStale tenantId=" + tenantId + " contactId=" + requestedContactId + " generation=" + generation);
                         return;
                     }
+                    if(ex instanceof com.shale.data.dao.Directory.Changed && requestedPage>0) {
+                        sharedPage=0;
+                        loadSharedLinks();
+                        return;
+                    }
                     sharedLinks = List.of();
                     sharedLinksLoaded = false;
                     renderSharedLinksFailure();

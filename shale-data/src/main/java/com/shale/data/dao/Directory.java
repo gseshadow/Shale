@@ -9,6 +9,20 @@ import java.util.*;
 /** Shared, typed workspace payloads. Tenant and actor are never taken from a search. */
 public final class Directory {
     private Directory() {}
+
+    /** Never merge pages from different committed directory states. */
+    public static final class Changed extends RuntimeException {
+        public Changed() { super("Directory results changed. Restart the list."); }
+    }
+
+    public static final class Cursor {
+        private String revision;
+        public synchronized void accept(int position,String current) {
+            if(current==null || current.isBlank()) throw new Changed();
+            if(position==0) revision=current;
+            else if(!current.equals(revision)) throw new Changed();
+        }
+    }
     public record Contacts(int page, int size, String text, DirectoryFilters filters) {}
     public record Options(List<Definition> types, List<Definition> specialties, List<CredentialDefinition> credentials) {}
     public record Organizations(OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> page,

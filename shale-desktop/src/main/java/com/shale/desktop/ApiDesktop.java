@@ -485,6 +485,7 @@ final class ApiDesktop {
     private javafx.scene.Node directoryRoot;
     private String directoryPage;
     private int directoryOffset;
+    private com.shale.data.dao.Directory.Cursor documentCursor=new com.shale.data.dao.Directory.Cursor();
 
     private Runnable releaseDirectory=() -> {};
     private javafx.animation.Timeline directoryWatch;
@@ -598,6 +599,8 @@ final class ApiDesktop {
                 controls.setManaged(index>0 || more);
                 controls.setVisible(controls.isManaged());
             }));
+            if(index==0)documentCursor=new com.shale.data.dao.Directory.Cursor();
+            client.continueDocument(documentCursor,()->directoryPage(0));
             var loader=new FXMLLoader(getClass().getResource("/fxml/"+view+".fxml"));
             javafx.scene.Parent content=loader.load();
             java.util.function.Consumer<Integer> openCase=id -> { if(current.getAsBoolean())navigate("Case "+id); };
@@ -634,6 +637,7 @@ final class ApiDesktop {
                             dialog.setTitle("New Organization");
                             dialog.setScene(new javafx.scene.Scene(create.load()));
                             com.shale.ui.theme.ThemeManager.application().register(dialog.getScene());
+                            dialog.setOnHidden(e->com.shale.ui.theme.ThemeManager.application().unregister(dialog.getScene()));
                             com.shale.ui.controller.NewOrganizationController editor=create.getController();
                             editor.init(state,client.organizations(),dialog,firm);
                             dialog.show();
@@ -681,6 +685,7 @@ final class ApiDesktop {
             directoryPage=route;
             shell.workspacePage(search ? "Search" : route,subtitle,directoryRoot,true);
         } catch (Exception e) {
+            disposeDirectoryView();
             shell.workspacePage("Directory",subtitle,new Label("Directory unavailable. Go back and try again."),true);
         }
         return true;
@@ -757,7 +762,9 @@ final class ApiDesktop {
                             status.setText(page.entries().isEmpty()?"No results":"Page "+(index+1));
                         });
                     } catch(RuntimeException failure) {
-                        Platform.runLater(()->{if(token==ticket)status.setText("Refresh unavailable. Showing previous results.");});
+                        Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
+                            if(failure instanceof com.shale.data.dao.Directory.Changed && requested>0)load(0);
+                            else status.setText("Refresh unavailable. Showing previous results.");});
                     } finally {Platform.runLater(()->refreshing=false);}
                 });
             }
@@ -779,7 +786,9 @@ final class ApiDesktop {
                             status.setText(page.entries().isEmpty()?"No results":"Page "+(index+1));
                         });
                     } catch(RuntimeException e) {
-                        Platform.runLater(()->{if(token==ticket)status.setText("Could not load entries.");});
+                        Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
+                            if(e instanceof com.shale.data.dao.Directory.Changed && number>0)load(0);
+                            else status.setText("Could not load entries.");});
                     }
                 });
             }

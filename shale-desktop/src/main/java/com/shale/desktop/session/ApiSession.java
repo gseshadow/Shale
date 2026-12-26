@@ -45,10 +45,13 @@ public final class ApiSession implements UiAuthService {
 
     String directoryPayload(Object value) { return gson.toJson(value); }
 
-    synchronized <T> T directory(String route,Object input,Class<T> type) throws Exception {
+    synchronized <T> T directory(String route,Object input,Class<T> type,
+                                com.shale.data.dao.Directory.Cursor cursor,int position) throws Exception {
         verifyOwner();
-        var result = gson.fromJson(send("/api/workspace/directory/"+route,input!=null,input),type);
+        var revision=new java.util.concurrent.atomic.AtomicReference<String>();
+        var result = gson.fromJson(send("/api/workspace/directory/"+route,input!=null,input,null,revision::set),type);
         verifyOwner();
+        if(cursor!=null) cursor.accept(position,revision.get());
         return result;
     }
 
@@ -282,6 +285,12 @@ public final class ApiSession implements UiAuthService {
 
     private JsonObject send(String path, boolean post, Object body,
             java.util.function.Consumer<Runnable> cancellation) throws Exception {
+        return send(path,post,body,cancellation,null);
+    }
+
+    private JsonObject send(String path,boolean post,Object body,
+            java.util.function.Consumer<Runnable> cancellation,
+            java.util.function.Consumer<String> revision) throws Exception {
         String bearer = tokens.bearerToken().orElseThrow(IOException::new);
         var builder = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofSeconds(6))
                 .header("Authorization", "Bearer " + bearer);
@@ -327,6 +336,8 @@ public final class ApiSession implements UiAuthService {
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/directory/")) {
+            if(response.statusCode()==412) throw new com.shale.data.dao.Directory.Changed();
+            if(revision!=null)revision.accept(response.headers().firstValue("X-Shale-Directory-Revision").orElse(null));
             if (response.statusCode()==409) throw new Conflict();
             if (response.statusCode()==400 || response.statusCode()==404 || response.statusCode()==413)
                 throw new IllegalArgumentException("Check the submitted directory values and current record.");

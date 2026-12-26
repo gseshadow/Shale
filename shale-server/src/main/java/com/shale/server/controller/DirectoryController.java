@@ -38,17 +38,41 @@ public final class DirectoryController {
 
     @FunctionalInterface private interface Work<T> { T apply(Unit u) throws Exception; }
 
-    private <T> ResponseEntity<T> run(Work<T> work) {
+    private final DirectorySearchCache searchCache=new DirectorySearchCache();
+    private final UUID generation=UUID.randomUUID();
+
+    private static long version(Connection c) throws SQLException {
+        try(var ps=c.prepareStatement("EXEC dbo.DirectoryCommitVersion");var rs=ps.executeQuery()) {
+            if(!rs.next()) throw new SQLException("Missing directory version");
+            long value=rs.getLong(1);
+            if(rs.wasNull()) throw new SQLException("Missing directory version");
+            return value;
+        }
+    }
+
+    private <T> ResponseEntity<T> run(Work<T> work) { return run(false,work); }
+    private <T> ResponseEntity<T> collection(Work<T> work) { return run(true,work); }
+
+    private <T> ResponseEntity<T> run(boolean paged,Work<T> work) {
         var actor = sessions.requirePrincipal();
         try (var c = db.requireConnection()) {
             c.setAutoCommit(false);
             try {
+                long stamp=paged ? version(c) : 0;
                 var u = new Unit(c, actor);
+                u.version=stamp;
                 var result = work.apply(u);
                 if (u.failed) throw error(HttpStatus.CONFLICT);
                 sessions.fenceDesktopWrite(c, actor);
+                var response=ResponseEntity.ok().cacheControl(CacheControl.noStore());
+                if(paged) {
+                    if(version(c)!=stamp) throw error(HttpStatus.PRECONDITION_FAILED);
+                    String key=generation+"/"+u.tenant+"/"+u.actor+"/"+u.admin+"/"+stamp;
+                    response.header("X-Shale-Directory-Revision",HexFormat.of().formatHex(
+                            MessageDigest.getInstance("SHA-256").digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                }
                 c.commit();
-                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+                return response.body(result);
             } catch (Exception e) {
                 c.rollback();
                 throw e;
@@ -74,6 +98,7 @@ public final class DirectoryController {
         final ContactServiceAdapter contacts;
         final OrganizationServiceAdapter organizations;
         boolean failed;
+        long version;
 
         Unit(Connection c, ServerPrincipal p) throws SQLException {
             this.c = c;
@@ -128,7 +153,7 @@ public final class DirectoryController {
         var f = Objects.requireNonNullElse(q.filters(),DirectoryFilters.EMPTY);
         if (f.contactTypeIds().size()+f.specialtyIds().size()+f.credentialIds().size()>300)
             throw error(HttpStatus.BAD_REQUEST);
-        return run(u -> u.contacts.getContactDirectoryPage(u.tenant,u.actor,q.page(),q.size(),q.text(),f));
+        return collection(u -> u.contacts.getContactDirectoryPage(u.tenant,u.actor,q.page(),q.size(),q.text(),f));
     }
 
     @GetMapping("/related/{kind}/{id}/{offset}")
@@ -136,12 +161,12 @@ public final class DirectoryController {
             @PathVariable("offset") int offset) {
         if (id<=0 || offset<0 || offset%100!=0 || !Set.of("contacts","organizations").contains(kind))
             throw error(HttpStatus.BAD_REQUEST);
-        return run(u -> u.related(u.cases.relatedPage(u.tenant,id,kind.equals("contacts"),offset)));
+        return collection(u -> u.related(u.cases.relatedPage(u.tenant,id,kind.equals("contacts"),offset)));
     }
 
     @GetMapping("/contacts/{id}")
     public ResponseEntity<Person> contact(@PathVariable("id") int id) {
-        return run(u -> {
+        return collection(u -> {
             var detail = u.people.findById(id,u.tenant);
             if (detail == null || detail.deleted() || detail.shaleClientId()!=u.tenant) throw error(HttpStatus.NOT_FOUND);
             var related = u.related(u.cases.relatedPage(u.tenant,id,true,0));
@@ -156,7 +181,7 @@ public final class DirectoryController {
     @GetMapping("/contacts/{id}/shared-links/{page}")
     public ResponseEntity<SharedLinks> sharedLinks(@PathVariable("id") int id,@PathVariable("page") int page) {
         bounds(page,50,null);
-        return run(u -> new SharedLinks(new CaseDao(u.local).sharedLinks(id,u.tenant,page*50)));
+        return collection(u -> new SharedLinks(new CaseDao(u.local).sharedLinks(id,u.tenant,page*50)));
     }
 
     @GetMapping("/organization-types")
@@ -174,7 +199,7 @@ public final class DirectoryController {
         if (q.pageSize()<=0 || q.offset()<0 || q.offset()%q.pageSize()!=0 || q.organizationTypeIds().size()>300)
             throw error(HttpStatus.BAD_REQUEST);
         bounds(q.offset()/q.pageSize(),q.pageSize(),q.searchText());
-        return run(u -> {
+        return collection(u -> {
             if (q.lifecycleMode()==OrganizationDao.OrganizationLifecycleMode.REMOVED_ONLY && !u.admin)
                 throw error(HttpStatus.FORBIDDEN);
             var page = u.firms.findDirectoryPage(new OrganizationDao.OrganizationSearchCriteria(u.tenant,
@@ -186,7 +211,7 @@ public final class DirectoryController {
 
     @GetMapping("/organizations/{id}")
     public ResponseEntity<Firm> organization(@PathVariable("id") int id) {
-        return run(u -> {
+        return collection(u -> {
             var org = u.firms.findById(id);
             if (org==null || org.isDeleted() || !Objects.equals(org.getShaleClientId(),u.tenant))
                 throw error(HttpStatus.NOT_FOUND);
@@ -210,24 +235,27 @@ public final class DirectoryController {
     public ResponseEntity<Matches> search(@RequestBody Query q) {
         bounds(q.page(),5,q.text());
         if (q.text()==null || q.text().isBlank()) throw error(HttpStatus.BAD_REQUEST);
-        return run(u -> {
+        return collection(u -> {
 
             String term = q.text().strip();
             var query=SearchQuery.from(term);
             int offset=q.page()*4;
-            List<CaseSummaryDao.SearchCaseRow> cases=ranked(offset, limit -> u.cases.searchActiveByName(u.tenant,term,limit),
+            var scope=new DirectorySearchCache.Scope(u.tenant,u.actor,u.admin,u.version,
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
+                            term.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+            List<CaseSummaryDao.SearchCaseRow> cases=searchCache.page(scope,"cases",offset, limit -> u.cases.searchActiveByName(u.tenant,term,limit),
                     r -> scoreCase(r,query),r -> r.summary().caseName(),r -> Long.toString(r.summary().caseId()));
-            List<CaseSummaryDao.DeletedCaseRow> deleted=u.admin ? ranked(offset,limit -> u.cases.searchDeletedByName(u.tenant,term,limit),
+            List<CaseSummaryDao.DeletedCaseRow> deleted=u.admin ? searchCache.page(scope,"deleted",offset,limit -> u.cases.searchDeletedByName(u.tenant,term,limit),
                     r -> scoreDeletedCase(r,query),r -> r.summary().caseName(),r -> Long.toString(r.summary().caseId())) : List.of();
-            List<ContactDao.DirectoryContactRow> people=ranked(offset,limit -> u.people.searchContacts(u.tenant,term,limit),
+            List<ContactDao.DirectoryContactRow> people=searchCache.page(scope,"contacts",offset,limit -> u.people.searchContacts(u.tenant,term,limit),
                     r -> scoreContact(r,query),r -> credentialAware(r).displayName(),r -> Integer.toString(r.id()));
-            List<com.shale.core.model.Organization> firms=ranked(offset,limit -> u.firms.searchOrganizations(term,limit),
+            List<com.shale.core.model.Organization> firms=searchCache.page(scope,"orgs",offset,limit -> u.firms.searchOrganizations(term,limit),
                     r -> scoreOrganization(r,query),r -> r.getName(),r -> Integer.toString(r.getId()));
-            List<UserDao.DirectoryUserRow> users=ranked(offset,limit -> new UserDao(u.local).searchUsers(u.tenant,term,limit),
+            List<UserDao.DirectoryUserRow> users=searchCache.page(scope,"users",offset,limit -> new UserDao(u.local).searchUsers(u.tenant,term,limit),
                     r -> scoreUser(r,query),r -> r.displayName(),r -> Integer.toString(r.id()));
-            List<TaskDao.GlobalSearchTaskRow> tasks=ranked(offset,limit -> new TaskDao(u.local).searchTasks(u.tenant,term,limit),
+            List<TaskDao.GlobalSearchTaskRow> tasks=searchCache.page(scope,"tasks",offset,limit -> new TaskDao(u.local).searchTasks(u.tenant,term,limit),
                     r -> weightedTextScore(query,r.title(),CASE_NAME_WEIGHT),r -> r.title(),r -> Long.toString(r.taskId()));
-            List<CalendarEventDao.GlobalSearchCalendarEventRow> events=ranked(offset,limit -> new CalendarEventDao(u.local).searchCalendarEvents(u.tenant,term,limit),
+            List<CalendarEventDao.GlobalSearchCalendarEventRow> events=searchCache.page(scope,"events",offset,limit -> new CalendarEventDao(u.local).searchCalendarEvents(u.tenant,term,limit),
                     r -> weightedTextScore(query,r.title(),CASE_NAME_WEIGHT),r -> r.title(),r -> Integer.toString(r.calendarEventId()));
             var ids = java.util.stream.Stream.of(cases.stream().map(r->r.summary().caseId()),
                     deleted.stream().map(r->r.summary().caseId()),tasks.stream().map(TaskDao.GlobalSearchTaskRow::caseId))
@@ -318,7 +346,7 @@ public final class DirectoryController {
     @GetMapping("/organizations/{id}/contacts/{offset}")
     public ResponseEntity<Links> members(@PathVariable("id") int id,@PathVariable("offset") int offset) {
         if (offset<0 || offset>1000000 || offset%20!=0) throw error(HttpStatus.BAD_REQUEST);
-        return run(u -> {
+        return collection(u -> {
             var result=new ArrayList<Entry>();
             try (var q=u.c.prepareStatement("""
                     SELECT p.Id,COALESCE(NULLIF(p.Name,''),CONCAT(p.FirstName,' ',p.LastName))

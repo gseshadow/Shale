@@ -195,7 +195,7 @@ public final class DirectoryRanking {
 				.thenComparing(item -> Objects.requireNonNullElse(stableId.apply(item), ""), String.CASE_INSENSITIVE_ORDER);
 	}
 
-	private static String safeDisplayName(String value) {
+	public static String safeDisplayName(String value) {
 		String normalized = value == null ? "" : value.trim();
 		return normalized.isBlank() ? "~" : normalized;
 	}
