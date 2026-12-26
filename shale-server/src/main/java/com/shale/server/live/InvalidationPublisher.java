@@ -6,7 +6,9 @@ import com.shale.core.model.ReleaseChannel;
 /** Best-effort transport for PHI-free hints. Database/API state remains authoritative. */
 public interface InvalidationPublisher {
 	void sessionInvalidated(int shaleClientId, UUID sessionId);
-	void applicationPolicyChanged(ReleaseChannel channel);
+    void applicationPolicyChanged(ReleaseChannel channel);
+    /** Optional in isolated launchers without a live transport. */
+    default void caseUpdateAdded(int tenant, int actor, int caseId) {}
 
 	static InvalidationPublisher disabled() {
 		return new InvalidationPublisher() {

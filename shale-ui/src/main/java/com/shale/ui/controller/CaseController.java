@@ -908,6 +908,27 @@ public class CaseController {
     }
 
     private com.shale.data.dao.ParticipantView.Remote participantRemote;
+    private com.shale.data.dao.CaseActivity.Remote activityRemote;
+    private CaseServicePort remoteUpdates;
+    private int timelineGeneration;
+    private boolean refreshActivity;
+
+    public void attachActivity(com.shale.data.dao.CaseActivity.Remote remote) {
+        activityRemote=Objects.requireNonNull(remote);
+        remoteUpdates=remote.updates();
+    }
+
+    public void suspendActivity() {
+        refreshActivity=true;
+        timelineGeneration++;
+        updatesLoadGeneration++;
+        if(updatesWorkspace!=null) updatesWorkspace.invalidate();
+    }
+
+    private CaseServicePort updateService() {
+        return activityRemote==null ? caseService : remoteUpdates;
+    }
+
     private CaseServicePort remoteCaseTeam;
     private CaseServicePort participationService() {
         return participantRemote==null ? caseService : remoteCaseTeam;
@@ -916,6 +937,8 @@ public class CaseController {
     public void disposeApiParticipants() {
         if (participantRemote == null) return;
         participationLoad++;
+        timelineGeneration++;
+        resetCaseUpdatesWorkspace();
         documentGeneration++;
         caseId = null;
         caseDateExecutor.shutdown();
@@ -950,15 +973,11 @@ public class CaseController {
         setOnOpenTask(id -> api.task(id, null));
         setOnOpenOrganization(id -> api.unavailable("Organization"));
         setOnOpenPracticeArea(id -> api.unavailable("Practice area details"));
-        caseUpdatesComposerArea.setDisable(true);
-        caseUpdatesSearchField.setDisable(true);
-        caseUpdatesPane.setAccessibleHelp("Latest 25 updates. Editing is unavailable in API-only mode.");
         caseTaskActivityPane.getStyleClass().setAll("case-main-surface");
         if (caseTaskActivityPane.getChildren().get(0) instanceof Label heading)
             heading.setStyle("-fx-font-weight: bold;");
         for (String id : List.of("editButton","editOverviewButton","generateSummaryMenuButton","deleteCaseButton",
-                "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton",
-                "viewAllCaseUpdatesButton","submitCaseUpdateButton")) {
+                "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton")) {
             if (caseRootPane.lookup("#" + id) instanceof javafx.scene.control.ButtonBase button) {
                 button.setDisable(true);
                 button.setTooltip(new javafx.scene.control.Tooltip("Unavailable in API-only mode"));
@@ -971,6 +990,8 @@ public class CaseController {
     public String taskOrder() { return selectedCaseTaskSort().name(); }
 
     public void acceptProfile(CaseProfile value) {
+        boolean changed=profile==null || refreshActivity || !Objects.equals(profile.version(),value.version());
+        refreshActivity=false;
         profile = value;
         if (participantRemote!=null && isSectionActive("Parties")) renderPartiesSection();
         caseParties = value.parties();
@@ -995,10 +1016,10 @@ public class CaseController {
         overviewPrimaryLinkLoadedOnce = true;
         overviewPrimaryLinkStale = false;
         renderOverviewPrimaryLinkState();
-        renderCaseUpdates(value.updates());
+        if (activityRemote==null) renderCaseUpdates(value.updates());
+        else if (changed) onCaseUpdatesChanged();
+        if (isSectionActive("Timeline")) loadCaseTimelineEventsAsync();
         generateSummaryMenuButton.setDisable(true);
-        submitCaseUpdateButton.setDisable(true);
-        viewAllCaseUpdatesButton.setDisable(true);
         boolean readOnly = !value.canEditOverview();
         editCaseNameButton.setDisable(readOnly);
         editCaseNumberButton.setDisable(readOnly);
@@ -1797,7 +1818,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -2677,6 +2698,7 @@ public class CaseController {
     }
 
     private void showCaseUpdatesTab() {
+        var caseService=updateService();
         attachCaseUpdatesPane(CaseUpdatesPlacement.HIDDEN);
         activateCaseSectionRoot(caseUpdatesTabPane);
         setPaneVisible(tasksPanel, false);
@@ -3447,8 +3469,8 @@ public class CaseController {
 		setPaneVisible(tasksPanel, true);
 		if (contentTitleLabel != null)
 			contentTitleLabel.setText("Overview");
-        if (api != null) { api.refresh(); return; }
-		loadCaseUpdatesAsync();
+        if (api != null) { loadCaseUpdatesAsync(); api.refresh(); return; }
+        loadCaseUpdatesAsync();
 		loadOverviewOnce();
 		loadOverviewPrimaryLinkIfNeeded();
 		auditCaseRead("Case.Overview.Read", "Case.Overview");
@@ -3467,7 +3489,7 @@ public class CaseController {
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
 		if (api != null) {
-            setUpdatesPaneVisible(false);
+            loadCaseUpdatesAsync();
             api.refresh();
             return;
         }
@@ -3612,7 +3634,8 @@ public class CaseController {
 	}
 
 	private void loadCaseTimelineEventsAsync() {
-		if (caseDao == null || caseId == null) {
+        int generation=++timelineGeneration;
+        if ((caseDao == null && activityRemote==null) || caseId == null) {
 			renderTimelineEvents(List.of());
 			return;
 		}
@@ -3621,15 +3644,19 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				List<CaseTimelineEventDto> events = caseDao.listCaseTimelineEvents(activeCaseId);
+				List<CaseTimelineEventDto> events = activityRemote==null
+                        ? caseDao.listCaseTimelineEvents(activeCaseId) : activityRemote.timeline(activeCaseId);
 				runOnFx(() ->
 				{
 					if (caseId == null || caseId != activeCaseId)
 						return;
-					renderTimelineEvents(events);
+                    if(generation==timelineGeneration && isSectionActive("Timeline")) renderTimelineEvents(events);
 				});
 			} catch (Exception ex) {
-				runOnFx(() -> showError("Failed to load timeline events. " + ex.getMessage()));
+				runOnFx(() -> {
+                    if(generation==timelineGeneration && caseId!=null && isSectionActive("Timeline"))
+                        showError("Failed to load timeline events. Reopen Timeline to retry.");
+                });
 			}
 		}, "case-timeline-load-" + activeCaseId).start();
 	}
@@ -5169,6 +5196,7 @@ public class CaseController {
     }
 
     private void refreshLastUpdatedLabelAsync() {
+        if(api!=null){api.refresh();return;}
 		if (caseDao == null || caseId == null)
 			return;
 		final long activeCaseId = caseId.longValue();
@@ -6787,6 +6815,7 @@ public class CaseController {
     }
 
     private void loadCaseUpdatesAsyncInternal() {
+        var caseService=updateService();
         if (caseService == null || caseId == null || appState == null
                 || appState.getShaleClientId() == null || appState.getUserId() == null) { caseUpdatesLoading = false; return; }
         final long activeCaseId = caseId.longValue();
@@ -6883,7 +6912,7 @@ public class CaseController {
 	}
 
 	private void onSubmitCaseUpdateInternal() {
-		if (caseDao == null || appState == null || caseId == null) {
+        if ((caseDao == null && activityRemote==null) || appState == null || caseId == null) {
 			showError("Case updates are unavailable.");
 			return;
 		}
@@ -6920,6 +6949,7 @@ public class CaseController {
     }
 
     private CompletableFuture<String> persistCaseUpdate(CaseUpdateDto dto, String noteText) {
+        var caseService=updateService();
         String trimmedText = safeText(noteText).trim();
         if (trimmedText.isBlank()) return CompletableFuture.completedFuture("Update text is required.");
         if (caseService == null || caseId == null || appState == null || appState.getShaleClientId() == null
@@ -7101,6 +7131,7 @@ public class CaseController {
     }
 
     private CompletableFuture<String> persistCaseUpdateDeletion(CaseUpdateDto dto) {
+        var caseService=updateService();
         if (caseService == null || !canDeleteCaseUpdate(dto))
             return CompletableFuture.completedFuture("This update is unavailable for deletion.");
         if (!caseUpdateSubmissionInFlight.compareAndSet(false, true))

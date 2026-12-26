@@ -4,7 +4,7 @@
 
 The dedicated Case View section and the quick-access right rail use the existing
 `dbo.CaseUpdates` store. `NoteText` is legacy plain text or Shale's limited Markdown;
-there is no duplicate history, projection store, API endpoint, or schema migration.
+there is no duplicate history, projection store or schema migration. The API-only desktop uses the P4F routes below.
 The verified schema is documented in [database-schema.md](database-schema.md#dbocaseupdates).
 The existing soft-delete migration is `docs/sql/2026-03-27_caseupdates_soft_delete_phase1.sql`.
 
@@ -168,3 +168,11 @@ entity-action type or schema is needed. Confirmation, cancellation and selector 
 local UI interactions and intentionally add no audit rows.
 
 See [desktop acceptance and deployment](../docs/testing/case-updates-workspace.md).
+
+## P4F authenticated desktop
+
+[Acceptance evidence](../docs/credential-review/p4f.md) covers the API-only workspace. The six fixed operations under /api/workspace/directory/activity use P4D transaction and receipt infrastructure. CaseActivity.Filter retains local date boundaries, author identities, search, ordering and cursor. CaseActivity.Note exposes version and deletion state only on this desktop route. Existing CaseUpdateDto JSON remains compatible. Both existing JavaFX surfaces reuse their case service methods through a per-document bridge. Timeline retains CaseDao event descriptions, exclusions and descending occurrence/ID ordering. Overview and dashboard continue to use the existing recent-update projections.
+
+Tenant and actor come from the authenticated transaction. The active-case gate matches the API profile. Membership gates tasks separately. CaseUpdate authorship and current administrator checks remain in the DAO. Deleted history is restricted to administrators. Each page and timeline request records case-scoped PHI access. This API granularity can produce more read audits than the legacy section-level deduplication. Author picker metadata, filters and individual cards add no per-row audit. The existing CaseUpdates.NoteText PHI writes commit with the parent timestamp, actor-scoped receipt and final session fence. Conflicts cannot append a successful receipt.
+
+On a new commit, the server sends only the existing caseUpdateAdded marker and routing metadata over the configured publisher. An unavailable publisher cannot undo a save. Local refresh and the case version returned during workspace polling invalidate stale pages. Transient disconnection retains the scene and draft within the same session. Logout, revocation and policy gates discard cached documents. No medical-records prompt or new notification category is introduced.

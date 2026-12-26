@@ -14,7 +14,7 @@ import java.util.*;
 import java.util.function.*;
 
 /** Per-document bridge. Only the fixed REST contracts below can cross the network. */
-public final class DirectoryClient implements ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
+public final class DirectoryClient implements CaseActivity.Remote, ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
     private final ApiSession session;
     private final Runnable ended;
     private final BooleanSupplier current;
@@ -38,12 +38,15 @@ public final class DirectoryClient implements ParticipantView.Remote, UniversalS
     private volatile Related related;
     private final Consumer<Boolean> paging;
     private final int offset;
-    private record RequestKey(String operation,int entity) {}
+    private record RequestKey(String operation,long entity) {}
     private record Pending(UUID id,byte[] fingerprint) {}
     private final Map<RequestKey,Pending> pending=new HashMap<>();
 
     private static RequestKey key(String route,Object value) {
-        int id=switch(value) {
+        long id=switch(value) {
+            case CaseServicePort.AddCaseNoteCommand add -> add.caseId();
+            case CaseServicePort.UpdateCaseNoteCommand edit -> edit.id();
+            case CaseServicePort.DeleteCaseUpdateCommand remove -> remove.id();
             case Remove removal -> removal.id();
             case Affiliation link -> link.id();
             case OrganizationEdit organization -> organization.id();
@@ -121,7 +124,7 @@ public final class DirectoryClient implements ParticipantView.Remote, UniversalS
         }
         try {
             var receipt=request(route+"/"+attempt.id(),value,Receipt.class);
-            if(route.startsWith("participants/") || route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
+            if(route.startsWith("activity/") || route.startsWith("participants/") || route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
             return receipt.id();
         } catch(ConcurrentModificationException | IllegalArgumentException rejected) {
             pending.remove(key);
@@ -129,7 +132,7 @@ public final class DirectoryClient implements ParticipantView.Remote, UniversalS
         }
     }
 
-    private synchronized void confirmed(String route,int id) {
+    private synchronized void confirmed(String route,long id) {
         pending.remove(new RequestKey(route,id));
     }
 
@@ -273,6 +276,29 @@ public final class DirectoryClient implements ParticipantView.Remote, UniversalS
                 yield new OrganizationAggregateResult(id,firm.version(),firm.types(),q.fields(),firm.methods());
             }
             default -> throw new UnsupportedOperationException("Organization type administration is unavailable.");
+        });
+    }
+
+    @Override public List<com.shale.core.dto.CaseTimelineEventDto> timeline(int caseId) {
+        return request("activity/"+caseId+"/timeline",null,CaseActivity.Timeline.class).items();
+    }
+
+    @Override public CaseServicePort updates() {
+        return (CaseServicePort) java.lang.reflect.Proxy.newProxyInstance(CaseServicePort.class.getClassLoader(),
+                new Class<?>[]{CaseServicePort.class}, (proxy,method,args) -> switch(method.getName()) {
+            case "searchCaseUpdates" -> request("activity/updates",
+                    new CaseActivity.Filter((com.shale.core.dto.CaseUpdateQuery)args[0]),CaseActivity.Page.class).dto();
+            case "listCaseUpdateAuthors" -> request("activity/"+args[0]+"/authors",null,CaseActivity.Authors.class).items();
+            case "addCaseNote" -> { save("activity/add",args[0]); yield null; }
+            case "updateCaseNote","deleteCaseUpdate" -> {
+                try {
+                    save(method.getName().equals("updateCaseNote") ? "activity/edit" : "activity/delete",args[0]);
+                    yield true;
+                } catch(ConcurrentModificationException conflict) {
+                    yield false;
+                }
+            }
+            default -> throw new UnsupportedOperationException("Not a case update operation.");
         });
     }
 

@@ -236,9 +236,13 @@ final class ApiDesktop {
                     if (active != session || ticket != revision) return;
                     // Do not destroy the editor's worker, draft or replay ID during a network outage.
                     // The disconnected scene cannot be restored until the same session passes bootstrap.
-                    if(directoryRoot!=null && shell!=null && failure instanceof IOException
+                    if((directoryRoot!=null || documents.containsKey(page)) && shell!=null && failure instanceof IOException
                             && !(failure instanceof ApiSession.BoardTooLarge) && !(failure instanceof ApiSession.Denied)) {
-                        if(suspendedDirectory==null) suspendedDirectory=stage.getScene().getRoot();
+                        if(suspendedDirectory==null) {
+                            suspendedDirectory=stage.getScene().getRoot();
+                            var document=documents.get(page);
+                            if(document!=null && document.controller!=null) document.controller.suspendActivity();
+                        }
                         showGate(session,"Workspace unavailable. Reconnecting...");
                     } else gate(session, failure instanceof ApiSession.BoardTooLarge
                             ? "Dashboard exceeds the supported size. Contact your administrator."
@@ -449,7 +453,9 @@ final class ApiDesktop {
                                 var loader = new FXMLLoader(getClass().getResource("/fxml/case.fxml"));
                                 root = loader.load();
                                 controller = loader.getController();
-                                controller.attachParticipants(new DirectoryClient(session,this::current,() -> end(session),0,ignored -> {}));
+                                var bridge = new DirectoryClient(session,this::current,() -> end(session),0,ignored -> {});
+                                controller.attachParticipants(bridge);
+                                controller.attachActivity(bridge);
                                 controller.initProfile(value, state, this);
                                 controller.setOnOpenContact(contact -> { if(current())navigate("Contact "+contact); });
                                 controller.setOnOpenOrganization(org -> { if(current())navigate("Organization "+org); });
