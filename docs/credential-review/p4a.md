@@ -37,10 +37,10 @@ Read and write columns describe the connected desktop route. Existing server han
 | My Cases | assigned cards and summaries | none | intake and search | board and assigned profile | P4C dashboard card click |
 | Notifications | page, badge | read and dismiss | non-task entity targets | open including task links | P3 center, P4A board, task link static only |
 | My profile | self and organization | none | team, full edits | self only | P3 context |
-| Settings | appearance and task defaults | theme and task defaults | other preferences and dictionary | partial | both themes |
+| Settings | appearance, task defaults, administrator role grants | theme, task defaults, Edit Case Overview | role definitions, assignments and dictionary | partial | both themes and [grant toggle](p4c-role-acceptance.md) |
 | Calendar | upcoming event projection | none | full schedule and event editing | widget only | fixture comparison |
 | Cases list, intake and search | none in shell | none | list, creation, duplicate resolution | closed | pending |
-| Case view, team, dates, links and updates | header, team, date selections, status timeline, primary link and recent updates | name, number, description, status and practice | broad editor, confirmation, updates, full timeline and team changes | Overview | [P4C authorization and limits](p4c-review.md) |
+| Case view, team, dates, links and updates | header, team, date selections, status timeline, primary link and recent updates | name, number, description, status and practice, role-specific date confirmation | broad editor, updates, full timeline and team changes | Overview and paged summaries | [P4C authorization and limits](p4c-role-acceptance.md) |
 | Case Parties | Overview summary | none | party links and contacts | closed | pending |
 | Case Materials and locations | existing item HTTP port | existing item HTTP port | parent case and request workflows | closed | pending |
 | Material requests and custody | partial item port | partial item port | requests and related lookups | closed | pending |

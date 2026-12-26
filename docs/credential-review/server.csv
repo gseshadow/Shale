@@ -35,6 +35,7 @@ com.shale.server.controller.ApplicationReleaseController,shale-server/src/main/j
 com.shale.server.controller.ApplicationReleaseImportController,shale-server/src/main/java/com/shale/server/controller/ApplicationReleaseImportController.java
 com.shale.server.controller.AuthController,shale-server/src/main/java/com/shale/server/controller/AuthController.java
 com.shale.server.controller.CaseProfileController,shale-server/src/main/java/com/shale/server/controller/CaseProfileController.java
+com.shale.server.controller.CaseSectionReader,shale-server/src/main/java/com/shale/server/controller/CaseSectionReader.java
 com.shale.server.controller.ContactValueValidationController,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
 com.shale.server.controller.ContactValueValidationController$Request,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
 com.shale.server.controller.DashboardController,shale-server/src/main/java/com/shale/server/controller/DashboardController.java
@@ -50,6 +51,7 @@ com.shale.server.controller.MinimizedCaseReadController,shale-server/src/main/ja
 com.shale.server.controller.MinimizedCaseReadController$SearchRequest,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadController.java
 com.shale.server.controller.MinimizedCaseReadErrors,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadErrors.java
 com.shale.server.controller.PublicApplicationPolicyController,shale-server/src/main/java/com/shale/server/controller/PublicApplicationPolicyController.java
+com.shale.server.controller.RolePermissionController,shale-server/src/main/java/com/shale/server/controller/RolePermissionController.java
 com.shale.server.controller.SessionController,shale-server/src/main/java/com/shale/server/controller/SessionController.java
 com.shale.server.controller.TaskEditorController,shale-server/src/main/java/com/shale/server/controller/TaskEditorController.java
 com.shale.server.controller.TaskEditorController$EditorTransaction,shale-server/src/main/java/com/shale/server/controller/TaskEditorController.java

@@ -1,5 +1,7 @@
 # Phase 1 · Desktop credential decision
 
+[Current P4C policy and acceptance](p4c-role-acceptance.md) covers firm permissions and the outstanding staging checks.
+
 [P4C case profiles and 1.1.140 deployment register](p4c.md) extends [P4B task management](p4b.md) updates the [P4A dashboard, lifecycle and screen tracker](p4a.md), which extends the [P3 workspace bootstrap and acceptance](p3-workspace.md), which supersedes the [P2 count-only startup](p2-desktop.md). The release assessment below describes the legacy workspace. The regenerated inventory covers both paths.
 
 **Hold 1.1.140.** Employees currently receive software capable of talking directly to the database. The reported populated password fields in both published 1.1.139 update ZIPs must be treated as exposed. That does not establish misuse, current validity or the identity of any downloader. Removing the properties file alone breaks startup and leaves the database dependency intact. Signing proves provenance, not confidentiality.

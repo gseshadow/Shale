@@ -1,5 +1,7 @@
 # P4C follow-up review
 
+**Historical test record before role permissions.** [Current P4C policy and acceptance](p4c-role-acceptance.md) supersedes the membership-based edit matrix, policy hold and outstanding checklist below.
+
 **Hold staging.** This review supersedes the initial P4C measurements. See the [dependency map and 1.1.140 register](p4c.md) and [screen tracker](p4a.md). All evidence is local Windows testing with a disposable revision-2 copy. No production comparison was made.
 
 ## Read and write policy
