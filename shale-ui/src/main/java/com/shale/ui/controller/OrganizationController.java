@@ -85,9 +85,13 @@ public final class OrganizationController {
 	@FXML private VBox profileRelatedColumn;
 
 	private Integer organizationId;
-	private OrganizationDao organizationDao;
+	private com.shale.data.dao.Directory.OrganizationRecords organizationDao;
 	private OrganizationServicePort organizationService;
 	private CaseSummaryDao caseSummaryDao;
+    private java.util.function.Supplier<com.shale.data.dao.Directory.Related> apiRelated;
+    public void bindRelated(java.util.function.Supplier<com.shale.data.dao.Directory.Related> value) {
+        apiRelated = value;
+    }
 	private java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> relatedCaseDates = java.util.Map.of();
 	private Organization currentOrganization;
 	private OrganizationServicePort.OrganizationTypeProfile currentTypeProfile;
@@ -116,7 +120,7 @@ public final class OrganizationController {
 
 	public void init(
 			int organizationId,
-			OrganizationDao organizationDao,
+			com.shale.data.dao.Directory.OrganizationRecords organizationDao,
 			OrganizationServicePort organizationService,
 			CaseSummaryDao caseSummaryDao,
 			AppState appState,
@@ -127,7 +131,7 @@ public final class OrganizationController {
 		this.currentOrganization = null;
 		this.organizationDao = organizationDao;
 		this.organizationService = Objects.requireNonNull(organizationService,"organizationService");
-		this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
+		this.caseSummaryDao = apiRelated == null ? Objects.requireNonNull(caseSummaryDao, "caseSummaryDao") : null;
 		this.appState = appState;
 		this.runtimeBridge = runtimeBridge;
 		this.onOpenCase = onOpenCase;
@@ -202,7 +206,7 @@ public final class OrganizationController {
 					PerfLog.log("organizations.detail.dao", "start", "organizationId=" + requestedId + " tenantId=" + requestedTenant + " cacheHit=false");
 					loaded = organizationDao.findById(requestedId);
 					PerfLog.logDone("organizations.detail.dao", "organizationId=" + requestedId + " found=" + (loaded != null) + " fullDetailHydration=true", daoStarted);
-					if (loaded != null && cacheKey != null) {
+					if (apiRelated == null && loaded != null && cacheKey != null) {
 						DETAIL_CACHE.put(cacheKey, loaded);
 					}
 				}
@@ -256,9 +260,10 @@ public final class OrganizationController {
 		dbExec.submit(() -> {
 			try {
 				PerfLog.log("organizations.relatedCases.dao", "start", "organizationId=" + organizationId);
-				List<RelatedCaseRow> loadedRelatedCases = caseSummaryDao.listActiveRelatedToOrganization(
+				var remote = apiRelated == null ? null : apiRelated.get();
+                List<RelatedCaseRow> loadedRelatedCases = remote != null ? remote.cases() : caseSummaryDao.listActiveRelatedToOrganization(
 						requestedTenantId == null ? 0 : requestedTenantId, requestedOrganizationId);
-				var loadedDates = caseSummaryDao.resolveCardDates(loadedRelatedCases.stream().map(r -> r.summary().caseId()).toList(),
+				var loadedDates = remote != null ? remote.dates() : caseSummaryDao.resolveCardDates(loadedRelatedCases.stream().map(r -> r.summary().caseId()).toList(),
 						requestedTenantId, appState.getUserId());
 				int rowCount = loadedRelatedCases == null ? 0 : loadedRelatedCases.size();
 				Platform.runLater(() -> {
@@ -703,7 +708,7 @@ public final class OrganizationController {
 		boolean activeOrganization = currentOrganization != null && !currentOrganization.isDeleted();
 		boolean showDelete = isAdminUser() && activeOrganization;
 		setVisibleManaged(deleteOrganizationButton, showDelete);
-		boolean managementAvailable=showDelete&&organizationService!=null&&currentTenantId()!=null
+		boolean managementAvailable=apiRelated==null&&showDelete&&organizationService!=null&&currentTenantId()!=null
 				&&currentTenantId()>0&&appState.getUserId()!=null&&appState.getUserId()>0;
 		ControlAvailability.apply(manageOrganizationTypesButton,managementAvailable,e->onManageOrganizationTypes());
 	}

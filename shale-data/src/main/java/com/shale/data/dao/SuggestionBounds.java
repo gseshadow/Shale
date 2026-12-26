@@ -8,9 +8,11 @@ import java.util.stream.Collectors;
 
 /** Applies ranking and a server-side bound to the existing universal-search SELECT.
  * The supplied projection identifiers are DAO-owned constants, never user input. */
-public record SuggestionBounds(int limit, Long entityId) {
+public record SuggestionBounds(int limit, Long entityId, int offset) {
+    public SuggestionBounds(int limit, Long entityId) { this(limit, entityId, 0); }
     public SuggestionBounds(int limit) { this(limit, null); }
     public SuggestionBounds {
+        if (offset < 0 || offset > 1_000_000) throw new IllegalArgumentException("Invalid search offset");
         if (limit < 1 || limit > 5) throw new IllegalArgumentException("Suggestion limit must be 1..5");
         if (entityId != null && entityId <= 0) throw new IllegalArgumentException("Invalid entity identity");
     }
@@ -25,7 +27,7 @@ public record SuggestionBounds(int limit, Long entityId) {
         return "SELECT * FROM (" + select + ") suggestion_rows"
                 + (entityId == null ? "" : " WHERE " + id + " = ?") + " ORDER BY CASE WHEN (" + exact
                 + ") THEN 0 WHEN (" + prefix + ") THEN 1 ELSE 2 END, LOWER(COALESCE("
-                + name + ",'')), " + id + " OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
+                + name + ",'')), " + id + " OFFSET " + offset + " ROWS FETCH NEXT ? ROWS ONLY";
     }
 
     public void bind(PreparedStatement ps, int next, String query, List<String> text, List<String> phones)

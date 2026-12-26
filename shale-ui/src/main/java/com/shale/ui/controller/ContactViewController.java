@@ -465,7 +465,7 @@ public final class ContactViewController {
                     if(createMode)result=contactService.createContactProfile(new ContactServicePort.CreateContactProfileCommand(appState.getShaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     else result=contactService.updateContactProfile(new ContactServicePort.UpdateContactProfileCommand(contactId,currentContact.shaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),p.contactUpdatedAt(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     Platform.runLater(()->{if(disposed)return;saveInFlight=false;dialog.close();if(createMode){if(onContactCreated!=null)onContactCreated.accept(result.profile().contactId());}else{classificationProfile=result.profile();renderClassifications();renderContactPoints();contactDetailService.invalidateContact(contactId,currentContact.shaleClientId());if(runtimeBridge!=null)runtimeBridge.publishEntityUpdated(LiveUpdateEvents.ENTITY_CONTACT,contactId,currentContact.shaleClientId(),appState.getUserId(),null);loadContact();}});
-                }catch(RuntimeException ex){LOG.log(Level.WARNING,"Contact aggregate save failed",ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload");if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save failed and was rolled back. Your values are retained; retrying will not create a duplicate.");status.setVisible(true);status.setManaged(true);});}});
+                }catch(RuntimeException ex){logAggregateSaveFailure(ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload");if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save could not be confirmed. Your values are retained.");status.setVisible(true);status.setManaged(true);});}});
             }catch(IllegalArgumentException ex){status.setText(ex.getMessage());status.setVisible(true);status.setManaged(true);}
         });
         if(!createMode)dialog.getDialogPane().lookupButton(reload).addEventFilter(javafx.event.ActionEvent.ACTION,e->{e.consume();dialog.close();loadContact();});
@@ -473,10 +473,10 @@ public final class ContactViewController {
     }
     static EnhancedTextArea contactNarrativeEditor(String value,String title,int preferredRows){EnhancedTextArea editor=new EnhancedTextArea();editor.setText(safe(value));editor.setEditorTitle(title);editor.setSpellCheckEnabled(true);editor.setExpandable(true);editor.setPrefRowCount(preferredRows);editor.setMaxWidth(Double.MAX_VALUE);return editor;}
     private static Label heading(String text){Label l=new Label(text);l.getStyleClass().add("contact-editor-section-heading");return l;}
-    private static void logAggregateSaveFailure(ContactServicePort.UpdateContactProfileCommand command,RuntimeException failure){
+    private void logAggregateSaveFailure(RuntimeException failure){
         LOG.log(Level.WARNING,String.format(Locale.ROOT,
                 "operation=contact.aggregate-save tenantId=%d contactId=%d actorId=%d exceptionClass=%s",
-                command.shaleClientId(),command.contactId(),command.actorUserId(),failure.getClass().getName()),com.shale.ui.util.SafeDiagnostics.forLogging(failure));
+                appState.getShaleClientId(),contactId,appState.getUserId(),failure.getClass().getName()),com.shale.ui.util.SafeDiagnostics.forLogging(failure));
     }
     private static VBox formField(String label,Node field){Label caption=new Label(label);caption.setLabelFor(field);caption.getStyleClass().add("contact-editor-field-label");VBox box=new VBox(4,caption,field);box.setFillWidth(true);GridPane.setHgrow(box,Priority.ALWAYS);return box;}
     private static ScrollPane sectionScroll(Node node){ScrollPane scroll=new ScrollPane(node);scroll.setFitToWidth(true);scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);scroll.getStyleClass().addAll("contact-editor-section-scroll","entity-editor-scroll");return scroll;}
@@ -846,7 +846,7 @@ public final class ContactViewController {
 
     private void refreshContactActions() {
         setVisibleManaged(editButton, canEditContact() && currentContact != null);
-        boolean managementAvailable = appState != null && appState.isAdmin() && contactService != null
+        boolean managementAvailable = (contactDetailService == null || !contactDetailService.remote()) && appState != null && appState.isAdmin() && contactService != null
                 && currentContact != null && currentContact.shaleClientId() > 0
                 && appState.getUserId() != null && appState.getUserId() > 0;
         ControlAvailability.apply(manageClassificationsButton, managementAvailable, e -> openClassificationManagement());

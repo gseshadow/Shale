@@ -23,6 +23,7 @@ public final class ApiSession implements UiAuthService {
     private final DesktopServerSession tokens = new DesktopServerSession();
     private final DesktopSessionEnrollmentLifecycle lifecycle;
     private final Gson gson = new com.google.gson.GsonBuilder()
+            .registerTypeAdapterFactory(new OptionalValues())
             .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonSerializer<java.time.LocalDateTime>)
                     (value, type, context) -> new com.google.gson.JsonPrimitive(value.toString()))
             .registerTypeAdapter(java.time.LocalDate.class, (com.google.gson.JsonDeserializer<java.time.LocalDate>)
@@ -33,7 +34,24 @@ public final class ApiSession implements UiAuthService {
                     (value, type, context) -> java.time.Instant.parse(value.getAsString()))
             .registerTypeAdapter(byte[].class, (com.google.gson.JsonDeserializer<byte[]>)
                     (value, type, context) -> java.util.Base64.getDecoder().decode(value.getAsString()))
+            .registerTypeAdapter(java.time.LocalDate.class, (com.google.gson.JsonSerializer<java.time.LocalDate>)
+                    (value,type,context) -> new com.google.gson.JsonPrimitive(value.toString()))
+            .registerTypeAdapter(java.time.Instant.class, (com.google.gson.JsonSerializer<java.time.Instant>)
+                    (value,type,context) -> new com.google.gson.JsonPrimitive(value.toString()))
+            .registerTypeAdapter(byte[].class, (com.google.gson.JsonSerializer<byte[]>)
+                    (value,type,context) -> new com.google.gson.JsonPrimitive(java.util.Base64.getEncoder().encodeToString(value)))
             .create();
+    int directoryTenant() { return owner.shaleClientId(); }
+
+    String directoryPayload(Object value) { return gson.toJson(value); }
+
+    synchronized <T> T directory(String route,Object input,Class<T> type) throws Exception {
+        verifyOwner();
+        var result = gson.fromJson(send("/api/workspace/directory/"+route,input!=null,input),type);
+        verifyOwner();
+        return result;
+    }
+
     private boolean remembered;
     private boolean closed;
     private Result owner;
@@ -247,7 +265,23 @@ public final class ApiSession implements UiAuthService {
         return send(path, post, null);
     }
 
+    synchronized com.shale.data.dao.SuggestionDao.Result suggestions(com.shale.data.dao.Directory.Query input,
+            java.util.function.BooleanSupplier current, java.util.function.Consumer<Runnable> cancellation) throws Exception {
+        if (!current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        verifyOwner();
+        if (!current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        var result=send("/api/workspace/directory/suggestions",true,input,cancellation);
+        if (!current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        verifyOwner();
+        return gson.fromJson(result,com.shale.data.dao.SuggestionDao.Result.class);
+    }
+
     private JsonObject send(String path, boolean post, Object body) throws Exception {
+        return send(path,post,body,null);
+    }
+
+    private JsonObject send(String path, boolean post, Object body,
+            java.util.function.Consumer<Runnable> cancellation) throws Exception {
         String bearer = tokens.bearerToken().orElseThrow(IOException::new);
         var builder = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofSeconds(6))
                 .header("Authorization", "Bearer " + bearer);
@@ -256,10 +290,16 @@ public final class ApiSession implements UiAuthService {
         var outgoing = builder.build();
         HttpResponse<String> response;
         try {
-            response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+            if (cancellation==null) response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+            else {
+                var pending=http.sendAsync(outgoing,HttpResponse.BodyHandlers.ofString());
+                cancellation.accept(() -> pending.cancel(true));
+                response=pending.get();
+            }
         } catch (IOException transport) {
-            // Only this contract has a durable server receipt. Resend the identical body once.
-            if (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null)
+            // Retry only contracts with durable receipts, preserving the exact request.
+            if (!path.matches("/api/workspace/directory/(contacts|organizations)/(save|edit|create|remove|restore|organization)/[0-9a-f-]{36}")
+                    && (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null))
                 throw transport;
             response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
         }
@@ -286,6 +326,11 @@ public final class ApiSession implements UiAuthService {
         }
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
+        if (path.startsWith("/api/workspace/directory/")) {
+            if (response.statusCode()==409) throw new Conflict();
+            if (response.statusCode()==400 || response.statusCode()==404 || response.statusCode()==413)
+                throw new IllegalArgumentException("Check the submitted directory values and current record.");
+        }
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
         if (path.startsWith("/api/workspace/role-permissions/") && response.statusCode() == 409)
             throw new Conflict();

@@ -1,0 +1,51 @@
+package com.shale.data.dao;
+
+import com.shale.core.dto.*;
+import com.shale.core.model.Organization;
+import com.shale.core.service.ContactServicePort.*;
+import com.shale.core.service.OrganizationServicePort.*;
+import java.util.*;
+
+/** Shared, typed workspace payloads. Tenant and actor are never taken from a search. */
+public final class Directory {
+    private Directory() {}
+    public record Contacts(int page, int size, String text, DirectoryFilters filters) {}
+    public record Options(List<Definition> types, List<Definition> specialties, List<CredentialDefinition> credentials) {}
+    public record Organizations(OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> page,
+            Map<Integer,OrganizationDao.OrganizationCardPresentation> cards) {}
+    public record Types(List<OrganizationDao.OrganizationTypeDefinitionRow> items) {}
+    public record Related(List<CaseSummaryDao.RelatedCaseRow> cases,
+            Map<Long,List<SelectedCaseDateOccurrenceDto>> dates, boolean more) {}
+    public record Person(ContactDao.ContactDetailRow detail, ClassificationProfile profile,
+            Related related, List<ContactSharedCaseLinkDto> links) {}
+    public record Firm(Organization detail, byte[] version, OrganizationTypeProfile types,
+            OrganizationStructuredContactProfile methods, Related related) {}
+    public record Definitions(List<OrganizationTypeDefinition> items) {}
+    public record Query(String text, int page, SuggestionDao.Category category, Long id) {}
+    public record Matches(List<CaseSummaryDao.SearchCaseRow> cases,
+            List<CaseSummaryDao.DeletedCaseRow> deletedCases,
+            Map<Long,List<SelectedCaseDateOccurrenceDto>> caseCardDates,
+            List<ContactDao.DirectoryContactRow> contacts, List<Organization> organizations,
+            List<UserDao.DirectoryUserRow> users, List<TaskDao.GlobalSearchTaskRow> tasks,
+            List<CalendarEventDao.GlobalSearchCalendarEventRow> calendarEvents, boolean more) {}
+    public record OrganizationEdit(int id, byte[] version, OrganizationFields fields,
+            List<StagedOrganizationTypeAssignment> assignments, StructuredContactMutation methods) {}
+    public record Remove(int id, byte[] version, java.time.Instant updated) {}
+    public record Entry(int id,String name,String phone,String email) {
+        public Entry(int id,String name){this(id,name,null,null);}
+    }
+    public record Links(List<Entry> entries,boolean more) {}
+    public record Affiliation(int id,Integer organization,java.time.Instant updated) {}
+    public record Receipt(int id, boolean replayed) {}
+
+    public interface OrganizationRecords {
+        Organization findById(int id);
+        byte[] findOrganizationRowVer(int id, int tenant);
+        boolean softDeleteOrganization(int id, Integer tenant);
+        RestoreOrganizationResult restoreOrganization(RestoreOrganizationCommand command);
+        List<OrganizationDao.OrganizationTypeDefinitionRow> listEffectiveOrganizationTypeDefinitions(int tenant);
+        OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(OrganizationDao.OrganizationSearchCriteria query);
+        OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(int page,int size,String query);
+        Map<Integer,OrganizationDao.OrganizationCardPresentation> findCardPresentations(int tenant,List<Integer> ids);
+    }
+}

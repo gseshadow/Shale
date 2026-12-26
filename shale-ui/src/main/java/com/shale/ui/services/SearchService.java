@@ -74,7 +74,7 @@ public final class SearchService {
 		List<ProviderFailure> failures = new java.util.ArrayList<>();
 		List<CaseSummaryDao.SearchCaseRow> cases = provider("cases", failures, () -> sortResults(caseSummaryDao.searchActiveByName(shaleClientId, searchQuery.rawQuery()), row -> scoreCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId())));
 		List<CaseSummaryDao.DeletedCaseRow> deletedCases = includeDeletedCases ? provider("deletedCases", failures, () -> sortResults(caseSummaryDao.searchDeletedByName(shaleClientId, searchQuery.rawQuery()), row -> scoreDeletedCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId()))) : List.of();
-		List<ContactDao.DirectoryContactRow> contacts = provider("contacts", failures, () -> sortResults(contactDao.searchContacts(shaleClientId, searchQuery.rawQuery()).stream().map(this::credentialAware).toList(), row -> scoreContact(row, searchQuery), ContactDao.DirectoryContactRow::displayName, row -> Integer.toString(row.id())));
+		List<ContactDao.DirectoryContactRow> contacts = provider("contacts", failures, () -> sortResults(contactDao.searchContacts(shaleClientId, searchQuery.rawQuery()).stream().map(SearchService::credentialAware).toList(), row -> scoreContact(row, searchQuery), ContactDao.DirectoryContactRow::displayName, row -> Integer.toString(row.id())));
 		List<Organization> organizations = provider("organizations", failures, () -> sortResults(organizationDao.searchOrganizations(searchQuery.rawQuery()), row -> scoreOrganization(row, searchQuery), Organization::getName, row -> Integer.toString(Objects.requireNonNullElse(row.getId(), 0))));
 		List<UserDao.DirectoryUserRow> users = provider("users", failures, () -> sortResults(userDao.searchUsers(shaleClientId, searchQuery.rawQuery()), row -> scoreUser(row, searchQuery), UserDao.DirectoryUserRow::displayName, row -> Integer.toString(row.id())));
 		List<TaskDao.GlobalSearchTaskRow> tasks = provider("tasks", failures, () -> sortResults(taskDao.searchTasks(shaleClientId, searchQuery.rawQuery()), row -> weightedTextScore(searchQuery, row.title(), CASE_NAME_WEIGHT), TaskDao.GlobalSearchTaskRow::title, row -> Long.toString(row.taskId())));
@@ -128,7 +128,7 @@ public final class SearchService {
                 () -> true, ignored -> { }).rows().isEmpty();
     }
 
-    private static Suggestion suggestionRow(com.shale.data.dao.SuggestionDao.Row row) {
+    public static Suggestion suggestionRow(com.shale.data.dao.SuggestionDao.Row row) {
         return new Suggestion(SuggestionType.valueOf(row.category().name()), row.id(), safeText(row.name()),
                 details(row.detail(), "#" + row.id()), row.rank());
     }
@@ -151,7 +151,7 @@ public final class SearchService {
 		catch (RuntimeException ex) { failures.add(new ProviderFailure(provider, ex.getClass().getName(), ex.getMessage())); return Map.of(); }
 	}
 
-	private ContactDao.DirectoryContactRow credentialAware(ContactDao.DirectoryContactRow row) {
+	public static ContactDao.DirectoryContactRow credentialAware(ContactDao.DirectoryContactRow row) {
 		return new ContactDao.DirectoryContactRow(row.id(), row.firstName(), row.lastName(),
 				ContactNamePresentation.effectiveDisplayNameFromAbbreviations(row.displayName(), row.credentialAbbreviations()),
 				row.email(), row.phone(), row.credentialAbbreviations(), row.classifications());

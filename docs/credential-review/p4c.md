@@ -149,6 +149,13 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4D directory prerequisites
+
+After the session fence and audit prerequisites, review [receipt DDL](p4d-receipts.sql) in operator scope before enabling directory writes. Confirm the composite user key, tenant predicate, enabled filter and insert block, unique tenant/actor/request key and SELECT/INSERT only on receipts for shale_runtime_role. Verify existing scoped directory and search reads, contact and organization aggregate writes including Contacts.OrganizationId, and audit append using disposable identities. No new desktop grants. Rehearse rollback by stopping new writes, draining requests and rolling back the API and UI together. Retain receipts and audit history for reconciliation. Do not drop protection or restore a previous contact snapshot over concurrent changes. See [acceptance holds](p4d.md).
+
+P4E owner review must decide whether to retain the single-primary-attorney and single-primary-legal-assistant database constraints before changing team assignment behavior. Both remain intact in P4D.
+
+
 For the paged revision, verify SELECT for the six collection count sources, the Tasks aggregate and bounded assignee queries, and successful Case.Tasks.Read audit appends under the restricted API account. Verify the tenant predicate on Cases and the active membership projection. No new DDL is required for this revision. All entries require operator verification. This is neither a migration nor authorization to change a deployment.
 
 | Area | Required evidence before release |
