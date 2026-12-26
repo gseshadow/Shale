@@ -2,7 +2,7 @@ Shale is a multi-tenant law firm case management platform.
 
 ## P4B authenticated task editor (draft)
 
-[Task management](../docs/credential-review/p4b.md) reuses TaskWorkflow in the server and legacy adapter. The editor obtains an authenticated task snapshot and submits a typed command with a revision and request ID. The server owns the transaction, PHI field and view audit, durable notifications and case-scoped entity action. The TASK audit constraint and unique request index require a reviewed schema change. No task body or title belongs in entity-action metadata. Case-profile navigation remains a separate migration.
+[Task management](../docs/credential-review/p4b.md) reuses TaskWorkflow in the server and legacy adapter. The editor obtains an authenticated task snapshot and submits a typed command with a revision and request ID. The server owns the transaction, PHI field and view audit, durable notifications and case-scoped entity action. The TASK constraint, unique request index, scoped validator and nullable request digest require a reviewed schema change. Exact retries recover the committed identifier. The digest stays outside audit metadata and client projections. No task body or title belongs in entity-action metadata. Case-profile navigation remains a separate migration.
 
 ## P4A workspace boundary (draft)
 
