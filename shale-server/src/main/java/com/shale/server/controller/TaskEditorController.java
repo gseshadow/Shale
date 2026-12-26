@@ -138,6 +138,17 @@ public final class TaskEditorController {
             }
         }
 
+        // A missing replay key is a deployment error. Never perform an unprotected write.
+        private void requireReplayProtection() throws SQLException {
+            try (var q = c.prepareStatement("""
+                    SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.EntityActionAuditLog')
+                    AND name=N'UX_TaskRequest' AND is_unique=1 AND is_disabled=0
+                    AND has_filter=1 AND ignore_dup_key=0
+                    """); var r = q.executeQuery()) {
+                if (!r.next()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        }
+
         private void eligible(int member) throws SQLException {
             try (var q = c.prepareStatement("""
                     SELECT 1 FROM dbo.Users WITH (HOLDLOCK) WHERE ShaleClientId=? AND Id=?
@@ -150,6 +161,22 @@ public final class TaskEditorController {
         }
 
         TaskEditor load(long id, long caseId) throws Exception {
+            // These legacy methods return complete lists. Bound them before materializing the editor.
+            try (var q = c.prepareStatement("""
+                    SELECT (SELECT COUNT_BIG(*) FROM dbo.TaskUpdates WHERE ShaleClientId=? AND TaskId=?),
+                           (SELECT COUNT_BIG(*) FROM dbo.TaskTimelineEvents WHERE ShaleClientId=? AND TaskId=?),
+                           (SELECT COUNT_BIG(*) FROM dbo.Users WHERE ShaleClientId=?)
+                    """)) {
+                q.setInt(1, tenant);
+                q.setLong(2, id);
+                q.setInt(3, tenant);
+                q.setLong(4, id);
+                q.setInt(5, tenant);
+                try (var rows = q.executeQuery()) {
+                    if (!rows.next() || rows.getLong(1) > 5000 || rows.getLong(2) > 5000 || rows.getLong(3) > 5000)
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+                }
+            }
             var detail = id == 0 ? null : tasks.loadTaskDetail(id, tenant);
             if (id != 0 && (detail == null || detail.caseId() != caseId || detail.shaleClientId() != tenant))
                 throw missing();
@@ -173,6 +200,7 @@ public final class TaskEditorController {
                     reads.appendPhiWriteAudit(user, 5, id, screen + ".Read", 4, "action=READ;screen=" + screen, null);
                 return new Result(id, editor);
             }
+            requireReplayProtection();
             if (!creating && !editor.revision().equals(cmd.revision())) throw stale();
             if (cmd.operation() == Operation.SAVE || creating) {
                 if (cmd.title() == null || cmd.title().isBlank()

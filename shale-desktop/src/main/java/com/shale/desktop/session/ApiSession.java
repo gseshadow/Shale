@@ -269,6 +269,8 @@ public final class ApiSession implements UiAuthService {
             instance = 0;
             throw new IOException();
         }
+        if (path.startsWith("/api/workspace/task-editor/")
+                && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
         if (response.statusCode() == 413) throw new BoardTooLarge();
         if (response.statusCode() == 403) throw new Denied();
@@ -287,6 +289,7 @@ public final class ApiSession implements UiAuthService {
     }
 
     public static final class Conflict extends IOException {}
+    public static final class RejectedTask extends IOException {}
 
     public synchronized com.shale.data.dao.TaskEditor.Result task(long id, boolean create,
             com.shale.data.dao.TaskEditor.Command command) throws Exception {

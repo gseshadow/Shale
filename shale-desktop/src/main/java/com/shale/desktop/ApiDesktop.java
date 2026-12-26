@@ -535,6 +535,9 @@ final class ApiDesktop {
             } catch (ApiSession.Ended e) {
                 Platform.runLater(() -> end(session));
                 throw new IllegalStateException("Session ended.");
+            } catch (ApiSession.RejectedTask e) {
+                pending = null;
+                throw new IllegalStateException("Change rejected. Check the task, assignees and required fields.");
             } catch (ApiSession.Conflict e) {
                 throw new IllegalStateException("This task changed or the request already succeeded. Reopen to verify.");
             } catch (Exception e) {

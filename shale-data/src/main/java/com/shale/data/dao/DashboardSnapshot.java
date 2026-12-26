@@ -24,6 +24,8 @@ public record DashboardSnapshot(int tenant, int employee, boolean created, boole
         for (var row : joined) if (row.shaleClientId() != tenant || !ids.add(row.id())) throw new IllegalArgumentException();
         var people = new ArrayList<>(assignees);
         people.addAll(page.assignees);
+        // The DAO orders by task ID then primary flag and employee name. Keep within-task order stable.
+        people.sort(Comparator.comparingLong(TaskDao.TaskAssignedTaskUserRow::taskId));
         var allDates = new HashMap<>(dates);
         allDates.putAll(page.dates);
         return new DashboardSnapshot(tenant, employee, created, descending, completed,
