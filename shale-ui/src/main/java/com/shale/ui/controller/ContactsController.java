@@ -65,6 +65,7 @@ public final class ContactsController {
     private AppState appState;
     private ContactServicePort contactService;
     private UiRuntimeBridge runtimeBridge;
+    private final Consumer<UiRuntimeBridge.EntityUpdatedEvent> liveContactHandler=this::handleContactUpdated;
     private ContactCardFactory contactCardFactory;
     private final List<ContactCardSummary> loadedContacts = new ArrayList<>();
     private String emptyStateMessage = "No contacts to display yet.";
@@ -96,7 +97,7 @@ public final class ContactsController {
         this.contactService = contactService;
         this.runtimeBridge = runtimeBridge;
         this.onOpenContact = onOpenContact;
-        if (runtimeBridge != null) runtimeBridge.subscribeEntityUpdated(this::handleContactUpdated);
+        if (runtimeBridge != null) runtimeBridge.subscribeEntityUpdated(liveContactHandler);
         this.contactCardFactory = new ContactCardFactory(onOpenContact == null ? id -> {
         } : onOpenContact);
         loadFilterOptions();
@@ -107,7 +108,7 @@ public final class ContactsController {
         if(contactService==null||tenant==null||tenant<=0)return;
         dbExec.submit(()->{ try { var types=contactService.getEffectiveContactTypes(tenant); var specs=contactService.getEffectiveSpecialties(tenant);
             var creds=contactService.getEffectiveCredentialDefinitions(tenant);
-            Platform.runLater(()->{typeOptions=types;specialtyOptions=specs;credentialOptions=creds; rebuildFilterMenus();});
+            Platform.runLater(()->{ if(directoryDisposed)return;typeOptions=types;specialtyOptions=specs;credentialOptions=creds; rebuildFilterMenus();});
         } catch (RuntimeException ex) { LOG.error("Unable to load Contact directory filter definitions for tenant {}", tenant, ex); } });
     }
 
@@ -145,7 +146,7 @@ public final class ContactsController {
             contactsFlow.setPrefWrapLength(1040);
         }
 
-        Platform.runLater(() -> {
+        Platform.runLater(() -> { if(directoryDisposed)return;
             wireInfiniteScroll();
             loadFirstPage();
         });
@@ -175,6 +176,7 @@ public final class ContactsController {
     }
 
     private void scheduleSearchReload() {
+        if(directoryDisposed)return;
         latestRequestedQuery = normalizedQuery();
         if (searchDebounce == null) {
             loadFirstPage();
@@ -185,6 +187,7 @@ public final class ContactsController {
     }
 
     private void loadFirstPage() {
+        if(directoryDisposed)return;
         long started = PerfLog.start();
         if (searchDebounce != null) {
             searchDebounce.stop();
@@ -206,6 +209,7 @@ public final class ContactsController {
     }
 
     private void loadNextPage() {
+        if(directoryDisposed)return;
         if (loading || !hasMore) {
             return;
         }
@@ -254,9 +258,22 @@ public final class ContactsController {
                 var page = contactService.getContactDirectoryPage(tenantId, actorId, pageToLoad, pageSize, queryAtSubmit, filtersAtSubmit);
                 PerfLog.logDone("contacts.search.dao", "generation=" + generationAtSubmit + " page=" + pageToLoad + " tenantId=" + tenantId + " rows=" + page.items().size() + " total=" + page.total(), daoStarted);
 
-                Platform.runLater(() -> {
+                Platform.runLater(() -> { if(directoryDisposed)return;
                     if (generationAtSubmit != loadGeneration || !queryAtSubmit.equals(normalizedQuery())) {
                         PerfLog.logDone("contacts.search", "phase=discardAfterDao generation=" + generationAtSubmit + " page=" + pageToLoad + " reason=stale latestGeneration=" + loadGeneration, queryStarted);
+                        return;
+                    }
+                    if(!DirectoryPageGuard.consistent(loadedContacts,totalResults,page.items(),page.total(),
+                            pageToLoad,pageSize,row -> row.id())) {
+                        loading=false;
+                        hasMore=false;
+                        updateLoadingState(false);
+                        if(pageToLoad>0) {
+                            loadFirstPage();
+                        } else {
+                            updateEmptyState(true);
+                            setEmptyStateMessage("Directory changed. Refresh the search to try again.");
+                        }
                         return;
                     }
                     loadedContacts.addAll(page.items());
@@ -272,11 +289,15 @@ public final class ContactsController {
                 });
             } catch (RuntimeException ex) {
                 LOG.error("Unable to load Contact directory page {} for tenant {}", pageToLoad, tenantId, ex);
-                Platform.runLater(() -> {
+                Platform.runLater(() -> { if(directoryDisposed)return;
                     if (generationAtSubmit != loadGeneration) {
                         return;
                     }
                     loading = false;
+                    if(ex instanceof com.shale.data.dao.Directory.Changed && pageToLoad>0) {
+                        loadFirstPage();
+                        return;
+                    }
                     loadedContacts.clear();
                     setEmptyStateMessage("Unable to load contacts.");
                     showEmptyState();
@@ -414,5 +435,14 @@ public final class ContactsController {
 
     private static String safe(String value) {
         return value == null ? "" : value;
+    }
+    private boolean directoryDisposed;
+
+    public void disposeDirectory() {
+        if(directoryDisposed) return;
+        directoryDisposed=true;
+        if(runtimeBridge!=null)runtimeBridge.unsubscribeEntityUpdated(liveContactHandler);
+        if(searchDebounce!=null) searchDebounce.stop();
+        dbExec.shutdown();
     }
 }

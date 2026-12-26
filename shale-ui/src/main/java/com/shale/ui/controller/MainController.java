@@ -123,6 +123,18 @@ public final class MainController {
             searchPopup = sceneManager.createUniversalSearchPopup(globalSearchField);
     }
 
+    public void bindDirectory(com.shale.ui.state.AppState state,
+            com.shale.ui.component.UniversalSearchPopup.Source source,
+            java.util.function.Consumer<String> full,
+            java.util.function.Consumer<com.shale.ui.services.SearchService.Suggestion> open) {
+        disposeSearchPopup();
+        globalSearchField.setDisable(false);
+        globalSearchField.setPromptText("Search cases, contacts, organizations...");
+        globalSearchButton.setDisable(false);
+        searchPopup = new com.shale.ui.component.UniversalSearchPopup(globalSearchField,state,source,
+                new com.shale.ui.services.RecentSearchHistory(),state::isAdmin,full,open);
+    }
+
     public void dismissSearchPopup() { if (searchPopup != null) searchPopup.dismiss(); }
     /** Called once after the initial route is installed, for every sign-in path. */
     public void focusInitialPage() {

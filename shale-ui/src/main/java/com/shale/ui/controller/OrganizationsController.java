@@ -62,10 +62,12 @@ public final class OrganizationsController {
 
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
-	private OrganizationDao organizationDao;
+	private com.shale.data.dao.Directory.OrganizationRecords organizationDao;
 	private OrganizationCardFactory organizationCardFactory;
 	private Consumer<Integer> onOpenOrganization;
 	private SceneManager sceneManager;
+    private Runnable createRemote;
+    public void setCreateRemote(Runnable create) { createRemote = create; }
 	private Consumer<EntityUpdatedEvent> liveOrganizationUpdatedHandler;
 	private boolean liveSubscribed;
 
@@ -93,7 +95,7 @@ public final class OrganizationsController {
 		return t;
 	});
 
-	public void init(AppState appState, UiRuntimeBridge runtimeBridge, OrganizationDao organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
+	public void init(AppState appState, UiRuntimeBridge runtimeBridge, com.shale.data.dao.Directory.OrganizationRecords organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
 		this.appState = appState;
 		this.runtimeBridge = runtimeBridge;
 		this.organizationDao = organizationDao;
@@ -106,7 +108,7 @@ public final class OrganizationsController {
 
 	private void loadTypeOptions(){
 		Integer tenant=appState==null?null:appState.getShaleClientId();if(organizationDao==null||tenant==null||tenant<=0)return;
-		dbExec.submit(()->{try{var values=organizationDao.listEffectiveOrganizationTypeDefinitions(tenant);Platform.runLater(()->{typeOptions=values;rebuildTypeFilter();});}catch(RuntimeException ex){ex.printStackTrace();}});
+		dbExec.submit(()->{try{var values=organizationDao.listEffectiveOrganizationTypeDefinitions(tenant);Platform.runLater(()->{ if(directoryDisposed)return;typeOptions=values;rebuildTypeFilter();});}catch(RuntimeException ex){ex.printStackTrace();}});
 	}
 	private void rebuildTypeFilter(){if(organizationTypeFilter==null)return;organizationTypeFilter.setCaption("Organization Type");organizationTypeFilter.setOptions(typeOptions.stream().map(t->new ShaleFilterMenu.Option(t.organizationTypeId(),t.name(),t.color())).toList(),selectedTypeIds,this::toggleType);renderFilterState();}
 	private void toggleType(int id,boolean selected){if(selected)selectedTypeIds.add(id);else selectedTypeIds.remove(id);renderFilterState();loadFirstPage();}
@@ -133,7 +135,7 @@ public final class OrganizationsController {
 			addOrganizationButton.setOnAction(e -> onAddOrganization());
 		}
 
-		Platform.runLater(() -> {
+		Platform.runLater(() -> { if(directoryDisposed)return;
 			if (organizationDao == null) {
 				System.out.println("OrganizationsController: organizationDao is null (not injected).");
 				updateEmptyState(true);
@@ -158,6 +160,7 @@ public final class OrganizationsController {
 
 
 	private void subscribeLiveOrganizationUpdates() {
+        if(directoryDisposed)return;
 		if (runtimeBridge == null || liveSubscribed) {
 			return;
 		}
@@ -204,6 +207,7 @@ public final class OrganizationsController {
 	}
 
 	private void scheduleSearchReload() {
+        if(directoryDisposed)return;
 		latestRequestedQuery = normalizedQuery();
 		if (searchDebounce == null) {
 			loadFirstPage();
@@ -214,6 +218,7 @@ public final class OrganizationsController {
 	}
 
 	private void loadFirstPage() {
+        if(directoryDisposed)return;
 		long started = PerfLog.start();
 		if (searchDebounce != null) {
 			searchDebounce.stop();
@@ -241,6 +246,7 @@ public final class OrganizationsController {
 	}
 
 	private void loadNextPage() {
+        if(directoryDisposed)return;
 		if (loading || !hasMore) {
 			return;
 		}
@@ -267,7 +273,7 @@ public final class OrganizationsController {
 			try {
 				if (generationAtSubmit != loadGeneration || !search.equals(latestRequestedQuery)) {
 					PerfLog.logDone("organizations.search", "phase=skipBeforeDao generation=" + generationAtSubmit + " page=" + pageToLoad + " reason=staleQueued latestGeneration=" + loadGeneration, queryStarted);
-					Platform.runLater(() -> {
+					Platform.runLater(() -> { if(directoryDisposed)return;
 						if (generationAtSubmit == loadGeneration) {
 							loading = false;
 						}
@@ -281,14 +287,27 @@ public final class OrganizationsController {
 				Map<Integer,OrganizationDao.OrganizationCardPresentation> pagePresentation=tenantId==null?Map.of():organizationDao.findCardPresentations(tenantId,page.items().stream().map(DirectoryOrganizationRow::id).toList());
 				PerfLog.logDone("organizations.search.dao", "generation=" + generationAtSubmit + " page=" + pageToLoad + " rows=" + page.items().size() + " total=" + page.total() + " fullDetailHydration=false", daoStarted);
 
-				Platform.runLater(() -> {
+				Platform.runLater(() -> { if(directoryDisposed)return;
 					if (generationAtSubmit != loadGeneration || !search.equals(normalizedQuery())) {
 						loading = false;
 						PerfLog.logDone("organizations.search", "phase=discardAfterDao generation=" + generationAtSubmit + " page=" + pageToLoad + " reason=stale latestGeneration=" + loadGeneration, queryStarted);
 						return;
 					}
 
-					loaded.addAll(page.items());
+					if(!DirectoryPageGuard.consistent(loaded,totalResults,page.items(),page.total(),
+                            pageToLoad,pageSize,row -> row.id())) {
+                        loading=false;
+                        hasMore=false;
+                        updateLoadingState(false);
+                        if(pageToLoad>0) {
+                            loadFirstPage();
+                        } else {
+                            updateEmptyState(true);
+                            if(organizationsEmptyStateLabel!=null) organizationsEmptyStateLabel.setText("Directory changed. Refresh the search to try again.");
+                        }
+                        return;
+                    }
+                    loaded.addAll(page.items());
 					totalResults=page.total();
 					var merged=new java.util.HashMap<>(cardPresentations);merged.putAll(pagePresentation);cardPresentations=Map.copyOf(merged);
 					currentPage++;
@@ -300,13 +319,16 @@ public final class OrganizationsController {
 					if (pageToLoad == 0) { PerfLog.logDone("organizations.page", "phase=initialLoad generation=" + generationAtSubmit + " rows=" + loaded.size(), pageLoadStartedNanos); }
 				});
 			} catch (Exception ex) {
-				Platform.runLater(() -> {
+				Platform.runLater(() -> { if(directoryDisposed)return;
 					if (generationAtSubmit != loadGeneration) {
 						return;
 					}
 					loading = false;
-					ex.printStackTrace();
-					updateEmptyState(loaded.isEmpty());
+                    if(ex instanceof com.shale.data.dao.Directory.Changed && pageToLoad>0) {
+                        loadFirstPage();
+                        return;
+                    }
+                    updateEmptyState(loaded.isEmpty());
 				});
 			}
 		});
@@ -356,7 +378,7 @@ public final class OrganizationsController {
 		if(restoreInProgress||appState==null||!appState.isAdmin()||org==null||!org.deleted()||org.rowVer()==null)return;
 		javafx.stage.Window owner=showRemovedOrganizationsButton==null||showRemovedOrganizationsButton.getScene()==null?null:showRemovedOrganizationsButton.getScene().getWindow();
 		if(!AppDialogs.showConfirmation(owner,"Restore Organization","Restore “"+org.name()+"”?","The existing Organization, relationships, types, and contact information will become active again.","Restore Organization",AppDialogs.DialogActionKind.PRIMARY))return;
-		restoreInProgress=true;dbExec.submit(()->{try{var result=organizationDao.restoreOrganization(new com.shale.core.service.OrganizationServicePort.RestoreOrganizationCommand(appState.getShaleClientId(),appState.getUserId(),org.id(),org.rowVer()));Platform.runLater(()->{restoreInProgress=false;loadFirstPage();publishOrganizationUpdated(result.organizationId());});}catch(RuntimeException ex){Platform.runLater(()->{restoreInProgress=false;AppDialogs.showError(owner,"Organization not restored",ex instanceof SecurityException?"You are not authorized to restore Organizations.":"This Organization could not be restored. It may have changed or require administrative data review.");});}});
+		restoreInProgress=true;dbExec.submit(()->{try{var result=organizationDao.restoreOrganization(new com.shale.core.service.OrganizationServicePort.RestoreOrganizationCommand(appState.getShaleClientId(),appState.getUserId(),org.id(),org.rowVer()));Platform.runLater(()->{ if(directoryDisposed)return;restoreInProgress=false;loadFirstPage();publishOrganizationUpdated(result.organizationId());});}catch(RuntimeException ex){Platform.runLater(()->{ if(directoryDisposed)return;restoreInProgress=false;AppDialogs.showError(owner,"Organization not restored",ex instanceof SecurityException?"You are not authorized to restore Organizations.":"This Organization could not be restored. It may have changed or require administrative data review.");});}});
 	}
 	private static void setVisibleManaged(Node node,boolean visible){if(node!=null){node.setVisible(visible);node.setManaged(visible);}}
 
@@ -396,7 +418,8 @@ public final class OrganizationsController {
 	}
 
 	private void onAddOrganization() {
-		if (sceneManager == null) {
+		if (createRemote != null) { createRemote.run(); return; }
+        if (sceneManager == null) {
 			return;
 		}
 		sceneManager.showNewOrganizationDialog(this::handleOrganizationCreated);
@@ -433,4 +456,13 @@ public final class OrganizationsController {
 			onOpenOrganization.accept(organizationId);
 		}
 	}
+    private boolean directoryDisposed;
+
+    public void disposeDirectory() {
+        if(directoryDisposed) return;
+        directoryDisposed=true;
+        unsubscribeLiveOrganizationUpdates();
+        if(searchDebounce!=null) searchDebounce.stop();
+        dbExec.shutdown();
+    }
 }

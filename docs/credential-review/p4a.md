@@ -23,6 +23,8 @@ One GET /api/workspace/dashboard returns both boards, scoped lookups, case dates
 
 ## Screen tracker
 
+[P4D follow-up](p4d-followup.md) covers weighted search parity, contact and organization revision checks, paged link retrieval, transaction barriers, session switches and independent-window acceptance. The remaining holds apply to each directory row below.
+
 The [P4B task evidence](p4b.md) supersedes the original task and notification rows. Other screen boundaries remain as below.
 
 Read and write columns describe the connected desktop route. Existing server handlers alone do not imply screen coverage. Closed means an unavailable destination in this preview.
@@ -44,7 +46,9 @@ Read and write columns describe the connected desktop route. Existing server han
 | Case Parties | Overview summary | none | party links and contacts | closed | pending |
 | Case Materials and locations | existing item HTTP port | existing item HTTP port | parent case and request workflows | closed | pending |
 | Material requests and custody | partial item port | partial item port | requests and related lookups | closed | pending |
-| Contacts and organizations | none | none | search, profiles and edits | closed | pending |
+| Contacts | directory, details, options, related cases and shared links | aggregate create/edit, primary organization, admin removal | definition administration | cards, profile, organization and case routes | [P4D integration checks](p4d-closeout.md) |
+| Organizations | directory, profile, related cases and contacts | aggregate create/edit, admin remove and restore | definition administration | cards, profile and contact routes | [P4D integration checks](p4d-closeout.md) |
+| Universal search | suggestions, seven result groups, employee lookup | none | remaining destination editors and Case Parties selector wiring | case, contact, organization, task | [P4D integration checks](p4d-closeout.md) |
 | Employees and firm roles | current user flags | none | directory, membership, permission edits | closed | pending |
 | Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
 | Reports, audit and history | none | none | report projections and audit history | closed | pending |

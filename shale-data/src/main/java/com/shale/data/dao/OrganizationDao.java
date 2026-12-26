@@ -15,7 +15,7 @@ import com.shale.core.model.Organization;
 import com.shale.core.runtime.DbSessionProvider;
 import com.shale.core.util.PerformanceLogging;
 
-public final class OrganizationDao {
+public final class OrganizationDao implements Directory.OrganizationRecords {
 
 	private static final String ORGANIZATIONS_TABLE = "Organizations";
 	private static final String ORGANIZATION_TYPES_TABLE = "OrganizationTypes";

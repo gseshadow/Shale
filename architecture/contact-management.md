@@ -276,3 +276,23 @@ failure rolls back and rethrows. There is no destructive down script. Before app
 rollback means leaving the additive unused schema/history in place. After Phase 2C-B, rollback must follow
 its future dual-write reconciliation plan. Neither the migration nor verification may print contact-point
 values, Contact names, or PHI.
+
+## API desktop directory
+
+[Directory routes and evidence](../docs/credential-review/p4d.md) describe the authenticated path. DirectoryClient adapts screen operations to the existing UI ports. Reuse its paginated choices and mini cards for P4E and validate the selected identifier again on the server. Never use a search result as authorization. DirectoryController derives the actor from the current session. The aggregate mutation, entity audit and request receipt use one transaction. CASE_OVERVIEW_EDIT does not govern directory changes.
+
+A contact has one optional primary organization. A profile change sets or clears Contacts.OrganizationId using the contact version. The effective Case Parties view resolves the side from OverrideSideId or DefaultSideId and reads the party organization from the participant. It does not join the primary organization to determine the side. No party or history rows are rewritten. Employment history, multiple employers and contact restoration have no legacy directory workflow and are outside P4D.
+
+### P4D consistency and audit review
+
+The active actor read holds a lock through commit. The desktop session fence runs after DAO work but before commit, including sensitive reads. Contact.View.Read and entity-action events retain existing schemas and roll back with the transaction. The receipt contains a request fingerprint, actor, tenant, resource ID and time. Do not log the command. Replays return the original ID without appending a second mutation event. Shared link browsing uses the existing active-share joins and paginates separately. Passive revision checks, keyboard selection and paging are not business mutations and add no entity-action audit. The profile read remains the sensitive access boundary.
+
+The legacy full search and API use DirectoryRanking before page slicing. The client compares profile revisions while the window is open and skips active editors. Replacing a page stops its timer and releases controller resources. A temporary network interruption suspends the connected scene and retains the editor until the same session passes workspace bootstrap. Logout, revocation and mandatory-update handling still invalidate the document. See the [verification matrix](../docs/credential-review/p4d-followup.md) for limits.
+
+### P4D page consistency and search
+
+The API checks the SQL Server committed change version before collection reads and again after the session fence. A concurrent tracked commit causes HTTP 412. The response revision binds that version to a process generation, tenant, actor and administrator status. No transaction survives a request. Tracking is conservative across firms and tables. An unrelated change or server restart can invalidate a good page. Keep all filter, projection, join and ranking dependencies in the [tracking migration](../docs/credential-review/p4d-consistency.sql) as queries evolve.
+
+Separate desktop cursors protect document, directory, picker, membership and link reads. A missing or changed revision prevents appending. Later-page mismatch restarts the affected view at zero with its query. First-page contention allows one immediate retry, then surfaces failure. Existing ID, size and total checks remain. Keep live subscriptions strongly referenced through disposal and reject queued work after disposal.
+
+Weighted search scans matches in increasing ID batches of 500 on a cold key. The key includes provider, actor, tenant, admin flag, version and a digest of the term. A two-minute LRU retains ordered IDs only, up to 256 entries and 131,072 IDs. Warm pages reload at most five authorized rows per group including lookahead. Above 32,768 candidates or two million display characters per provider the request fails with 413 instead of silently changing ranking. Refine the query. Broad cold searches and frequent invalidation still require load testing. See [measurements](../docs/credential-review/p4d-closeout.md).

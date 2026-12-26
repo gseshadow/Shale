@@ -115,7 +115,10 @@ public final class SearchController {
 		return t;
 	});
 
-	public void init(AppState appState,
+	private java.util.function.Supplier<SearchService.SearchResults> apiSearch;
+    public void bindSearch(java.util.function.Supplier<SearchService.SearchResults> search) { apiSearch = search; }
+
+    public void init(AppState appState,
 			SearchService searchService,
 			CaseDetailService caseDetailService,
 			UiRuntimeBridge runtimeBridge,
@@ -216,6 +219,7 @@ public final class SearchController {
 	}
 
 	private void loadResults() {
+        if(directoryDisposed)return;
 		loadGeneration++;
 		final int generationAtSubmit = loadGeneration;
 		String trimmedQuery = query == null ? "" : query.trim();
@@ -244,9 +248,9 @@ public final class SearchController {
 		dbExec.submit(() ->
 		{
 			try {
-				SearchService.SearchResults results = searchService.searchAll(tenantId, userId, trimmedQuery, canViewDeletedCasesInSearch());
+				SearchService.SearchResults results = apiSearch != null ? apiSearch.get() : searchService.searchAll(tenantId, userId, trimmedQuery, canViewDeletedCasesInSearch());
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(generationAtSubmit, tenantId, userId)) {
 						return;
 					}
@@ -255,7 +259,7 @@ public final class SearchController {
 				});
 			} catch (RuntimeException ex) {
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(generationAtSubmit, tenantId, userId)) {
 						return;
 					}
@@ -533,7 +537,7 @@ public final class SearchController {
 			try {
 				boolean restored = caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))
 						return;
 					if (!restored) {
@@ -546,7 +550,7 @@ public final class SearchController {
 				});
 			} catch (RuntimeException ex) {
 				Platform.runLater(() ->
-				{
+				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))
 						return;
 					AppDialogs.showError(dialogOwner(), "Restore Case", "Failed to restore case.");
@@ -561,7 +565,7 @@ public final class SearchController {
 	}
 
 	private boolean canViewDeletedCasesInSearch() {
-		return caseDetailService != null && caseDetailService.canViewDeletedCasesInSearch();
+		return apiSearch != null ? appState.isAdmin() : caseDetailService != null && caseDetailService.canViewDeletedCasesInSearch();
 	}
 
 	private void publishDeletedStateUpdate(long caseId, int deletedValue) {
@@ -606,4 +610,11 @@ public final class SearchController {
 		flowPane.setVgap(vgap);
 		flowPane.setPrefWrapLength(wrapLength);
 	}
+    private boolean directoryDisposed;
+
+    public void disposeDirectory() {
+        if(directoryDisposed) return;
+        directoryDisposed=true;
+        dbExec.shutdown();
+    }
 }

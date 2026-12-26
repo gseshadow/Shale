@@ -1,5 +1,6 @@
 package com.shale.desktop;
 
+import com.shale.desktop.session.DirectoryClient;
 import com.shale.data.dao.RolePermission;
 import com.shale.data.dao.CaseProfile;
 import com.shale.data.dao.TaskEditor;
@@ -44,7 +45,7 @@ final class ApiDesktop {
     private ScheduledFuture<?> subscription;
     private LoginController login;
     private volatile boolean closed;
-    private com.shale.ui.controller.MainController shell;
+    private volatile com.shale.ui.controller.MainController shell;
     private ApiSession.Workspace data;
     private final java.util.Deque<String> history = new java.util.ArrayDeque<>();
     private String page = "My Shale";
@@ -120,7 +121,11 @@ final class ApiDesktop {
         return b;
     }
 
+    private javafx.scene.Parent suspendedDirectory;
+
     private void gate(ApiSession session, String message) {
+        suspendedDirectory=null;
+        clearDirectory();
         documents.clear();
         shell = null;
         query = null;
@@ -129,6 +134,10 @@ final class ApiDesktop {
         center = null;
         state = null;
         data = null;
+        showGate(session,message);
+    }
+
+    private void showGate(ApiSession session,String message) {
         var status = new Label(message);
         status.setId("connectionStatus");
         var box = new VBox(16, status);
@@ -225,7 +234,13 @@ final class ApiDesktop {
             } catch (Exception failure) {
                 Platform.runLater(() -> {
                     if (active != session || ticket != revision) return;
-                    gate(session, failure instanceof ApiSession.BoardTooLarge
+                    // Do not destroy the editor's worker, draft or replay ID during a network outage.
+                    // The disconnected scene cannot be restored until the same session passes bootstrap.
+                    if(directoryRoot!=null && shell!=null && failure instanceof IOException
+                            && !(failure instanceof ApiSession.BoardTooLarge) && !(failure instanceof ApiSession.Denied)) {
+                        if(suspendedDirectory==null) suspendedDirectory=stage.getScene().getRoot();
+                        showGate(session,"Workspace unavailable. Reconnecting...");
+                    } else gate(session, failure instanceof ApiSession.BoardTooLarge
                             ? "Dashboard exceeds the supported size. Contact your administrator."
                             : failure instanceof ApiSession.Denied
                             ? "Workspace access denied. Retrying..." : "Workspace unavailable. Reconnecting...");
@@ -244,6 +259,10 @@ final class ApiDesktop {
             shell.initWorkspace(this::navigate, () -> end(session), this::update);
             stage.getScene().setRoot(root);
             shell.focusInitialPage();
+        }
+        if(suspendedDirectory!=null) {
+            stage.getScene().setRoot(suspendedDirectory);
+            suspendedDirectory=null;
         }
         var prior = data;
         data = next;
@@ -421,6 +440,8 @@ final class ApiDesktop {
                                 root = loader.load();
                                 controller = loader.getController();
                                 controller.initProfile(value, state, this);
+                                controller.setOnOpenContact(contact -> { if(current())navigate("Contact "+contact); });
+                                controller.setOnOpenOrganization(org -> { if(current())navigate("Organization "+org); });
                             } else if (tasks) controller.acceptTasks(batch);
                             else controller.acceptProfile(value);
                             if (displayed != route) shell.workspacePage(key, "", root, true);
@@ -460,9 +481,374 @@ final class ApiDesktop {
         }
     }
 
+    private volatile long directoryGeneration;
+    private javafx.scene.Node directoryRoot;
+    private String directoryPage;
+    private int directoryOffset;
+    private com.shale.data.dao.Directory.Cursor documentCursor=new com.shale.data.dao.Directory.Cursor();
+
+    private Runnable releaseDirectory=() -> {};
+    private javafx.animation.Timeline directoryWatch;
+    private javafx.scene.control.Dialog<Void> relationshipDialog;
+
+    private void disposeDirectoryView() {
+        if(directoryWatch!=null) directoryWatch.stop();
+        directoryWatch=null;
+        if(relationshipDialog!=null) relationshipDialog.close();
+        relationshipDialog=null;
+        releaseDirectory.run();
+        releaseDirectory=() -> {};
+    }
+
+    private boolean directoryEditorOpen() {
+        return javafx.stage.Window.getWindows().stream().anyMatch(w ->
+                w instanceof javafx.stage.Stage child && child.getOwner()==stage && child.isShowing());
+    }
+
+    private void watchProfile(DirectoryClient client,int id,boolean contact,java.util.function.BooleanSupplier current) {
+        var checking=new java.util.concurrent.atomic.AtomicBoolean();
+        directoryWatch=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(8),e->{
+            if(!current.getAsBoolean() || suspendedDirectory!=null || !stage.isShowing() || directoryEditorOpen()
+                    || !checking.compareAndSet(false,true))return;
+            worker.execute(()->{
+                try {
+                    if(client.changedSinceLoad(contact,id)) Platform.runLater(()->{
+                        if(current.getAsBoolean() && !directoryEditorOpen()) {
+                            directoryPage=null;
+                            render();
+                        }
+                    });
+                } catch(RuntimeException unavailable) {
+                    // Keep the displayed snapshot during a temporary disconnect. Session failures
+                    // are handled by the request bridge, and the next tick checks again.
+                } finally { checking.set(false); }
+            });
+        }));
+        directoryWatch.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        directoryWatch.play();
+    }
+
+    private void clearDirectory() {
+        suspendedDirectory=null;
+        disposeDirectoryView();
+        directoryGeneration++;
+        directoryPage = null;
+        directoryRoot = null;
+        if (shell != null) shell.disposeSearchPopup();
+    }
+
+    private void bindDirectory() {
+        var session = active;
+        var owner = shell;
+        var client = new DirectoryClient(session, () -> session == active && shell == owner,
+                () -> end(session),0,ignored -> {});
+        shell.bindDirectory(state,client,term -> {
+            if (session == active && shell == owner) navigate("Search " + term);
+        }, row -> {
+            if (session != active || shell != owner) return;
+            switch (row.type()) {
+                case CASE -> navigate("Case "+row.id());
+                case CONTACT -> navigate("Contact "+row.id());
+                case ORGANIZATION -> navigate("Organization "+row.id());
+                case TASK -> openTask(session,row.id(),false,null);
+                case USER -> employee(row.id());
+                default -> taskError(stage,"This destination is not available in the API workspace.");
+            }
+        });
+    }
+
+    private void employee(long id) {
+        if (id == data.context().employee()) navigate("Profile");
+        else taskError(stage,"Employee profiles are not available in this workspace.");
+    }
+
+    private boolean directory(String subtitle) {
+        String route=page;
+        boolean search=route.startsWith("Search ");
+        String view = search ? "search" : route.startsWith("Contact ") ? "contact" :
+                route.startsWith("Organization ") ? "organization" :
+                route.equals("Contacts") ? "contacts" : route.equals("Organizations") ? "organizations" : null;
+        if (view==null) return false;
+        subtitle = switch(view) {
+            case "contacts" -> "Manage clients, experts, and other contacts.";
+            case "organizations" -> "Browse, search, and manage organizations.";
+            case "search" -> "Results for: \"" + route.substring(7) + "\"";
+            default -> subtitle;
+        };
+        if (route.equals(directoryPage) && directoryRoot!=null) {
+            shell.workspacePage(search ? "Search" : route,subtitle,directoryRoot,true);
+            return true;
+        }
+        try {
+            if (dashboard==null) loadDashboard();
+            var session=active;
+            disposeDirectoryView();
+            long generation=++directoryGeneration;
+            int index=directoryOffset;
+            java.util.function.BooleanSupplier current=() -> session==active && generation==directoryGeneration;
+            var previous=button("Previous","directoryPrevious",() -> directoryPage(index-1));
+            previous.setDisable(index==0);
+            var next=button("Next","directoryNext",() -> directoryPage(index+1));
+            var controls=new javafx.scene.layout.HBox(12,previous,
+                    new Label((search ? "Results" : "Related cases")+" · Page "+(index+1)),next);
+            controls.setVisible(false);
+            controls.setManaged(false);
+            var client=new DirectoryClient(session,current,() -> end(session),index,more -> Platform.runLater(() -> {
+                if (!current.getAsBoolean()) return;
+                next.setDisable(!more);
+                controls.setManaged(index>0 || more);
+                controls.setVisible(controls.isManaged());
+            }));
+            if(index==0)documentCursor=new com.shale.data.dao.Directory.Cursor();
+            client.continueDocument(documentCursor,()->directoryPage(0));
+            var loader=new FXMLLoader(getClass().getResource("/fxml/"+view+".fxml"));
+            javafx.scene.Parent content=loader.load();
+            java.util.function.Consumer<Integer> openCase=id -> { if(current.getAsBoolean())navigate("Case "+id); };
+            java.util.function.Consumer<Integer> contact=id -> { if(current.getAsBoolean())navigate("Contact "+id); };
+            java.util.function.Consumer<Integer> firm=id -> { if(current.getAsBoolean())navigate("Organization "+id); };
+            switch(view) {
+                case "contacts" -> {
+                    com.shale.ui.controller.ContactsController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
+                    c.setWorkGate(drain::tryStart);
+                    c.init(state,client.contacts(),null,contact);
+                }
+                case "contact" -> {
+                    com.shale.ui.controller.ContactViewController c=loader.getController();
+                    releaseDirectory=c::dispose;
+                    c.manageWorkspaceLifecycle();
+                    c.setWorkGate(drain::tryStart);
+                    c.setContactService(client.contacts());
+                    c.bindSharedLinks(client::sharedLinks);
+                    c.init(Integer.parseInt(route.substring(8)),new com.shale.ui.services.ContactDetailService(client),
+                            state,openCase,client.cases(),() -> {if(current.getAsBoolean()) navigate("Contacts");},
+                            null,contact,null);
+                }
+                case "organizations" -> {
+                    com.shale.ui.controller.OrganizationsController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
+                    c.init(state,null,client,firm,null);
+                    c.setCreateRemote(() -> {
+                        try {
+                            var create=new FXMLLoader(getClass().getResource("/fxml/new-organization.fxml"));
+                            var dialog=new javafx.stage.Stage();
+                            dialog.initOwner(stage);
+                            dialog.initModality(javafx.stage.Modality.WINDOW_MODAL);
+                            dialog.setTitle("New Organization");
+                            dialog.setScene(new javafx.scene.Scene(create.load()));
+                            com.shale.ui.theme.ThemeManager.application().register(dialog.getScene());
+                            dialog.setOnHidden(e->com.shale.ui.theme.ThemeManager.application().unregister(dialog.getScene()));
+                            com.shale.ui.controller.NewOrganizationController editor=create.getController();
+                            editor.init(state,client.organizations(),dialog,firm);
+                            dialog.show();
+                        } catch (IOException failed) { taskError(stage,"Organization editor unavailable."); }
+                    });
+                }
+                case "organization" -> {
+                    com.shale.ui.controller.OrganizationController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
+                    c.bindRelated(client::related);
+                    c.init(Integer.parseInt(route.substring(13)),client,client.organizations(),null,state,null,
+                            openCase,() -> {if(current.getAsBoolean())navigate("Organizations");});
+                }
+                case "search" -> {
+                    String term=route.substring(7);
+                    com.shale.ui.controller.SearchController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
+                    c.bindSearch(() -> client.search(term,index));
+                    c.init(state,null,null,null,term,openCase,contact,firm,this::employee,
+                            id -> {if(current.getAsBoolean())openTask(session,id,false,null);},
+                            id -> taskError(stage,"Calendar is not yet available."));
+                }
+            }
+            var footer = new VBox(6,controls);
+            if ("organization".equals(view) || "contact".equals(view)) {
+                boolean isContact = "contact".equals(view);
+                int id = Integer.parseInt(route.substring(route.indexOf(' ')+1));
+                var linkBar = new javafx.scene.layout.HBox(10,button(isContact?"Organization affiliation":"Associated contacts",
+                        "directoryLinks",()->directoryLinks(client,id,isContact,current)));
+                footer.getChildren().add(linkBar);
+                watchProfile(client,id,isContact,current);
+                if (isContact) worker.execute(()->{
+                    try {
+                        var links=client.employer(id);
+                        Platform.runLater(()->{
+                            if(current.getAsBoolean()) for(var entry:links.entries())
+                                linkBar.getChildren().add(button(entry.name(),"openAffiliation",()->firm.accept(entry.id())));
+                        });
+                    } catch(RuntimeException e) {
+                        Platform.runLater(()->{if(current.getAsBoolean())linkBar.getChildren().add(new Label("Affiliation unavailable."));});
+                    }
+                });
+            }
+            directoryRoot=new javafx.scene.layout.BorderPane(content,null,null,footer,null);
+            directoryPage=route;
+            shell.workspacePage(search ? "Search" : route,subtitle,directoryRoot,true);
+        } catch (Exception e) {
+            disposeDirectoryView();
+            shell.workspacePage("Directory",subtitle,new Label("Directory unavailable. Go back and try again."),true);
+        }
+        return true;
+    }
+
+    private void directoryLinks(DirectoryClient client, int id, boolean contact,
+            java.util.function.BooleanSupplier current) {
+        var dialog=new javafx.scene.control.Dialog<Void>();
+        dialog.initOwner(stage);
+        dialog.setTitle(contact ? "Organization affiliation" : "Associated contacts");
+        dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+        var search=new javafx.scene.control.TextField();
+        search.setPromptText("Search organizations");
+        search.setId("affiliationQuery");
+        com.shale.ui.util.ControlStyles.formControl(search);
+        var list=new javafx.scene.control.ListView<com.shale.data.dao.Directory.Entry>();
+        list.setPrefSize(460,360);
+        list.setCellFactory(ignored -> new javafx.scene.control.ListCell<>() {
+            protected void updateItem(com.shale.data.dao.Directory.Entry value,boolean empty) {
+                super.updateItem(value,empty);
+                setGraphic(null);
+                setText(null);
+                if(empty || value==null)return;
+                if(!contact){setText(value.name());return;}
+                var card=new com.shale.ui.component.factory.OrganizationCardFactory(i->{}).create(
+                    new com.shale.ui.component.factory.OrganizationCardFactory.OrganizationCardModel(
+                        value.id(),value.name(),null,null,value.phone(),value.email(),null,null,null,null,null,null,null,null,null),
+                    com.shale.ui.component.factory.OrganizationCardFactory.Variant.MINI);
+                card.setMouseTransparent(true);
+                setGraphic(card);
+            }
+        });
+        var status=new Label();
+        var previous=button("Previous","affiliationPrevious",()->{});
+        var next=button("Next","affiliationNext",()->{});
+        var open=button("Open","affiliationOpen",()->{
+            var row=list.getSelectionModel().getSelectedItem();
+            if(row==null || !current.getAsBoolean())return;
+            dialog.close();
+            navigate((contact ? "Organization " : "Contact ")+row.id());
+        });
+        var select=button("Set organization","affiliationSave",()->{});
+        var remove=button("Remove affiliation","affiliationRemove",()->{});
+        open.disableProperty().bind(list.getSelectionModel().selectedItemProperty().isNull());
+        select.disableProperty().bind(list.getSelectionModel().selectedItemProperty().isNull());
+        var actions=new javafx.scene.layout.HBox(10,previous,next,open);
+        var box=new VBox(10,status);
+        if(contact) { box.getChildren().add(search); actions.getChildren().addAll(select,remove); }
+        box.getChildren().addAll(list,actions);
+        dialog.getDialogPane().setContent(box);
+        class Picker {
+            int index;
+            volatile int ticket;
+            boolean saving;
+            boolean refreshing;
+            void refreshMembers(){
+                if(refreshing)return;
+                refreshing=true;
+                int token=ticket;
+                int requested=index;
+                worker.execute(()->{
+                    try {
+                        var page=client.members(id,requested*20);
+                        Platform.runLater(()->{
+                            if(!current.getAsBoolean() || token!=ticket || !dialog.isShowing())return;
+                            if(page.entries().isEmpty() && requested>0){load(0);return;}
+                            var selected=list.getSelectionModel().getSelectedItem();
+                            if(!list.getItems().equals(page.entries())){
+                                list.getItems().setAll(page.entries());
+                                if(selected!=null)page.entries().stream().filter(r->r.id()==selected.id())
+                                        .findFirst().ifPresent(list.getSelectionModel()::select);
+                            }
+                            next.setDisable(!page.more());
+                            status.setText(page.entries().isEmpty()?"No results":"Page "+(index+1));
+                        });
+                    } catch(RuntimeException failure) {
+                        Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
+                            if(failure instanceof com.shale.data.dao.Directory.Changed && requested>0)load(0);
+                            else status.setText("Refresh unavailable. Showing previous results.");});
+                    } finally {Platform.runLater(()->refreshing=false);}
+                });
+            }
+            void load(int number) {
+                int token=++ticket;
+                String term=search.getText();
+                previous.setDisable(true); next.setDisable(true);
+                list.getItems().clear();
+                status.setText("Loading…");
+                worker.execute(()->{
+                    if(token!=ticket || !current.getAsBoolean())return;
+                    try {
+                        var page=contact ? client.choices(term,number,true) : client.members(id,number*20);
+                        Platform.runLater(()->{
+                            if(!current.getAsBoolean() || token!=ticket || !dialog.isShowing())return;
+                            index=number;
+                            previous.setDisable(number==0); next.setDisable(!page.more());
+                            list.getItems().setAll(page.entries());
+                            status.setText(page.entries().isEmpty()?"No results":"Page "+(index+1));
+                        });
+                    } catch(RuntimeException e) {
+                        Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
+                            if(e instanceof com.shale.data.dao.Directory.Changed && number>0)load(0);
+                            else status.setText("Could not load entries.");});
+                    }
+                });
+            }
+            void save(Integer value) {
+                if (saving || !current.getAsBoolean())return;
+                saving=true;
+                box.setDisable(true);
+                worker.execute(()->{
+                    try(var ignored=drain.saveStarted()) {
+                        client.affiliate(id,value);
+                        Platform.runLater(()->{
+                            if(!current.getAsBoolean())return;
+                            dialog.close();
+                            directoryPage=null;
+                            render();
+                        });
+                    } catch(Exception e) {
+                        Platform.runLater(()->{
+                            saving=false;box.setDisable(false);
+                            status.setText("Save not confirmed. Check the contact before retrying.");
+                        });
+                    }
+                });
+            }
+        }
+        var picker=new Picker();
+        var delay=new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+        delay.setOnFinished(e->picker.load(0));
+        search.textProperty().addListener((o,a,b)->{picker.ticket++;list.getItems().clear();delay.playFromStart();});
+        previous.setOnAction(e->picker.load(picker.index-1));
+        next.setOnAction(e->picker.load(picker.index+1));
+        select.setOnAction(e->picker.save(list.getSelectionModel().getSelectedItem().id()));
+        remove.setOnAction(e->picker.save(null));
+        dialog.setOnShown(e->picker.load(0));
+        var refresh=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(8),e->{
+            if(!contact && current.getAsBoolean() && dialog.isShowing())picker.refreshMembers();
+        }));
+        refresh.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        relationshipDialog=dialog;
+        dialog.setOnHidden(e->{delay.stop();refresh.stop();picker.ticket++;relationshipDialog=null;});
+        if(!contact) refresh.play();
+        dialog.show();
+    }
+
+    private void directoryPage(int pageNumber) {
+        if (pageNumber<0 || data==null) return;
+        directoryOffset=pageNumber;
+        directoryPage=null;
+        render();
+    }
+
     private void navigate(String destination) {
         if (data == null) return;
         navigation++;
+        disposeDirectoryView();
+        directoryGeneration++;
+        directoryOffset=0;
+        directoryPage=null;
+        directoryRoot=null;
+        shell.dismissSearchPopup();
         if ("Back".equals(destination)) {
             if (history.isEmpty()) return;
             page = history.pop();
@@ -560,6 +946,7 @@ final class ApiDesktop {
         });
         dashboardRoot = loader.load();
         dashboard = controller;
+        bindDirectory();
         populateDashboard();
     }
 
@@ -642,6 +1029,7 @@ final class ApiDesktop {
         var roleLabel = new Label(role);
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
+        if (directory(subtitle)) return;
         if (page.startsWith("Case ")) {
             int id = Integer.parseInt(page.substring(5));
             if (dashboard == null) {
@@ -903,6 +1291,7 @@ final class ApiDesktop {
     private void end(ApiSession session) {
         if (active != session) return;
         stopLifecycle();
+        clearDirectory();
         documents.clear();
         active = null;
         dismissEditors();
@@ -921,6 +1310,7 @@ final class ApiDesktop {
 
     void close() {
         closed = true;
+        clearDirectory();
         stopLifecycle();
         if (login != null) login.dispose();
         if (subscription != null) subscription.cancel(false);

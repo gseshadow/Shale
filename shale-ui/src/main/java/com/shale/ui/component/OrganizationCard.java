@@ -161,6 +161,9 @@ public class OrganizationCard extends HBox {
 	}
 
 	public void applyMini() {
+		setMinHeight(USE_COMPUTED_SIZE);
+		setPrefHeight(USE_COMPUTED_SIZE);
+		setMaxHeight(Double.MAX_VALUE);
 		getChildren().clear();
 		setClip(null);
 		resetNameLabelVariantStyles();

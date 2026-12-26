@@ -103,7 +103,7 @@ public final class UniversalSearchPopup implements AutoCloseable {
         }, history, includeDeleted, fullSearch, openEntity);
     }
 
-    interface Source {
+    public interface Source {
         SearchService.Suggestions suggest(int tenant, String query, boolean deleted, BooleanSupplier current);
         default SearchService.Suggestions suggest(int tenant, String query, boolean deleted, BooleanSupplier current,
                 Consumer<Runnable> cancellation) {
@@ -112,7 +112,7 @@ public final class UniversalSearchPopup implements AutoCloseable {
         boolean available(int tenant, String query, Suggestion row, boolean deleted);
     }
 
-    UniversalSearchPopup(TextField field, AppState state, Source search, RecentSearchHistory history,
+    public UniversalSearchPopup(TextField field, AppState state, Source search, RecentSearchHistory history,
             BooleanSupplier includeDeleted, Consumer<String> fullSearch, Consumer<Suggestion> openEntity) {
         this.field = field;
         this.state = state;

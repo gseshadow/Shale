@@ -6983,6 +6983,11 @@ public final class CaseDao {
 	}
 
 	public List<ContactSharedCaseLinkDto> listCaseLinksSharedWithContact(int contactId, int shaleClientId) {
+        return sharedLinks(contactId,shaleClientId,null);
+    }
+
+    public List<ContactSharedCaseLinkDto> sharedLinks(int contactId,int shaleClientId,Integer offset) {
+        if(offset!=null && (offset<0 || offset>1_000_000)) throw new IllegalArgumentException();
 		long startedNanos = System.nanoTime();
 		try (Connection con = db.requireConnection()) {
 			int sessionShaleClientId = requireCurrentShaleClientId(con);
@@ -7019,9 +7024,11 @@ public final class CaseDao {
 					  AND cls.IsDeleted = 0
 					ORDER BY LOWER(c.Name), c.Id, cl.IsPrimary DESC, LOWER(lt.Name), cl.SortOrder, LOWER(el.DisplayName), cl.Id
 					""";
+            if(offset!=null) sql+=" OFFSET ? ROWS FETCH NEXT 51 ROWS ONLY";
 			try (PreparedStatement ps = con.prepareStatement(sql)) {
 				ps.setInt(1, shaleClientId);
 				ps.setInt(2, contactId);
+                if(offset!=null) ps.setInt(3,offset);
 				try (ResultSet rs = ps.executeQuery()) {
 					List<ContactSharedCaseLinkDto> rows = new ArrayList<>();
 					List<CaseLinkDto> links = new ArrayList<>();

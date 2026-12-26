@@ -132,6 +132,16 @@ public final class ContactViewController {
     private java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> relatedCaseDates = java.util.Map.of();
     private PhiReadAuditService phiReadAuditService;
     private int detailLoadGeneration = 0;
+    private java.util.function.BiFunction<Integer,Integer,List<ContactSharedCaseLinkDto>> sharedLoader;
+    private int sharedPage;
+    private boolean sharedMore;
+    public void bindSharedLinks(java.util.function.BiFunction<Integer,Integer,List<ContactSharedCaseLinkDto>> loader) {
+        sharedLoader=loader;
+    }
+
+    private boolean workspaceManaged;
+    public void manageWorkspaceLifecycle() { workspaceManaged=true; }
+
     private int sharedLinksLoadGeneration = 0;
     private List<ContactSharedCaseLinkDto> sharedLinks = List.of();
     private boolean sharedLinksLoaded;
@@ -245,7 +255,10 @@ public final class ContactViewController {
         }
 
         initialized = true;
-        if(rootPane!=null)rootPane.sceneProperty().addListener((o,oldScene,newScene)->{if(oldScene!=null&&newScene==null)dispose();});
+        // API navigation owns disposal. Its reconnect gate detaches the scene temporarily.
+        if(rootPane!=null)rootPane.sceneProperty().addListener((o,oldScene,newScene)->{
+            if(oldScene!=null && newScene==null && !workspaceManaged)dispose();
+        });
         if(profileGrid!=null)profileGrid.widthProperty().addListener((o,a,width)->applyResponsiveLayout(width.doubleValue()));
         if(phoneCards!=null)phoneCards.widthProperty().addListener((o,a,width)->configureCardTiles(phoneCards));
         if(emailCards!=null)emailCards.widthProperty().addListener((o,a,width)->configureCardTiles(emailCards));
@@ -465,7 +478,7 @@ public final class ContactViewController {
                     if(createMode)result=contactService.createContactProfile(new ContactServicePort.CreateContactProfileCommand(appState.getShaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     else result=contactService.updateContactProfile(new ContactServicePort.UpdateContactProfileCommand(contactId,currentContact.shaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),p.contactUpdatedAt(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     Platform.runLater(()->{if(disposed)return;saveInFlight=false;dialog.close();if(createMode){if(onContactCreated!=null)onContactCreated.accept(result.profile().contactId());}else{classificationProfile=result.profile();renderClassifications();renderContactPoints();contactDetailService.invalidateContact(contactId,currentContact.shaleClientId());if(runtimeBridge!=null)runtimeBridge.publishEntityUpdated(LiveUpdateEvents.ENTITY_CONTACT,contactId,currentContact.shaleClientId(),appState.getUserId(),null);loadContact();}});
-                }catch(RuntimeException ex){LOG.log(Level.WARNING,"Contact aggregate save failed",ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload");if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save failed and was rolled back. Your values are retained; retrying will not create a duplicate.");status.setVisible(true);status.setManaged(true);});}});
+                }catch(RuntimeException ex){logAggregateSaveFailure(ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&(ex instanceof java.util.ConcurrentModificationException || (ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload")));if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save could not be confirmed. Your values are retained.");status.setVisible(true);status.setManaged(true);});}});
             }catch(IllegalArgumentException ex){status.setText(ex.getMessage());status.setVisible(true);status.setManaged(true);}
         });
         if(!createMode)dialog.getDialogPane().lookupButton(reload).addEventFilter(javafx.event.ActionEvent.ACTION,e->{e.consume();dialog.close();loadContact();});
@@ -473,10 +486,10 @@ public final class ContactViewController {
     }
     static EnhancedTextArea contactNarrativeEditor(String value,String title,int preferredRows){EnhancedTextArea editor=new EnhancedTextArea();editor.setText(safe(value));editor.setEditorTitle(title);editor.setSpellCheckEnabled(true);editor.setExpandable(true);editor.setPrefRowCount(preferredRows);editor.setMaxWidth(Double.MAX_VALUE);return editor;}
     private static Label heading(String text){Label l=new Label(text);l.getStyleClass().add("contact-editor-section-heading");return l;}
-    private static void logAggregateSaveFailure(ContactServicePort.UpdateContactProfileCommand command,RuntimeException failure){
+    private void logAggregateSaveFailure(RuntimeException failure){
         LOG.log(Level.WARNING,String.format(Locale.ROOT,
                 "operation=contact.aggregate-save tenantId=%d contactId=%d actorId=%d exceptionClass=%s",
-                command.shaleClientId(),command.contactId(),command.actorUserId(),failure.getClass().getName()),com.shale.ui.util.SafeDiagnostics.forLogging(failure));
+                appState.getShaleClientId(),contactId,appState.getUserId(),failure.getClass().getName()),com.shale.ui.util.SafeDiagnostics.forLogging(failure));
     }
     private static VBox formField(String label,Node field){Label caption=new Label(label);caption.setLabelFor(field);caption.getStyleClass().add("contact-editor-field-label");VBox box=new VBox(4,caption,field);box.setFillWidth(true);GridPane.setHgrow(box,Priority.ALWAYS);return box;}
     private static ScrollPane sectionScroll(Node node){ScrollPane scroll=new ScrollPane(node);scroll.setFitToWidth(true);scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);scroll.getStyleClass().addAll("contact-editor-section-scroll","entity-editor-scroll");return scroll;}
@@ -660,6 +673,7 @@ public final class ContactViewController {
             return;
         }
         final int generation = ++sharedLinksLoadGeneration;
+        final int requestedPage=sharedPage;
         final int requestedContactId = contactId;
         Integer tenantId = appState == null ? null : appState.getShaleClientId();
         if (caseService == null || tenantId == null || tenantId <= 0 || requestedContactId <= 0) {
@@ -674,7 +688,9 @@ public final class ContactViewController {
         renderSharedLinksLoading();
         dbExec.submit(() -> {
             try {
-                List<ContactSharedCaseLinkDto> loaded = caseService.listCaseLinksSharedWithContact(requestedContactId, tenantId);
+                List<ContactSharedCaseLinkDto> loaded = sharedLoader==null
+                        ? caseService.listCaseLinksSharedWithContact(requestedContactId, tenantId)
+                        : sharedLoader.apply(requestedContactId,requestedPage);
                 List<ContactSharedCaseLinkDto> safe = loaded == null ? List.of() : List.copyOf(loaded);
                 Platform.runLater(() -> {
                     if (generation != sharedLinksLoadGeneration || contactId != requestedContactId) {
@@ -682,7 +698,13 @@ public final class ContactViewController {
                         PerfLog.log("contacts.sharedLinks", "discard", "contactId=" + requestedContactId + " tenantId=" + tenantId + " generation=" + generation + " rows=" + safe.size());
                         return;
                     }
-                    sharedLinks = safe;
+                    sharedMore=sharedLoader!=null && safe.size()>50;
+                    sharedLinks = sharedMore ? safe.subList(0,50) : safe;
+                    if(sharedLoader!=null && sharedLinks.isEmpty() && requestedPage>0) {
+                        sharedPage=0;
+                        loadSharedLinks();
+                        return;
+                    }
                     sharedLinksLoaded = true;
                     renderSharedLinks();
                     LOG.info(() -> "operation=contacts.sharedLinks.success tenantId=" + tenantId + " contactId=" + requestedContactId + " generation=" + generation + " daoResultCount=" + safe.size() + " mappedResultCount=" + sharedLinks.size() + " caseGroupCount=" + sharedLinks.stream().map(ContactSharedCaseLinkDto::caseId).distinct().count() + " elapsedMs=" + (PerfLog.elapsedMs(loadStarted)));
@@ -692,6 +714,11 @@ public final class ContactViewController {
                 Platform.runLater(() -> {
                     if (generation != sharedLinksLoadGeneration || contactId != requestedContactId) {
                         LOG.info(() -> "operation=contacts.sharedLinks.failureStale tenantId=" + tenantId + " contactId=" + requestedContactId + " generation=" + generation);
+                        return;
+                    }
+                    if(ex instanceof com.shale.data.dao.Directory.Changed && requestedPage>0) {
+                        sharedPage=0;
+                        loadSharedLinks();
                         return;
                     }
                     sharedLinks = List.of();
@@ -756,6 +783,15 @@ public final class ContactViewController {
                 group.getChildren().add(card);
             }
             sharedLinksContainer.getChildren().add(group);
+        }
+        if(sharedLoader!=null && (sharedPage>0 || sharedMore)) {
+            var previous=new javafx.scene.control.Button("Previous");
+            var next=new javafx.scene.control.Button("Next");
+            previous.setDisable(sharedPage==0);
+            next.setDisable(!sharedMore);
+            previous.setOnAction(e->{ sharedPage--; loadSharedLinks(); });
+            next.setOnAction(e->{ sharedPage++; loadSharedLinks(); });
+            sharedLinksContainer.getChildren().add(new HBox(8,previous,new Label("Page "+(sharedPage+1)),next));
         }
     }
 
@@ -846,7 +882,7 @@ public final class ContactViewController {
 
     private void refreshContactActions() {
         setVisibleManaged(editButton, canEditContact() && currentContact != null);
-        boolean managementAvailable = appState != null && appState.isAdmin() && contactService != null
+        boolean managementAvailable = (contactDetailService == null || !contactDetailService.remote()) && appState != null && appState.isAdmin() && contactService != null
                 && currentContact != null && currentContact.shaleClientId() > 0
                 && appState.getUserId() != null && appState.getUserId() > 0;
         ControlAvailability.apply(manageClassificationsButton, managementAvailable, e -> openClassificationManagement());

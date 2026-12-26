@@ -25,7 +25,7 @@ final class ContactCreateWorkflowContractTest {
 
     @Test
     void successfulCreateRefreshesWithoutChangingSearchOrFilters() throws Exception {
-        String contacts=Files.readString(Path.of("src/main/java/com/shale/ui/controller/ContactsController.java"));
+        String contacts=Files.readString(Path.of("src/main/java/com/shale/ui/controller/ContactsController.java")).replace("\r\n","\n");
         assertTrue(contacts.contains("id->{\n            loadFirstPage();"));
         assertFalse(contacts.contains("contactsSearchField.clear()"));
         assertFalse(contacts.contains("selectedContactTypes.clear();\n            loadFirstPage()"));

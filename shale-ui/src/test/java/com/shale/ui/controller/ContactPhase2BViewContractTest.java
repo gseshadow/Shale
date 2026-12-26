@@ -17,7 +17,8 @@ final class ContactPhase2BViewContractTest {
 
     @Test void preservesRelatedCasesAndSharedLinksBesideProfileSections() throws Exception {
         String fxml=view();
-        assertTrue(fxml.contains("Contact Information"));
+        assertTrue(fxml.contains("Contact Methods"), "missing contact methods");
+        assertTrue(fxml.contains("Identity"));
         assertTrue(fxml.contains("Classifications"));
         assertTrue(fxml.contains("relatedCasesContainer"));
         assertTrue(fxml.contains("sharedLinksContainer"));
@@ -56,16 +57,16 @@ final class ContactPhase2BViewContractTest {
 
     @Test void aggregateSaveFailuresAreLoggedWithoutPhiAndKeepUserSafeMessages() throws Exception {
         String source=Files.readString(Path.of("src/main/java/com/shale/ui/controller/ContactViewController.java"));
-        String logger=extractMethod(source,"private static void logAggregateSaveFailure(");
+        String logger=extractMethod(source,"private void logAggregateSaveFailure(");
         assertTrue(logger.contains("operation=contact.aggregate-save"));
         assertTrue(logger.contains("tenantId=%d contactId=%d actorId=%d exceptionClass=%s"));
         assertTrue(logger.contains("failure.getClass().getName()"));
-        assertTrue(logger.contains(",failure)"),"logger must retain the underlying exception and stack trace");
+        assertTrue(logger.contains(",com.shale.ui.util.SafeDiagnostics.forLogging(failure))"),"logger must retain the underlying exception and stack trace");
         for(String prohibited:List.of("displayName","structuredName","classification","email","phone","address","rowVer","expectedContactUpdatedAt","sql","command.toString"))
             assertFalse(logger.toLowerCase().contains(prohibited.toLowerCase()),"PHI-safe logger must exclude "+prohibited);
-        assertTrue(source.contains("Save failed and was rolled back. Your values are retained."));
+        assertTrue(source.contains("Save could not be confirmed. Your values are retained."));
         assertTrue(source.contains("Another update occurred. Your values are retained; choose Reload before saving."));
-        assertTrue(source.contains("catch(RuntimeException ex){logAggregateSaveFailure(cmd,ex);"),
+        assertTrue(source.contains("catch(RuntimeException ex){logAggregateSaveFailure(ex);"),
                 "aggregate save exceptions must not be silently swallowed");
     }
 
