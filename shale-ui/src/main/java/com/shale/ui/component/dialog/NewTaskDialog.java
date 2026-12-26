@@ -54,6 +54,14 @@ public final class NewTaskDialog {
             List<TaskPriorityOptionDto> availablePriorities,
             List<CaseTaskService.AssignableUserOption> availableAssignees,
             TaskDueDatePolicy dueDatePolicy) {
+        return showAndWait(owner, availablePriorities, availableAssignees, dueDatePolicy, null);
+    }
+
+    public static Optional<CreateTaskInput> showAndWait(
+            Window owner,
+            List<TaskPriorityOptionDto> availablePriorities,
+            List<CaseTaskService.AssignableUserOption> availableAssignees,
+            TaskDueDatePolicy dueDatePolicy, TaskCommit<CreateTaskInput> commit) {
         Stage stage = AppDialogs.createModalStage(owner, "New Task");
 
         ResultHolder result = new ResultHolder();
@@ -225,7 +233,8 @@ public final class NewTaskDialog {
                     dueAt,
                     selectedPriorityId,
                     selectedAssignedUsers.values().stream().map(CaseTaskService.AssignableUserOption::id).toList());
-            stage.close();
+            if (commit == null) stage.close();
+            else commit.submit(stage, result.value);
         });
         titleField.textProperty().addListener((obs, oldText, newText) ->
                 ControlStyles.setInvalid(titleField, newText == null || newText.trim().isBlank()));

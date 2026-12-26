@@ -71,6 +71,28 @@ class ApiSessionTest {
         assertThrows(ApiSession.Ended.class, client::poll);
     }
 
+    @Test void lostTaskResponseResendsOnlyTheIdenticalCommand() throws Exception {
+        client.login("pilot@example.test", "synthetic");
+        var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        api.createContext("/api/workspace/task-editor/case/11", exchange -> {
+            requests.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            if (requests.size() > 1) {
+                var response = new Gson().toJson(Map.of("taskId", 91)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+            exchange.close();
+        });
+        UUID key = UUID.randomUUID();
+        var command = new com.shale.data.dao.TaskEditor.Command(key,
+                com.shale.data.dao.TaskEditor.Operation.CREATE, null, "Synthetic", null, null,
+                null, null, false, List.of(4), null, null, null);
+        assertEquals(91, client.task(11, true, command).taskId());
+        assertEquals(2, requests.size());
+        assertEquals(requests.getFirst(), requests.getLast());
+        assertTrue(requests.getFirst().contains(key.toString()));
+    }
+
     @Test void forbiddenReadLeavesBearerUsable() throws Exception {
         client.login("pilot@example.test", "synthetic");
         status = 403;

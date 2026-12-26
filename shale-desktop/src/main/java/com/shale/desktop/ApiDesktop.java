@@ -1,5 +1,11 @@
 package com.shale.desktop;
 
+import com.shale.data.dao.TaskEditor;
+import com.shale.data.dao.TaskEditor.*;
+import com.shale.ui.component.dialog.NewTaskDialog;
+import com.shale.ui.component.dialog.TaskDetailDialog;
+import com.shale.ui.component.dialog.TaskDetailDialog.*;
+
 import com.shale.desktop.session.ApiSession;
 import com.shale.core.update.InSessionAutomaticUpdateScheduler;
 import com.shale.core.update.UnattendedUpdateEligibility;
@@ -32,10 +38,10 @@ final class ApiDesktop {
     private final URI origin;
     private final UUID installation;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
-    private ApiSession active;
+    private volatile ApiSession active;
     private ScheduledFuture<?> subscription;
     private LoginController login;
-    private boolean closed;
+    private volatile boolean closed;
     private com.shale.ui.controller.MainController shell;
     private ApiSession.Workspace data;
     private final java.util.Deque<String> history = new java.util.ArrayDeque<>();
@@ -49,7 +55,7 @@ final class ApiDesktop {
     private javafx.scene.Parent dashboardRoot;
     private com.shale.ui.state.AppState state;
     private com.shale.ui.notification.NotificationCenterService center;
-    private boolean updating;
+    private volatile boolean updating;
     private volatile boolean foreground;
     private final ForegroundHumanActivityObserver activity = new ForegroundHumanActivityObserver(java.time.Clock.systemUTC());
     private final SafeWorkDrainCoordinator drain = new SafeWorkDrainCoordinator(ignored -> {});
@@ -199,6 +205,7 @@ final class ApiDesktop {
                     if (active != session || ticket != revision) return;
                     int interval = 10;
                     if (mandatory || next.policy().blocked()) {
+                        dismissEditors();
                         gate(session, mandatory ? "Update required to continue." : next.policy().message());
                     } else {
                         try {
@@ -314,6 +321,20 @@ final class ApiDesktop {
             public void lane(long id, boolean pinned, boolean collapsed) {
                 if (current()) preference(session, s -> s.lane(id, pinned, collapsed));
             }
+            public void task(long id, Boolean complete) {
+                if (current()) openTask(session, id, false, complete);
+            }
+            public void createTask() {
+                if (!current()) return;
+                var choices = data.dashboard().cases().stream().map(c -> c.summary()).toList();
+                if (choices.isEmpty()) { taskError(stage, "No assigned case available."); return; }
+                var labels = choices.stream().map(c -> c.caseName() + " (#" + c.caseId() + ")").toList();
+                var picker = new javafx.scene.control.ChoiceDialog<String>(labels.get(0), labels);
+                picker.initOwner(stage);
+                picker.setTitle("New Task");
+                picker.setHeaderText("Choose an assigned case");
+                picker.showAndWait().ifPresent(name -> openTask(session, choices.get(labels.indexOf(name)).caseId(), true, null));
+            }
             public void unavailable(String feature) {
                 if (current()) new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION,
                         feature + " requires a business service unavailable in this API preview.").show();
@@ -411,6 +432,11 @@ final class ApiDesktop {
                     var row = new javafx.scene.layout.HBox(10, new Label(notice.title()));
                     if (!notice.read()) row.getChildren().add(button("Mark read", "read" + notice.id(),
                             () -> change(s -> s.notification(notice.id(), false))));
+                    if ("Task".equalsIgnoreCase(notice.entityType()) && notice.entityId() != null && notice.entityId() > 0) {
+                        var session = active;
+                        row.getChildren().add(button("Open task", "openTask" + notice.id(),
+                                () -> openTask(session, notice.entityId(), false, null)));
+                    }
                     row.getChildren().add(button("Dismiss", "dismiss" + notice.id(),
                             () -> change(s -> s.notification(notice.id(), true))));
                     box.getChildren().add(row);
@@ -424,10 +450,192 @@ final class ApiDesktop {
         shell.workspacePage(page, subtitle, scroll, !history.isEmpty());
     }
 
+    private void openTask(ApiSession session, long id, boolean create, Boolean complete) {
+        if (active != session || data == null || updating) return;
+        var context = data.context();
+        var dates = data.dashboard().dates();
+        worker.execute(() -> {
+            try {
+                var loaded = session.task(id, create, null).editor();
+                Platform.runLater(() -> {
+                    if (active != session || data == null || updating || closed) return;
+                    new Editor(session, id, create, loaded, context.employee()).open(complete, dates);
+                });
+            } catch (ApiSession.Ended e) {
+                Platform.runLater(() -> end(session));
+            } catch (Exception problem) {
+                Platform.runLater(() -> {
+                    if (active == session) taskError(stage, "Task unavailable. Check access and connection.");
+                });
+            }
+        });
+    }
+
+    private static void taskError(javafx.stage.Window owner, String message) {
+        var alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.WARNING, message);
+        alert.initOwner(owner);
+        alert.show();
+    }
+
+    private void dismissEditors() {
+        for (var window : java.util.List.copyOf(javafx.stage.Window.getWindows())) {
+            if (window instanceof javafx.stage.Stage child && child.getOwner() == stage) child.hide();
+        }
+    }
+
+    private final class Editor {
+        private final ApiSession session;
+        private final long id;
+        private final boolean creating;
+        private final int employee;
+        private volatile TaskEditor view;
+        private Command pending;
+
+        Editor(ApiSession session, long id, boolean creating, TaskEditor view, int employee) {
+            this.session = session;
+            this.id = id;
+            this.creating = creating;
+            this.view = view;
+            this.employee = employee;
+        }
+
+        private java.util.List<AssignedTeamMember> members() {
+            return view.assigned().stream().map(x -> new AssignedTeamMember(x.userId(), x.displayName(), x.color())).toList();
+        }
+
+        private java.util.List<TaskNoteEntry> notes() {
+            return view.notes().stream().map(n -> new TaskNoteEntry(n.id(), n.userId(), n.userDisplayName(),
+                    n.body(), n.createdAt(), n.updatedAt(), n.userId() == employee)).toList();
+        }
+
+        private Command command(Operation op, Integer member, Long note, String body) {
+            return new Command(null, op, view.revision(), null, null, null, null, null, false, null, member, note, body);
+        }
+
+        private boolean sameFields(com.shale.core.dto.TaskDetailDto a, com.shale.core.dto.TaskDetailDto b) {
+            return java.util.Objects.equals(a.title(), b.title()) && java.util.Objects.equals(a.description(), b.description())
+                    && java.util.Objects.equals(a.dueAt(), b.dueAt()) && java.util.Objects.equals(a.statusId(), b.statusId())
+                    && java.util.Objects.equals(a.priorityId(), b.priorityId())
+                    && java.util.Objects.equals(a.completedAt(), b.completedAt());
+        }
+
+        private synchronized void apply(Command draft) {
+            if (session != active || closed || updating) throw new IllegalStateException("Session ended.");
+            if (pending == null) pending = new Command(java.util.UUID.randomUUID(), draft.operation(),
+                    draft.revision(), draft.title(), draft.description(), draft.dueAt(), draft.priorityId(),
+                    draft.statusId(), draft.completed(), draft.assignees(), draft.member(), draft.noteId(), draft.body());
+            if (!new Command(pending.requestId(), draft.operation(), draft.revision(), draft.title(), draft.description(),
+                    draft.dueAt(), draft.priorityId(), draft.statusId(), draft.completed(), draft.assignees(),
+                    draft.member(), draft.noteId(), draft.body()).equals(pending))
+                throw new IllegalStateException("An earlier save is unconfirmed. Retry it or reopen the task.");
+            try (var ignored = drain.saveStarted()) {
+                var result = session.task(id, creating, pending);
+                if (active != session || closed) throw new ApiSession.Ended();
+                pending = null;
+                // Never advance the save revision under a draft if somebody edited its core fields
+                // while a note or assignment response was lost.
+                boolean changed = !creating && result.editor() != null
+                        && switch (draft.operation()) {
+                            case ASSIGN, REMOVE, NOTE, EDIT_NOTE -> !sameFields(view.detail(), result.editor().detail());
+                            default -> false;
+                        };
+                if (!changed) view = result.editor();
+                Platform.runLater(() -> {
+                    if (active != session || updating || closed) return;
+                    subscription.cancel(false);
+                    if (view == null) dismissEditors();
+                    schedule(session, 0);
+                });
+                if (changed) throw new ApiSession.Conflict();
+            } catch (ApiSession.Ended e) {
+                Platform.runLater(() -> end(session));
+                throw new IllegalStateException("Session ended.");
+            } catch (ApiSession.RejectedTask e) {
+                pending = null;
+                throw new IllegalStateException("Change rejected. Check the task, assignees and required fields.");
+            } catch (ApiSession.Conflict e) {
+                throw new IllegalStateException("This task changed or the request already succeeded. Reopen to verify.");
+            } catch (Exception e) {
+                throw new IllegalStateException("Save unconfirmed. Check your connection and retry the same change.");
+            }
+        }
+
+        private void save(javafx.stage.Stage dialog, Command draft) {
+            if (dialog != null) dialog.getScene().getRoot().setDisable(true);
+            worker.execute(() -> {
+                try {
+                    apply(draft);
+                    if (dialog != null) Platform.runLater(dialog::hide);
+                } catch (IllegalStateException failure) {
+                    Platform.runLater(() -> {
+                        if (active != session || closed) return;
+                        if (dialog != null) dialog.getScene().getRoot().setDisable(false);
+                        taskError(dialog == null ? stage : dialog, failure.getMessage());
+                    });
+                }
+            });
+        }
+
+        void open(Boolean complete, java.util.Map<Long, java.util.List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> dates) {
+            if (creating) {
+                NewTaskDialog.showAndWait(stage, view.priorities(), view.choices(), view.policy(),
+                        (dialog, x) -> save(dialog, new Command(null, Operation.CREATE, null, x.title(),
+                                x.description(), x.dueAt(), x.priorityId(), null, false, x.assignedUserIds(), null, null, null)));
+                return;
+            }
+            if (complete != null) {
+                save(null, command(complete ? Operation.COMPLETE : Operation.REOPEN, null, null, null));
+                return;
+            }
+            var x = view.detail();
+            var model = new TaskDetailModel(id, x.caseId(), x.caseName(), x.caseResponsibleAttorney(),
+                    x.caseResponsibleAttorneyColor(), x.caseNonEngagementLetterSent(), x.casePrimaryStatusName(),
+                    x.casePrimaryStatusColor(), x.casePracticeAreaColor(),
+                    com.shale.ui.component.factory.CaseCardFactory.toPresentationDates(
+                            dates.getOrDefault(x.caseId(), java.util.List.of())),
+                    x.title(), x.description(), x.dueAt(), x.statusId(), x.priorityId(), x.createdByDisplayName(),
+                    members(), java.util.List.of(), notes(), x.completedAt() != null);
+            TaskDetailDialog.showAndWait("MY_TASKS", System.nanoTime(), stage, model, view.statuses(), view.priorities(),
+                    ignored -> new CoreTaskHydration(view.detail(), view.statuses(), view.priorities()),
+                    ignored -> view.choices(), ignored -> members(),
+                    ignored -> view.history().stream().map(h -> new TaskActivityEntry(h.title(), h.body(),
+                            h.actorDisplayName(), h.occurredAt())).toList(), ignored -> notes(),
+                    new AssignmentEditor() {
+                        public java.util.List<AssignedTeamMember> addAndReload(int member) {
+                            apply(command(Operation.ASSIGN, member, null, null));
+                            return members();
+                        }
+                        public java.util.List<AssignedTeamMember> removeAndReload(int member) {
+                            apply(command(Operation.REMOVE, member, null, null));
+                            return view == null ? java.util.List.of() : members();
+                        }
+                    }, new NotesEditor() {
+                        public java.util.List<TaskNoteEntry> addAndReload(String body) {
+                            apply(command(Operation.NOTE, null, null, body));
+                            return notes();
+                        }
+                        public java.util.List<TaskNoteEntry> editAndReload(long note, String body) {
+                            apply(command(Operation.EDIT_NOTE, null, note, body));
+                            return notes();
+                        }
+                    }, member -> {
+                        if (member == employee) navigate("Profile");
+                        else taskError(stage, "Team profiles are not available yet.");
+                    }, ignored -> taskError(stage, "Case profiles are not available yet."), view.policy(),
+                    (dialog, result) -> {
+                        var p = result.payload();
+                        save(dialog, result.action() == TaskDetailAction.DELETE ? command(Operation.DELETE, null, null, null)
+                                : new Command(null, Operation.SAVE, view.revision(), p.title(), p.description(),
+                                p.dueAt(), p.priorityId(), p.statusId(), p.completed(), null, null, null, null));
+                    });
+        }
+    }
+
     private void end(ApiSession session) {
         if (active != session) return;
         stopLifecycle();
         active = null;
+        dismissEditors();
         data = null;
         dashboard = null;
         dashboardRoot = null;

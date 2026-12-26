@@ -96,7 +96,7 @@ final class TaskDialogSemanticControlMigrationTest {
         assertTrue(css.contains(".new-task-dialog-action-bar {"));
         int selector = css.indexOf(".new-task-dialog-action-bar {");
         int close = css.indexOf('}', selector);
-        String rule = css.substring(selector, close);
+        String rule = css.substring(selector, close).replaceAll("(?<=\\d)\\.0+(?=[;\\s])", "");
         assertTrue(rule.contains("-fx-background-radius: 0 0 16 16;"));
         assertTrue(rule.contains("-fx-border-radius: 0 0 16 16;"));
     }

@@ -21,6 +21,8 @@ public final class ApiSession implements UiAuthService {
     private final DesktopServerSession tokens = new DesktopServerSession();
     private final DesktopSessionEnrollmentLifecycle lifecycle;
     private final Gson gson = new com.google.gson.GsonBuilder()
+            .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonSerializer<java.time.LocalDateTime>)
+                    (value, type, context) -> new com.google.gson.JsonPrimitive(value.toString()))
             .registerTypeAdapter(java.time.LocalDate.class, (com.google.gson.JsonDeserializer<java.time.LocalDate>)
                     (value, type, context) -> java.time.LocalDate.parse(value.getAsString()))
             .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonDeserializer<java.time.LocalDateTime>)
@@ -37,7 +39,7 @@ public final class ApiSession implements UiAuthService {
     public record Identity(Integer organizationId, boolean admin, boolean attorney) {}
     public record Context(int tenant, int employee, Identity identity, java.util.Map<String,String> preferences,
                           java.util.Set<String> features) {}
-    public record Notice(long id, String title, boolean read, int shaleClientId, int userId, String createdAt, String body) {}
+    public record Notice(long id, String title, boolean read, int shaleClientId, int userId, String createdAt, String body, String entityType, Long entityId) {}
     public record Workspace(Snapshot session, Context context, WorkspacePolicy policy, java.util.List<Notice> notices,
             com.shale.data.dao.DashboardSnapshot dashboard) {}
     public record BoardQuery(boolean created, boolean descending, boolean completed) {}
@@ -171,9 +173,16 @@ public final class ApiSession implements UiAuthService {
         if (query == null) query = new BoardQuery(false,
                 "Due Date (Latest)".equals(context.preferences().get("my_shale_tasks.task_sort")),
                 Boolean.parseBoolean(context.preferences().get("my_shale_tasks.show_completed")));
-        var board = gson.fromJson(request("/api/workspace/dashboard?today=" + java.time.LocalDate.now()
+        var board = gson.fromJson(request("/api/workspace/dashboard?paged=true&today=" + java.time.LocalDate.now()
                 + "&created=" + query.created() + "&descending=" + query.descending()
                 + "&completed=" + query.completed(), false), com.shale.data.dao.DashboardSnapshot.class);
+        if (board.taskCount() < board.tasks().size() || board.taskCount() > 5000) throw new IOException();
+        while (board.tasks().size() < board.taskCount()) {
+            var page = request("/api/workspace/dashboard/tasks?offset=" + board.tasks().size()
+                    + "&created=" + query.created() + "&descending=" + query.descending()
+                    + "&completed=" + query.completed(), false);
+            board = board.append(gson.fromJson(page, com.shale.data.dao.DashboardSnapshot.Page.class));
+        }
         if (board.employee() != current.userId() || board.tenant() != current.shaleClientId()
                 || board.tasks().stream().anyMatch(row -> row.shaleClientId() != current.shaleClientId())
                 || board.cases().stream().anyMatch(row -> row.summary().shaleClientId() != current.shaleClientId()))
@@ -238,7 +247,16 @@ public final class ApiSession implements UiAuthService {
                 .header("Authorization", "Bearer " + bearer);
         if (post) builder.header("Content-Type", "application/json").POST(body == null
                 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(gson.toJson(body)));
-        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        var outgoing = builder.build();
+        HttpResponse<String> response;
+        try {
+            response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException transport) {
+            // Only this contract has a durable server receipt. Resend the identical body once.
+            if (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null)
+                throw transport;
+            response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+        }
         if (response.statusCode() == 401 && response.headers().firstValue("X-Shale-Session-State")
                 .filter("security-revoked"::equals).isPresent()) throw new Ended();
         if (response.statusCode() == 401 && !path.startsWith("/api/auth/")) throw new Denied();
@@ -260,6 +278,9 @@ public final class ApiSession implements UiAuthService {
             instance = 0;
             throw new IOException();
         }
+        if (path.startsWith("/api/workspace/task-editor/")
+                && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
+        if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
         if (response.statusCode() == 413) throw new BoardTooLarge();
         if (response.statusCode() == 403) throw new Denied();
         if (response.statusCode() == 401) {
@@ -274,6 +295,23 @@ public final class ApiSession implements UiAuthService {
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
         }
         return gson.fromJson(response.body(), JsonObject.class);
+    }
+
+    public static final class Conflict extends IOException {}
+    public static final class RejectedTask extends IOException {}
+
+    public synchronized com.shale.data.dao.TaskEditor.Result task(long id, boolean create,
+            com.shale.data.dao.TaskEditor.Command command) throws Exception {
+        var actor = verifyOwner();
+        var raw = send("/api/workspace/task-editor/" + (create ? "case/" : "") + id, command != null, command);
+        var result = gson.fromJson(raw, com.shale.data.dao.TaskEditor.Result.class);
+        if (result == null || !create && result.taskId() != id
+                || result.editor() != null && (create && result.editor().caseId() != id
+                || result.editor().detail() != null && (result.editor().detail().shaleClientId() != actor.shaleClientId()
+                || result.editor().detail().id() != result.taskId()))) throw new Ended();
+        var confirmed = profile();
+        if (actor.userId() != confirmed.userId() || actor.shaleClientId() != confirmed.shaleClientId()) throw new Ended();
+        return result;
     }
 
     private void endInstance() {

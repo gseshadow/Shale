@@ -23,15 +23,19 @@ One GET /api/workspace/dashboard returns both boards, scoped lookups, case dates
 
 ## Screen tracker
 
+The [P4B task evidence](p4b.md) supersedes the original task and notification rows. Other screen boundaries remain as below.
+
 Read and write columns describe the connected desktop route. Existing server handlers alone do not imply screen coverage. Closed means an unavailable destination in this preview.
 
 | Screen | API reads | API writes | SQL still required in legacy code | Navigation | Application evidence |
 |---|---|---|---|---|---|
 | Login and workspace | session, policy, context | register, heartbeat, end, renew, logout | legacy startup | open | Windows P4A |
 | My Shale overview | counts, radar, dates, recent activity | preferences | underlying detail screens | open | populated and empty |
-| My Tasks | assigned, created, filters, assignees | display and lane preferences | details, notes, edit, complete, reopen, assignment, audit | board only | search, sort control, completed toggle |
+| My Tasks | assigned, created, filters, assignees, paged projections | display and lane preferences, completion and reopening | legacy board | open | Windows including 1,007 rows |
+| Task editor | detail, history, notes, members, lookups, policy | create, edit, status, priority, due, assignment, notes, delete | legacy case controller and calendar paths | dashboard and task notifications | JavaFX and API, see P4B |
+| Case Tasks tab | legacy API list exists | shared editor supports authorized task IDs | case workspace and profile initialization | closed pending P4C | pending |
 | My Cases | assigned cards and summaries | none | case view and actions | board only | assigned card |
-| Notifications | page, badge | read and dismiss | related entity targets | open | P3 center, P4A board |
+| Notifications | page, badge | read and dismiss | non-task entity targets | open including task links | P3 center, P4A board, task link static only |
 | My profile | self and organization | none | team, full edits | self only | P3 context |
 | Settings | appearance and task defaults | theme and task defaults | other preferences and dictionary | partial | both themes |
 | Calendar | upcoming event projection | none | full schedule and event editing | widget only | fixture comparison |

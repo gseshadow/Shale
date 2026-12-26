@@ -234,6 +234,8 @@ public final class MyShaleController {
         void request(boolean created, boolean descending, boolean completed);
         void lane(long id, boolean pinned, boolean collapsed);
         void unavailable(String feature);
+        void task(long id, Boolean complete);
+        void createTask();
     }
 
     /** Inject before FXMLLoader.initialize so selection listeners restore the same employee settings. */
@@ -243,7 +245,7 @@ public final class MyShaleController {
                 id -> actions.unavailable("Case details"), employee, null);
         api = actions;
         userPreferencesService = actions;
-        onOpenTask = id -> actions.unavailable("Task details");
+        onOpenTask = id -> actions.task(id, null);
     }
 
     public void acceptDashboard(com.shale.data.dao.DashboardSnapshot value) {
@@ -543,7 +545,15 @@ public final class MyShaleController {
 				}
 			});
 		}
-		if (myTasksShowCompletedButton != null) {
+		if (api != null && myTasksShowCompletedButton != null
+                && myTasksShowCompletedButton.getParent() instanceof javafx.scene.layout.Pane toolbar) {
+            Button add = new Button("New Task");
+            add.setId("newDashboardTask");
+            ControlStyles.apply(add, ControlStyles.Purpose.SECONDARY);
+            add.setOnAction(event -> api.createTask());
+            toolbar.getChildren().add(add);
+        }
+        if (myTasksShowCompletedButton != null) {
 			showCompletedMyTasks = restoreMyTasksShowCompletedPreference();
 			myTasksShowCompletedButton.setOnAction(e ->
 			{
@@ -1613,7 +1623,28 @@ public final class MyShaleController {
 				Math.min(TASKS_SINGLE_LANE_MAX_WIDTH, viewportWidth));
 	}
 
-	private void renderMyTasksGrid(List<CaseTaskListItemDto> filteredTasks) {
+    // Limit JavaFX node creation, never the rows used by filters, badges or lane totals.
+    private void renderTaskPage(javafx.scene.layout.Pane pane, List<CaseTaskListItemDto> tasks, int start,
+                                Consumer<CaseTaskListItemDto> render) {
+        pane.getChildren().clear();
+        int end = api == null ? tasks.size() : Math.min(start + 32, tasks.size());
+        if (api != null && tasks.size() > 32) {
+            Button previous = new Button("Previous");
+            Button next = new Button("Next");
+            ControlStyles.apply(previous, ControlStyles.Purpose.SECONDARY);
+            ControlStyles.apply(next, ControlStyles.Purpose.SECONDARY);
+            previous.setDisable(start == 0);
+            next.setDisable(end == tasks.size());
+            previous.setOnAction(event -> renderTaskPage(pane, tasks, start - 32, render));
+            next.setOnAction(event -> renderTaskPage(pane, tasks, end, render));
+            var controls = new HBox(8, previous, new Label((start + 1) + "–" + end + " of " + tasks.size()), next);
+            controls.setAlignment(Pos.CENTER_LEFT);
+            pane.getChildren().add(controls);
+        }
+        tasks.subList(start, end).forEach(render);
+    }
+
+    private void renderMyTasksGrid(List<CaseTaskListItemDto> filteredTasks) {
 		FlowPane grid = ensureMyTasksGrid();
 		grid.getChildren().clear();
 		myTasksScroll.setFitToHeight(false);
@@ -1623,7 +1654,7 @@ public final class MyShaleController {
 		if (myTasksScroll.getContent() != grid) {
 			myTasksScroll.setContent(grid);
 		}
-		for (CaseTaskListItemDto task : filteredTasks) {
+		renderTaskPage(grid, filteredTasks, 0, task -> {
 			TaskCardFactory.TaskCardModel model = new TaskCardFactory.TaskCardModel(
 					task.id(),
 					task.caseId(),
@@ -1650,7 +1681,7 @@ public final class MyShaleController {
 			taskCard.setPrefWidth(TASKS_CASE_COLUMN_PREF_WIDTH);
 			taskCard.setMaxWidth(TASKS_CASE_COLUMN_PREF_WIDTH);
 			grid.getChildren().add(taskCard);
-		}
+		});
 	}
 
 	private FlowPane ensureMyTasksGrid() {
@@ -3599,7 +3630,7 @@ public final class MyShaleController {
 			taskCards.getChildren().add(emptyLabel);
 			return taskCards;
 		}
-		for (CaseTaskListItemDto task : tasksInLane) {
+		renderTaskPage(taskCards, tasksInLane, 0, task -> {
 			TaskCardFactory.TaskCardModel model = new TaskCardFactory.TaskCardModel(
 					task.id(),
 					task.caseId(),
@@ -3625,7 +3656,7 @@ public final class MyShaleController {
 			} else {
 				taskCards.getChildren().add(taskCardFactory.create(model, TaskCardFactory.Variant.COMPACT, true));
 			}
-		}
+		});
 		return taskCards;
 	}
 
@@ -3963,7 +3994,11 @@ public final class MyShaleController {
 	}
 
 	private void onToggleMyTaskComplete(Long taskId) {
-        if (api != null) { api.unavailable("Task completion"); renderMyTasks(); return; }
+        if (api != null) {
+            findMyTaskById(taskId).ifPresent(row -> api.task(taskId, row.completedAt() == null));
+            renderMyTasks();
+            return;
+        }
 		if (taskId == null || taskId <= 0 || caseTaskService == null || appState == null) {
 			return;
 		}
