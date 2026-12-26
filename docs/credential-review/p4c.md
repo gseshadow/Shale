@@ -18,7 +18,7 @@ SceneManager opens case.fxml with CaseController and the original section bar, h
 | Parties, Team | assignment roles, contact and organization presentations, team picker and membership replacement | summary only until party, directory and role contracts migrate |
 | Updates, Timeline | newest 25, search, actor, paging, deleted visibility, restore, mentions, task history | separate author and moderator decisions |
 | Calendar, Links | case feed, reminders, related profiles, primary link, sharing | full editors and external launches require separate integration |
-| Requests, Materials | requester, contact, inventory, locations, custody, request and item history | existing item HTTP port still needs authorized parent context |
+| Requests, Materials | requester, contact, inventory, locations, custody, request and item history | P4G binds authenticated parent context and request operations, see the deployment register below |
 | Details, administration | broad detail snapshot, field confirmation, layout, definition management, case deletion and documents | retain original editor and elevated checks off this path |
 
 Existing ApiReadController exposes case detail, core, status, assignment and task operations. MinimizedCaseReadController offers v2 assigned/search and overview. Neither supplies the full desktop projection with an active case relationship guard. Reuse server CaseServiceAdapter, scoped DAOs and P4B task operations. Do not infer case membership from tenant or task alone. The known firm-wide exception is administrator. The legacy tenant-wide search is not an explicit role grant.
@@ -148,6 +148,10 @@ The original case.fxml and CaseController host the document. My Shale and the ta
 Limits apply to the collection sizes checked by the controller. More than 1,500 tasks fails closed. Rendering pages do not reduce transfer size. Some DAO lists are materialized before checking size, assignees are batched but lack a separate size cap, and large documents refresh in full. Implement cursor paging and a cheap scoped change check before rollout. Confirm the read audit volume under realistic use.
 
 ## Outstanding 1.1.140 database deployment register
+
+### P4G Materials and Material Requests
+
+Verify the [Materials deployment prerequisites](../case-materials-deployment.md), including request migrations, inventory trigger, trusted constraints, location and custody policies, tenant/creator receipt-token uniqueness and runtime grants. Check the configured request methods, active types and fulfillment statuses per tenant. Require P4D DirectoryReceipts, write fencing and audit permissions. No new migration, direct custody-event writes, desktop grants or credentials. Deploy compatible API before desktop. Rehearse [P4G](p4g.md) on isolated fixtures. Drain writes before restoring a compatible pair and preserve receipt tokens, request receipts, history and audit.
 
 ### P4F Case Updates and Timeline
 
