@@ -279,6 +279,11 @@ public final class ApiSession implements UiAuthService {
         return gson.fromJson(result,com.shale.data.dao.SuggestionDao.Result.class);
     }
 
+    synchronized <T> T inventory(String path,Object body,Class<T> type) throws Exception {
+        var raw=send("/api/"+path,body!=null,body);
+        return type==Void.class ? null : gson.fromJson(raw.get("result"),type);
+    }
+
     private JsonObject send(String path, boolean post, Object body) throws Exception {
         return send(path,post,body,null);
     }
@@ -308,6 +313,7 @@ public final class ApiSession implements UiAuthService {
         } catch (IOException transport) {
             // Retry only contracts with durable receipts, preserving the exact request.
             if (!path.matches("/api/workspace/directory/(contacts|organizations)/(save|edit|create|remove|restore|organization)/[0-9a-f-]{36}")
+                    && !path.matches("/api/workspace/directory/requests/[0-9]+/(create|edit|delete|note|source)/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/activity/(add|edit|delete)/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/participants/(party|team|primary|restore|contact|lookup|role(/(REMOVE|RESTORE|RESET))?)/[0-9a-f-]{36}")
                     && (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null))
@@ -368,6 +374,11 @@ public final class ApiSession implements UiAuthService {
             // Older APIs expose only the cursor. Bound the server hint for load and revocation latency.
             long hint = response.headers().firstValueAsLong("Shale-Notification-Poll-Seconds").orElse(10);
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
+        }
+        if(path.startsWith("/api/cases/") && path.contains("/materials/") || path.startsWith("/api/admin/material-locations")) {
+            var wrapped=new JsonObject();
+            wrapped.add("result",com.google.gson.JsonParser.parseString(response.body()));
+            return wrapped;
         }
         return gson.fromJson(response.body(), JsonObject.class);
     }

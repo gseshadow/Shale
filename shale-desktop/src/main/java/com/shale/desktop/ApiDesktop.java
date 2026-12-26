@@ -457,6 +457,8 @@ final class ApiDesktop {
                                 controller.attachParticipants(bridge);
                                 controller.attachActivity(bridge);
                                 controller.initProfile(value, state, this);
+                                controller.attachMaterials(new com.shale.desktop.session.MaterialInventoryClient(
+                                    session,this::current,()->end(session)),bridge.materials(value.id()));
                                 controller.setOnOpenContact(contact -> { if(current())navigate("Contact "+contact); });
                                 controller.setOnOpenOrganization(org -> { if(current())navigate("Organization "+org); });
                             } else if (tasks) controller.acceptTasks(batch);
@@ -1086,6 +1088,23 @@ final class ApiDesktop {
                         if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
                     });
                     box.getChildren().addAll(row, permissions);
+                    var materialSettings = new DirectoryClient(session,() -> session == active && "Settings".equals(page),
+                            () -> end(session),0,ignored -> {}).materials(0);
+                    for (String title : java.util.List.of("Storage Locations","Request Definitions")) {
+                        var management = new com.shale.ui.component.SettingsManagementRow();
+                        management.setTitle(title);
+                        management.setActionText("Manage");
+                        management.setOnAction(event -> {
+                            if(session!=active) return;
+                            if(title.equals("Storage Locations")) {
+                                var items=new com.shale.desktop.session.MaterialInventoryClient(session,
+                                        () -> session == active && "Settings".equals(page),()->end(session));
+                                new com.shale.ui.controller.MaterialLocationSettings(items,context.tenant(),context.employee()).open(stage);
+                            } else new com.shale.ui.controller.RequestDefinitionManagementLauncher(materialSettings,worker)
+                                    .open(stage,context.tenant(),context.employee(),ignored -> {});
+                        });
+                        box.getChildren().add(management);
+                    }
                     var participantService = new DirectoryClient(session,
                             () -> session == active && "Settings".equals(page), () -> end(session),0,ignored -> {})
                             .participantService();

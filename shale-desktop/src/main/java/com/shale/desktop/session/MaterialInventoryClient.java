@@ -33,7 +33,32 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
         this.session=session;
     }
 
+    private ApiSession workspace;
+    private Runnable ended;
+    private java.util.function.BooleanSupplier current;
+
+    public MaterialInventoryClient(ApiSession workspace,java.util.function.BooleanSupplier current,Runnable ended){
+        this.base=null;
+        this.session=null;
+        this.workspace=workspace;
+        this.current=current;
+        this.ended=ended;
+    }
+
     private <T> T call(String path,Object body,Class<T> type){
+        if(workspace!=null) {
+            if(!current.getAsBoolean()) throw new IllegalStateException("Document closed.");
+            try {
+                var value=workspace.inventory(path,body,type);
+                if(!current.getAsBoolean()) throw new IllegalStateException("Document closed.");
+                return value;
+            } catch(ApiSession.Ended revoked) {
+                javafx.application.Platform.runLater(ended);
+                throw new SecurityException("Session ended.");
+            } catch(Exception failure) {
+                throw new IllegalStateException("Material operation could not be confirmed. Refresh before retrying.");
+            }
+        }
         return session.request(()->callAuthorized(path,body,type));
     }
 

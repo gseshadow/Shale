@@ -17,15 +17,15 @@ import java.util.concurrent.*;
 import java.util.function.*;
 import static com.shale.ui.controller.MaterialsUi.*;
 
-final class MaterialLocationSettings extends MaterialWindows {
+public final class MaterialLocationSettings extends MaterialWindows {
     private final VBox cards=new VBox(8);
     private int offset;
     private final Button previous=btn("Previous",()->page(-100));
     private final Button next=btn("Next",()->page(100));
 
-    MaterialLocationSettings(MaterialItemServicePort api,int tenant,int actor){super(api,tenant,actor);}
+    public MaterialLocationSettings(MaterialItemServicePort api,int tenant,int actor){super(api,tenant,actor);}
 
-    void open(Window owner){
+    public void open(Window owner){
         Stage stage=AppDialogs.createModalStage(owner,"Storage Locations");
         root.getChildren().setAll(row(main("Add Location",()->edit(null)),btn("Refresh",this::refresh)),
             message,scroll(cards),row(previous,next,btn("Close",stage::close)));

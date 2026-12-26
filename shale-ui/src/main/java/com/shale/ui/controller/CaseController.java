@@ -936,6 +936,8 @@ public class CaseController {
 
     public void disposeApiParticipants() {
         if (participantRemote == null) return;
+        clearInventory();
+        resetMaterialRequestsState();
         participationLoad++;
         timelineGeneration++;
         resetCaseUpdatesWorkspace();
@@ -1818,7 +1820,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline", "Materials", "Requests").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -2628,7 +2630,7 @@ public class CaseController {
         attachCaseUpdatesPane(CaseUpdatesPlacement.RIGHT);
         activateCaseSectionRoot(caseMaterialsTabPane);
         setPaneVisible(tasksPanel,false);
-        var api = runtimeBridge == null ? null : runtimeBridge.materials().orElse(null);
+        var api = remoteInventory!=null ? remoteInventory : runtimeBridge == null ? null : runtimeBridge.materials().orElse(null);
         if (api == null || appState == null || caseId == null || materialRequestService == null) {
             caseMaterialsContentHost.getChildren().setAll(new Label("Connect to the Shale server to use Materials."));
             return;
@@ -2663,9 +2665,17 @@ public class CaseController {
         inventory.openOrganization=onOpenOrganization;
     }
 
+    private com.shale.core.service.MaterialItemServicePort remoteInventory;
+
+    public void attachMaterials(com.shale.core.service.MaterialItemServicePort items,
+                                com.shale.data.dao.MaterialWorkspace requests) {
+        remoteInventory=items;
+        setMaterialRequestService(requests);
+    }
+
     private void showRequestsTab() {
-        if(runtimeBridge!=null && materialRequestService!=null && caseId!=null && appState!=null){
-            runtimeBridge.materials().ifPresent(api->{
+        if((remoteInventory!=null || runtimeBridge!=null) && materialRequestService!=null && caseId!=null && appState!=null){
+            (remoteInventory!=null ? java.util.Optional.of(remoteInventory) : runtimeBridge.materials()).ifPresent(api->{
                 configureInventory(api);
                 inventory.ownerOverride=this::caseRequestsOwner;
                 inventory.afterReceipt=caseMaterialRequestsTabController::refresh;

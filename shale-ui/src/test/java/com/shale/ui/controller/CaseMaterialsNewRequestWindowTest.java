@@ -74,6 +74,7 @@ class CaseMaterialsNewRequestWindowTest {
         String caseController = Files.readString(CASE_CONTROLLER);
         assertTrue(body.contains("loadNewRequestUsers(requestedBy,assignedTo,stage,loading,validate)"));
         assertTrue(loader.contains("caseTaskService.loadAssignableUsers(tid)"));
+        assertEquals(1,count(loader,"remote.employees(cid())"));
         assertEquals(1, count(loader, "loadAssignableUsers(tid)"));
         assertTrue(loader.contains("ex.submit"));
         assertTrue(loader.contains("if(Platform.isFxApplicationThread())"));

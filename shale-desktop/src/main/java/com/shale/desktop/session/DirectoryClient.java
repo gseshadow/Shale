@@ -1,5 +1,6 @@
 package com.shale.desktop.session;
 
+import com.shale.core.dto.*;
 import com.shale.core.model.Organization;
 import com.shale.core.service.*;
 import com.shale.core.service.ContactServicePort.*;
@@ -110,7 +111,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     }
 
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -130,6 +131,156 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             pending.remove(key);
             throw rejected;
         }
+    }
+
+
+    // A failed follow-up read must retain the same durable request on retry.
+    private synchronized <T> T materialSave(String route,Object command,IntFunction<T> read) {
+        int id=save(route,command);
+        T value=read.apply(id);
+        confirmed(route,0);
+        return value;
+    }
+
+    public MaterialWorkspace materials(long owner) {
+        return new MaterialWorkspace() {
+
+            public List<MaterialTypeDto> listMaterialTypesForAdministration(int tenant,int actor) {
+                record Page(List<MaterialTypeDto> rows) {}
+                return request("requests/settings/listMaterialTypesForAdministration",null,Page.class).rows();
+            }
+
+            public MaterialTypeDto createMaterialType(MaterialTypeCommand q) {
+                return materialSave("requests/settings/createMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public MaterialTypeDto updateMaterialType(MaterialTypeCommand q) {
+                return materialSave("requests/settings/updateMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public MaterialTypeDto setMaterialTypeActive(SetLookupActiveCommand q) {
+                return materialSave("requests/settings/setMaterialTypeActive",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public void resetMaterialTypeOverride(ResetLookupOverrideCommand q) {
+                materialSave("requests/settings/resetMaterialTypeOverride",q,id -> id);
+            }
+
+            public List<RequestMethodDto> listRequestMethodsForAdministration(int tenant,int actor) {
+                record Page(List<RequestMethodDto> rows) {}
+                return request("requests/settings/listRequestMethodsForAdministration",null,Page.class).rows();
+            }
+
+            public RequestMethodDto createRequestMethod(RequestMethodCommand q) {
+                return materialSave("requests/settings/createRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public RequestMethodDto updateRequestMethod(RequestMethodCommand q) {
+                return materialSave("requests/settings/updateRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public RequestMethodDto setRequestMethodActive(SetLookupActiveCommand q) {
+                return materialSave("requests/settings/setRequestMethodActive",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public void resetRequestMethodOverride(ResetLookupOverrideCommand q) {
+                materialSave("requests/settings/resetRequestMethodOverride",q,id -> id);
+            }
+
+            public List<RequestStatusDto> listRequestStatusesForAdministration(int tenant,int actor) {
+                record Page(List<RequestStatusDto> rows) {}
+                return request("requests/settings/listRequestStatusesForAdministration",null,Page.class).rows();
+            }
+
+            public RequestStatusDto createRequestStatus(RequestStatusCommand q) {
+                return materialSave("requests/settings/createRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public RequestStatusDto updateRequestStatus(RequestStatusCommand q) {
+                return materialSave("requests/settings/updateRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public RequestStatusDto setRequestStatusActive(SetLookupActiveCommand q) {
+                return materialSave("requests/settings/setRequestStatusActive",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+            }
+
+            public void resetRequestStatusOverride(ResetLookupOverrideCommand q) {
+                materialSave("requests/settings/resetRequestStatusOverride",q,id -> id);
+            }
+            private String path(long id) {
+                if(id!=owner) throw new IllegalArgumentException();
+                return "requests/"+id+"/";
+            }
+            public Choices choices(long id) { return request(path(id)+"choices",null,Choices.class); }
+            public int source(long id,Source q) { return materialSave(path(id)+"source",q,idValue -> idValue); }
+            public Optional<MaterialRequestDetailDto> getMaterialRequest(long id,long item,int tenant,int actor) {
+                return Optional.of(request(path(id)+"detail/"+item,null,MaterialRequestDetailDto.class));
+            }
+            public List<MaterialRequestSummaryDto> listMaterialRequests(long id,int tenant) {
+                return listMaterialRequests(id,tenant,false);
+            }
+
+            public List<TaskWorkflow.AssignableUserOption> employees(long id) {
+                record Page(List<TaskWorkflow.AssignableUserOption> rows) {}
+                return request(path(id)+"employees",null,Page.class).rows();
+            }
+
+            public List<CaseLinkDto> links(long id) {
+                record Page(List<CaseLinkDto> rows) {}
+                return request(path(id)+"links",null,Page.class).rows();
+            }
+
+            public List<MaterialTypeDto> listEffectiveMaterialTypes(int tenant) {
+                record Page(List<MaterialTypeDto> rows) {}
+                return request(path(owner)+"listEffectiveMaterialTypes",null,Page.class).rows();
+            }
+
+            public List<RequestMethodDto> listEffectiveRequestMethods(int tenant) {
+                record Page(List<RequestMethodDto> rows) {}
+                return request(path(owner)+"listEffectiveRequestMethods",null,Page.class).rows();
+            }
+
+            public List<RequestStatusDto> listEffectiveRequestStatuses(int tenant) {
+                record Page(List<RequestStatusDto> rows) {}
+                return request(path(owner)+"listEffectiveRequestStatuses",null,Page.class).rows();
+            }
+
+            public List<MaterialRequestSummaryDto> listMaterialRequests(long id,int tenant,boolean deleted) {
+                record Page(List<MaterialRequestSummaryDto> rows) {}
+                return request(path(id)+"listMaterialRequests/"+deleted,null,Page.class).rows();
+            }
+
+            public List<MaterialRequestUpdateDto> listUpdates(long id,long item,int tenant,int actor) {
+                record Page(List<MaterialRequestUpdateDto> rows) {}
+                return request(path(id)+"listUpdates/"+item,null,Page.class).rows();
+            }
+
+            public List<MaterialRequestFollowUpDto> listFollowUps(long id,long item,int tenant,int actor) {
+                record Page(List<MaterialRequestFollowUpDto> rows) {}
+                return request(path(id)+"listFollowUps/"+item,null,Page.class).rows();
+            }
+
+            public List<MaterialRequestStatusHistoryDto> listStatusHistory(long id,List<Long> ids,int tenant) {
+                record Page(List<MaterialRequestStatusHistoryDto> rows) {}
+                return request(path(id)+"listStatusHistory",ids,Page.class).rows();
+            }
+
+            public MaterialRequestDetailDto createMaterialRequest(CreateMaterialRequestCommand q) {
+                return materialSave(path(q.caseId())+"create",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
+            }
+
+            public MaterialRequestDetailDto updateMaterialRequest(UpdateMaterialRequestCommand q) {
+                return materialSave(path(q.caseId())+"edit",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
+            }
+
+            public void deleteMaterialRequest(DeleteMaterialRequestCommand q) {
+                materialSave(path(q.caseId())+"delete",q,id -> id);
+            }
+
+            public MaterialRequestUpdateDto addNote(AddMaterialRequestNoteCommand q) {
+                return materialSave(path(q.caseId())+"note",q,result -> listUpdates(owner,q.materialRequestId(),0,0).stream().filter(row->row.id()==result).findFirst().orElseThrow());
+            }
+        };
     }
 
     private synchronized void confirmed(String route,long id) {
