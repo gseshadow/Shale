@@ -921,6 +921,12 @@ public class CaseController {
         setOnOpenTask(id -> api.task(id, null));
         setOnOpenOrganization(id -> api.unavailable("Organization"));
         setOnOpenPracticeArea(id -> api.unavailable("Practice area details"));
+        caseUpdatesComposerArea.setDisable(true);
+        caseUpdatesSearchField.setDisable(true);
+        caseUpdatesPane.setAccessibleHelp("Latest 25 updates. Editing is unavailable in API-only mode.");
+        caseTaskActivityPane.getStyleClass().setAll("case-main-surface");
+        if (caseTaskActivityPane.getChildren().get(0) instanceof Label heading)
+            heading.setStyle("-fx-font-weight: bold;");
         for (String id : List.of("editButton","editOverviewButton","generateSummaryMenuButton","deleteCaseButton",
                 "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton",
                 "changeResponsibleAttorneyButton","changePrimaryLegalAssistantButton","editPartiesButton","btnEditTeam",
@@ -956,6 +962,9 @@ public class CaseController {
         overviewPrimaryLinkStale = false;
         renderOverviewPrimaryLinkState();
         renderCaseUpdates(value.updates());
+        generateSummaryMenuButton.setDisable(true);
+        submitCaseUpdateButton.setDisable(true);
+        viewAllCaseUpdatesButton.setDisable(true);
         renderCaseTaskActivity(value.activity());
         if (value.tasksLoaded()) {
             caseTasks = value.tasks();
@@ -1236,7 +1245,8 @@ public class CaseController {
 			ControlStyles.apply(caseTasksShowCompletedButton, ControlStyles.Purpose.SECONDARY, ControlStyles.Size.STANDARD);
 			caseTasksShowCompletedButton.setOnAction(e ->
 			{
-				showCompletedCaseTasks = !showCompletedCaseTasks;
+				taskOffset = 0;
+                showCompletedCaseTasks = !showCompletedCaseTasks;
 				updateCaseTaskCompletionToggleLabel();
 				renderTasksSection();
 			});
@@ -1429,7 +1439,7 @@ public class CaseController {
 
 	private void setSummaryGenerationBusy(boolean busy, String message) {
 		if (generateSummaryMenuButton != null) {
-			generateSummaryMenuButton.setDisable(busy);
+			generateSummaryMenuButton.setDisable(api != null || busy);
 		}
 		if (summaryGenerationStatusLabel != null) {
 			boolean show = busy && message != null && !message.isBlank();
@@ -3389,7 +3399,11 @@ public class CaseController {
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
-		if (api != null) { api.refresh(); return; }
+		if (api != null) {
+            setUpdatesPaneVisible(false);
+            api.refresh();
+            return;
+        }
         if (shouldReloadTasksForTabOpen()) {
 			loadCaseTasksAsync();
 		}
@@ -5068,10 +5082,11 @@ public class CaseController {
 		VBox card = new VBox(content);
 		card.setPadding(new Insets(10, 12, 10, 12));
 		card.getStyleClass().addAll("secondary-panel", "shale-entity-card", "shale-entity-card-embedded");
-		return card;
-	}
+        if (api != null) card.getStyleClass().setAll("case-main-surface");
+        return card;
+    }
 
-	private void refreshLastUpdatedLabelAsync() {
+    private void refreshLastUpdatedLabelAsync() {
 		if (caseDao == null || caseId == null)
 			return;
 		final long activeCaseId = caseId.longValue();

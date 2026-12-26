@@ -344,6 +344,7 @@ final class ApiDesktop {
         void failed(long ticket, long route) {
             if (!current() || ticket != request || route != navigation) return;
             documents.remove(key);
+            dismissEditors();
             shell.workspacePage(key, "", new Label("Case unavailable. Check access and connection."), true);
         }
     }
