@@ -613,6 +613,7 @@ final class ApiDesktop {
                 case "contact" -> {
                     com.shale.ui.controller.ContactViewController c=loader.getController();
                     releaseDirectory=c::dispose;
+                    c.manageWorkspaceLifecycle();
                     c.setWorkGate(drain::tryStart);
                     c.setContactService(client.contacts());
                     c.bindSharedLinks(client::sharedLinks);

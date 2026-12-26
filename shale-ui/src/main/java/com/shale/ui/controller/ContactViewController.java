@@ -139,6 +139,9 @@ public final class ContactViewController {
         sharedLoader=loader;
     }
 
+    private boolean workspaceManaged;
+    public void manageWorkspaceLifecycle() { workspaceManaged=true; }
+
     private int sharedLinksLoadGeneration = 0;
     private List<ContactSharedCaseLinkDto> sharedLinks = List.of();
     private boolean sharedLinksLoaded;
@@ -252,7 +255,10 @@ public final class ContactViewController {
         }
 
         initialized = true;
-        if(rootPane!=null)rootPane.sceneProperty().addListener((o,oldScene,newScene)->{if(oldScene!=null&&newScene==null)dispose();});
+        // API navigation owns disposal. Its reconnect gate detaches the scene temporarily.
+        if(rootPane!=null)rootPane.sceneProperty().addListener((o,oldScene,newScene)->{
+            if(oldScene!=null && newScene==null && !workspaceManaged)dispose();
+        });
         if(profileGrid!=null)profileGrid.widthProperty().addListener((o,a,width)->applyResponsiveLayout(width.doubleValue()));
         if(phoneCards!=null)phoneCards.widthProperty().addListener((o,a,width)->configureCardTiles(phoneCards));
         if(emailCards!=null)emailCards.widthProperty().addListener((o,a,width)->configureCardTiles(emailCards));
