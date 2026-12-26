@@ -34,6 +34,7 @@ com.shale.server.controller.ApplicationInstanceController,shale-server/src/main/
 com.shale.server.controller.ApplicationReleaseController,shale-server/src/main/java/com/shale/server/controller/ApplicationReleaseController.java
 com.shale.server.controller.ApplicationReleaseImportController,shale-server/src/main/java/com/shale/server/controller/ApplicationReleaseImportController.java
 com.shale.server.controller.AuthController,shale-server/src/main/java/com/shale/server/controller/AuthController.java
+com.shale.server.controller.CaseProfileController,shale-server/src/main/java/com/shale/server/controller/CaseProfileController.java
 com.shale.server.controller.ContactValueValidationController,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
 com.shale.server.controller.ContactValueValidationController$Request,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
 com.shale.server.controller.DashboardController,shale-server/src/main/java/com/shale/server/controller/DashboardController.java

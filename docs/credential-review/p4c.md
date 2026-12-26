@@ -132,3 +132,49 @@ Source references below are pinned to the base commit. See inventory.csv for tra
 - runtimeBridge.unsubscribeCaseUpdated — 8713
 - runtimeBridge.unsubscribeConnectivity — 8715
 - runtimeBridge.unsubscribeEntityUpdated — 8714
+
+## Implementation boundary
+
+GET /api/workspace/cases/{id} returns a no-store document. The API locks the tenant case and checks active membership or administrator access under the session identity. Task assignment alone does not grant a profile. The access rule is deliberately narrower than legacy tenant search. Confirm any other firm-wide policy before widening it. The projection and PHI read audit share a connection. POST /api/workspace/cases/{id}/overview takes the version displayed when editing began. The server rechecks access, compares the case row version and uses the existing DAO and transactional audit. Refresh after uncertain commits before retrying. There is no overview request receipt.
+
+The original case.fxml and CaseController host the document. My Shale and the task dialog target the same route. Up to six documents can be retained within one session. Navigation rechecks access before redisplay. Tickets reject obsolete loads. Only the foreground case polls with workspace refresh. Polling repeats the read audit. The case task list uses tasks=true and the existing sort enum, batch assignees and 32-card display pages. The updates rail remains on Overview to leave room for task controls. P4B owns task mutations and independently checks task rights. An employee retaining separate task rights may still use that task after losing profile access.
+
+Limits apply to the collection sizes checked by the controller. More than 1,500 tasks fails closed. Rendering pages do not reduce transfer size. Some DAO lists are materialized before checking size, assignees are batched but lack a separate size cap, and large documents refresh in full. Implement cursor paging and a cheap scoped change check before rollout. Confirm the read audit volume under realistic use.
+
+## Outstanding 1.1.140 database deployment register
+
+All entries require operator verification. This is neither a migration nor authorization to change a deployment.
+
+| Area | Required evidence before release |
+|---|---|
+| Session, workspace and updates | Verify [P2](p2-desktop.md), [P3](p3-workspace.md) and [P4A](p4a.md) prerequisites under the API role including session rotation and revocation, instance ownership, preferences, policy and notifications. Verify SELECT on CasePrimaryResponsibilities and ActiveCaseUsers. |
+| Parties, team and isolation | Verify the revision-2 conversion, tenant policies, foreign references and [Parties controls](operations.md). Check SELECT on dbo.ActiveCaseParties, dbo.EffectiveCasePartyRoles and dbo.CaseTeamRoleRows. Only the disposable copy received these three view grants. Do not expand CaseParties DELETE. |
+| Dates | Check the [presentation migration](../sql/2026-09-24_case_date_presentation_configuration_phase1.sql), visible types and role mappings. Check each tenant has CASE_CARD and CASE_OVERVIEW configuration and intake resolves. The lab added only the missing synthetic Overview/intake selection. Verify populated dates separately. |
+| Tasks | Follow [P4B deployment review](p4b.md), including TASK constraint, UX_TaskRequest, payload receipt contract, [permission verification](p4b-permissions.sql) and [replay tests](p4b-replay-test.sql). Preserve receipts and audit rows on rollback. |
+| Overview | No new tables. Verify restricted reads of team, status, dates, updates, party, primary link and task projections. Verify versioned case edits, status and practice history, timeline, PHI read and CASE entity audit writes inside disposable rollback tests. Fail release on missing rights. |
+| Remaining tabs | Keep Materials, custody, requests, Parties, calendar, updates and date confirmation schema changes in their own reviewed migration order. Check dependencies against the actual target schema before scheduling. These flows have no P4C deployment sign-off. |
+
+## Evidence and next phase
+
+The regenerated trace retains 290 legacy desktop entry signatures, 69 roots, 16 HTTP bindings and now 103 server routes. Nine unresolved compiler diagnostics remain. No legacy DAO was removed. See the [functional tracker](p4a.md).
+
+Windows JavaFX ran against a disposable revision-2 ShaleDev copy with no SQL driver or application.properties. A connection guard allowed only the loopback API. The harness invoked the dashboard case callback, then fired the original Tasks and New Task controls. Light and Dark rendered, accelerated bearer renewals succeeded, logout returned to sign-in, and the guard recorded zero forbidden attempts. The initial Light open took 1,159 ms from callback to root detection. Three warm HTTP reads including PowerShell decoding took 50, 49 and 48 ms. Each load or refresh used one case GET plus independent session checks and workspace traffic. The initial 1,018-task projection was about 822 KB versus 18 KB for Overview.
+
+Restricted API tests returned 200 for assigned, 404 for unassigned and 404 across tenants. Administrator access to the unassigned case returned 200. Description and status writes returned 204. A stale repeat returned 409. Only one practice area was available. P4B create and note retries retained IDs, changed payloads returned 409 and the created task appeared in the profile. SQL checks rejected 15 invalid contracts and passed three receipt checks.
+
+Next migrate Case Dates and the coupled Details editor with typed occurrences, effective definitions, role-specific confirmation and draft recovery. Then tackle Parties and Team, followed by Updates, calendar, links, Materials and requests. The legacy implementations remain intact.
+
+## JavaFX evidence and regression notes
+
+The administrator switched between two case routes, returned to the cached Tasks tab in 212 ms, then issued back-to-back navigation requests. The first case remained selected with Tasks visible. This was reuse in one window. The restricted employee created a dated synthetic task through New Task. SQL confirmed exactly one matching row on the active case. A subsequent sign-in as a different tenant showed the dashboard without the previous case.
+
+| Before P4C | Overview | Tasks |
+|---|---|---|
+| [P4B dashboard](../previews/p4b-dark.png) | [Dark](../previews/p4c-overview-dark.png) | [Dark](../previews/p4c-tasks-dark.png) |
+| [P4B editor](../previews/p4b-editor.png) | [Light](../previews/p4c-overview-light.png) | [Light](../previews/p4c-tasks-light.png) |
+
+P4B did not expose an API-only profile. These are existing entry-point references. No paired legacy SQL screenshots or field-by-field parity evidence were obtained. The Light capture follows a synthetic status change. All new screenshots are synthetic.
+
+Offline Maven runs on archived HEAD passed 147 focused, 270 affected and 294 critical tests. Counts overlap. The separate Case*Test expansion stopped in shale-data with six failures reproduced against 4365ef81 in CaseDateTypeLifecycleCutoverContractTest, CaseDatesFinalRuntimeCleanupContractTest, CaseDeadlineIdentityCutoverContractTest, CaseOverviewConfigurationContractTest, CaseSummaryDaoContractTest and CaseSummaryReportsContractTest. Python suites passed 15 credential guard, seven SQL OUTPUT, six SQL confinement and five deployment-binding checks.
+
+Keep this draft on hold. Still require end-to-end task-detail navigation, actual card click versus callback invocation, assignment and completion propagation across two independent windows, in-editor administrative revocation, profile role policy review, and a full data and appearance comparison including populated dates. Recheck edits while disconnected and after conflicting updates. Existing task editor tests are supporting evidence only.

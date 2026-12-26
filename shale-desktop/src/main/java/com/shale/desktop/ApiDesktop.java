@@ -289,7 +289,16 @@ final class ApiDesktop {
         }
 
         public void save(CaseProfile.Edit edit) {
-            if (!current()) return;
+            // An open dialog can outlive the shell during a connection interruption.
+            // Keep its original version and require the same authenticated case.
+            if (!current()) {
+                if (active != session) return;
+                Document restored = documents.get(key);
+                if (restored != null && restored.current() && restored.displayed == navigation)
+                    restored.save(edit);
+                else taskError(stage, "Case unavailable. The edit was not saved.");
+                return;
+            }
             worker.execute(() -> {
                 try {
                     session.editCase(id, edit);
@@ -335,8 +344,16 @@ final class ApiDesktop {
                             failed(ticket, route);
                         }
                     });
-                } catch (Exception failure) {
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> end(session));
+                } catch (ApiSession.Denied denied) {
                     Platform.runLater(() -> failed(ticket, route));
+                } catch (Exception transientFailure) {
+                    Platform.runLater(() -> {
+                        if (!current() || request != ticket || navigation != route) return;
+                        displayed = -1;
+                        shell.workspacePage(key, "", new Label("Case unavailable. Retrying…"), true);
+                    });
                 }
             });
         }
