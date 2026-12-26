@@ -23,115 +23,115 @@ Test impact search found 100 references to CaseController, profile FXML, CaseOve
 
 Source references below are pinned to the base commit. See inventory.csv for transitive SQL entry paths.
 
-- appState.isAdmin — 2063, 2073, 2141, 2155, 2484, 4522, 4541, 6472, 6831
-- calendarService.createEvent — 3226
-- calendarService.deleteCalendarEvent — 3258
-- calendarService.getEventById — 3244
-- calendarService.listCalendarFeedForCase — 1904
-- calendarService.listEffectiveEventTypes — 3216, 3246
-- calendarService.updateEvent — 3254
-- caseDao.addCaseTimelineEvent — 9575, 9623, 9673, 9713, 9777, 9806, 9829, 9860, 9902
-- caseDao.findLifecycleKeyForStatus — 9555
-- caseDao.findRelatedContacts — 9746
-- caseDao.getDetail — 4578, 4860, 4986, 5672, 5929, 6150, 6175, 6217, 7962, 9319, 9529
-- caseDao.getOverview — 4574, 4859, 6176, 9317
-- caseDao.listAttorneyUserIdsForTenant — 8248
-- caseDao.listAttorneysForTenant — 5756, 8247
-- caseDao.listCaseParties — 3567, 3911, 4585
-- caseDao.listCaseStatusHistory — 1754
-- caseDao.listCaseTimelineEvents — 3467
-- caseDao.listContactsForTenant — 8325, 8566
-- caseDao.listPartySides — 3762
-- caseDao.listPracticeAreasForTenant — 3810
-- caseDao.listStatusesForTenant — 3799
-- caseDao.listUsersForTenant — 4542, 5775, 6455, 9640
-- caseDao.populateLifecycleDateIfNull — 9528
-- caseDao.setPracticeArea — 5958, 8057
-- caseDao.setPrimaryCasePartyCaller — 8037
-- caseDao.setPrimaryCasePartyOpposingCounsel — 8067
-- caseDao.setPrimaryStatus — 5928, 8033, 9302
-- caseDao.syncRepresentedPartyContacts — 8050
-- caseDao.updateCaseDetailsNonMigrated — 9267
-- caseDao.updateCaseNonDate — 5679, 8020
-- caseDetailService.softDeleteCase — 5300
-- caseService.addCaseNote — 6688
-- caseService.changeParticipant — 3894
-- caseService.changePrimary — 5984, 6010, 6036, 8061
-- caseService.confirmCaseDate — 2263
-- caseService.createCaseDate — 2291
-- caseService.createCaseLinkWithShares — 2675
-- caseService.currentActorHasConfirmationRole — 2204, 4533
-- caseService.deleteCaseDate — 2307, 2320
-- caseService.deleteCaseLink — 2703
-- caseService.deleteCaseUpdate — 6865
-- caseService.getCaseOverviewAdministration — 4542
-- caseService.getCaseOverviewDateConfiguration — 4533
-- caseService.getPrimaryCaseLink — 2381
-- caseService.listAssignableTeamRoles — 3568, 6291, 6458
-- caseService.listCaseDateConfirmationsForCase — 2200, 4533
-- caseService.listCaseDatesForCase — 2199, 4533
-- caseService.listCaseLinkShareCaseContacts — 3030
-- caseService.listCaseLinkShareContacts — 3031
-- caseService.listCaseLinks — 2598, 2768, 2790
-- caseService.listCaseTeamMemberships — 3567, 6290, 6457
-- caseService.listConfirmationRoles — 2201, 4533
-- caseService.listDeletedCaseDatesForCase — 2205
-- caseService.listEffectiveCaseDateTypes — 2198, 4533
-- caseService.listLinkTypes — 2827
-- caseService.loadMigratedCompatibilityDateSnapshot — 4643
-- caseService.mutateMigratedCompatibilityDates — 4831
-- caseService.participants — 3566
-- caseService.partyCatalog — 3566
-- caseService.removedTeamMembers — 3568
-- caseService.reorderCaseLinks — 2715
-- caseService.resolveCaseDatePresentation — 3957, 4533
-- caseService.restoreCaseDate — 2332
-- caseService.restoreTeamMember — 3589
-- caseService.searchCaseUpdates — 6551
-- caseService.setPrimaryCaseLink — 2694
-- caseService.updateCaseDate — 2292
-- caseService.updateCaseLinkWithShares — 2686
-- caseService.updateCaseNote — 6691
-- caseService.updateCaseOverview — 4545
-- caseTaskService.addTaskAssignment — 4290
-- caseTaskService.addTaskNote — 4313
-- caseTaskService.completeTask — 4194
-- caseTaskService.createTask — 4165
-- caseTaskService.deleteTask — 4405
-- caseTaskService.loadActivePriorities — 4125, 4257
-- caseTaskService.loadActiveTaskStatuses — 4256
-- caseTaskService.loadAssignableUsers — 4134
-- caseTaskService.loadAssignableUsersForTask — 4263
-- caseTaskService.loadAssignedUsersForTask — 4264, 4291, 4302
-- caseTaskService.loadCaseTaskActivity — 4904
-- caseTaskService.loadTaskActivity — 4270
-- caseTaskService.loadTaskDetail — 4255
-- caseTaskService.loadTaskNotes — 4277, 4314, 4329
-- caseTaskService.loadTasksForCase — 3953
-- caseTaskService.removeTaskAssignment — 4301
-- caseTaskService.resolveTaskDueDatePolicy — 4147, 4343
-- caseTaskService.uncompleteTask — 4192
-- caseTaskService.updateTask — 4392
-- caseTaskService.updateTaskNote — 4328
-- contactDao.createContact — 8653
-- organizationDao.findCardPresentations — 3730
-- phiReadAuditService.auditRead — 2546, 3441, 4369, 4370
-- runtimeBridge.getClientInstanceId — 8745, 8758, 8809
-- runtimeBridge.materials — 2459, 2496
-- runtimeBridge.openPath — 1327
-- runtimeBridge.publishCaseDateTypeChanged — 958
-- runtimeBridge.publishCaseDatesChanged — 955, 4681
-- runtimeBridge.publishCaseLinkChanged — 2731
-- runtimeBridge.publishCaseLinkShareChanged — 2742, 2745, 2748
-- runtimeBridge.publishEntityAuditActivityAdded — 960, 2733
-- runtimeBridge.publishEntityFieldUpdated — 6112
-- runtimeBridge.publishLinkTypeChanged — 960
-- runtimeBridge.subscribeCaseUpdated — 8703
-- runtimeBridge.subscribeConnectivity — 8705
-- runtimeBridge.subscribeEntityUpdated — 8704
-- runtimeBridge.unsubscribeCaseUpdated — 8713
-- runtimeBridge.unsubscribeConnectivity — 8715
-- runtimeBridge.unsubscribeEntityUpdated — 8714
+- appState.isAdmin - 2063, 2073, 2141, 2155, 2484, 4522, 4541, 6472, 6831
+- calendarService.createEvent - 3226
+- calendarService.deleteCalendarEvent - 3258
+- calendarService.getEventById - 3244
+- calendarService.listCalendarFeedForCase - 1904
+- calendarService.listEffectiveEventTypes - 3216, 3246
+- calendarService.updateEvent - 3254
+- caseDao.addCaseTimelineEvent - 9575, 9623, 9673, 9713, 9777, 9806, 9829, 9860, 9902
+- caseDao.findLifecycleKeyForStatus - 9555
+- caseDao.findRelatedContacts - 9746
+- caseDao.getDetail - 4578, 4860, 4986, 5672, 5929, 6150, 6175, 6217, 7962, 9319, 9529
+- caseDao.getOverview - 4574, 4859, 6176, 9317
+- caseDao.listAttorneyUserIdsForTenant - 8248
+- caseDao.listAttorneysForTenant - 5756, 8247
+- caseDao.listCaseParties - 3567, 3911, 4585
+- caseDao.listCaseStatusHistory - 1754
+- caseDao.listCaseTimelineEvents - 3467
+- caseDao.listContactsForTenant - 8325, 8566
+- caseDao.listPartySides - 3762
+- caseDao.listPracticeAreasForTenant - 3810
+- caseDao.listStatusesForTenant - 3799
+- caseDao.listUsersForTenant - 4542, 5775, 6455, 9640
+- caseDao.populateLifecycleDateIfNull - 9528
+- caseDao.setPracticeArea - 5958, 8057
+- caseDao.setPrimaryCasePartyCaller - 8037
+- caseDao.setPrimaryCasePartyOpposingCounsel - 8067
+- caseDao.setPrimaryStatus - 5928, 8033, 9302
+- caseDao.syncRepresentedPartyContacts - 8050
+- caseDao.updateCaseDetailsNonMigrated - 9267
+- caseDao.updateCaseNonDate - 5679, 8020
+- caseDetailService.softDeleteCase - 5300
+- caseService.addCaseNote - 6688
+- caseService.changeParticipant - 3894
+- caseService.changePrimary - 5984, 6010, 6036, 8061
+- caseService.confirmCaseDate - 2263
+- caseService.createCaseDate - 2291
+- caseService.createCaseLinkWithShares - 2675
+- caseService.currentActorHasConfirmationRole - 2204, 4533
+- caseService.deleteCaseDate - 2307, 2320
+- caseService.deleteCaseLink - 2703
+- caseService.deleteCaseUpdate - 6865
+- caseService.getCaseOverviewAdministration - 4542
+- caseService.getCaseOverviewDateConfiguration - 4533
+- caseService.getPrimaryCaseLink - 2381
+- caseService.listAssignableTeamRoles - 3568, 6291, 6458
+- caseService.listCaseDateConfirmationsForCase - 2200, 4533
+- caseService.listCaseDatesForCase - 2199, 4533
+- caseService.listCaseLinkShareCaseContacts - 3030
+- caseService.listCaseLinkShareContacts - 3031
+- caseService.listCaseLinks - 2598, 2768, 2790
+- caseService.listCaseTeamMemberships - 3567, 6290, 6457
+- caseService.listConfirmationRoles - 2201, 4533
+- caseService.listDeletedCaseDatesForCase - 2205
+- caseService.listEffectiveCaseDateTypes - 2198, 4533
+- caseService.listLinkTypes - 2827
+- caseService.loadMigratedCompatibilityDateSnapshot - 4643
+- caseService.mutateMigratedCompatibilityDates - 4831
+- caseService.participants - 3566
+- caseService.partyCatalog - 3566
+- caseService.removedTeamMembers - 3568
+- caseService.reorderCaseLinks - 2715
+- caseService.resolveCaseDatePresentation - 3957, 4533
+- caseService.restoreCaseDate - 2332
+- caseService.restoreTeamMember - 3589
+- caseService.searchCaseUpdates - 6551
+- caseService.setPrimaryCaseLink - 2694
+- caseService.updateCaseDate - 2292
+- caseService.updateCaseLinkWithShares - 2686
+- caseService.updateCaseNote - 6691
+- caseService.updateCaseOverview - 4545
+- caseTaskService.addTaskAssignment - 4290
+- caseTaskService.addTaskNote - 4313
+- caseTaskService.completeTask - 4194
+- caseTaskService.createTask - 4165
+- caseTaskService.deleteTask - 4405
+- caseTaskService.loadActivePriorities - 4125, 4257
+- caseTaskService.loadActiveTaskStatuses - 4256
+- caseTaskService.loadAssignableUsers - 4134
+- caseTaskService.loadAssignableUsersForTask - 4263
+- caseTaskService.loadAssignedUsersForTask - 4264, 4291, 4302
+- caseTaskService.loadCaseTaskActivity - 4904
+- caseTaskService.loadTaskActivity - 4270
+- caseTaskService.loadTaskDetail - 4255
+- caseTaskService.loadTaskNotes - 4277, 4314, 4329
+- caseTaskService.loadTasksForCase - 3953
+- caseTaskService.removeTaskAssignment - 4301
+- caseTaskService.resolveTaskDueDatePolicy - 4147, 4343
+- caseTaskService.uncompleteTask - 4192
+- caseTaskService.updateTask - 4392
+- caseTaskService.updateTaskNote - 4328
+- contactDao.createContact - 8653
+- organizationDao.findCardPresentations - 3730
+- phiReadAuditService.auditRead - 2546, 3441, 4369, 4370
+- runtimeBridge.getClientInstanceId - 8745, 8758, 8809
+- runtimeBridge.materials - 2459, 2496
+- runtimeBridge.openPath - 1327
+- runtimeBridge.publishCaseDateTypeChanged - 958
+- runtimeBridge.publishCaseDatesChanged - 955, 4681
+- runtimeBridge.publishCaseLinkChanged - 2731
+- runtimeBridge.publishCaseLinkShareChanged - 2742, 2745, 2748
+- runtimeBridge.publishEntityAuditActivityAdded - 960, 2733
+- runtimeBridge.publishEntityFieldUpdated - 6112
+- runtimeBridge.publishLinkTypeChanged - 960
+- runtimeBridge.subscribeCaseUpdated - 8703
+- runtimeBridge.subscribeConnectivity - 8705
+- runtimeBridge.subscribeEntityUpdated - 8704
+- runtimeBridge.unsubscribeCaseUpdated - 8713
+- runtimeBridge.unsubscribeConnectivity - 8715
+- runtimeBridge.unsubscribeEntityUpdated - 8714
 
 ## Implementation boundary
 
@@ -177,4 +177,6 @@ P4B did not expose an API-only profile. These are existing entry-point reference
 
 Offline Maven runs on archived HEAD passed 147 focused, 270 affected and 294 critical tests. Counts overlap. The separate Case*Test expansion stopped in shale-data with six failures reproduced against 4365ef81 in CaseDateTypeLifecycleCutoverContractTest, CaseDatesFinalRuntimeCleanupContractTest, CaseDeadlineIdentityCutoverContractTest, CaseOverviewConfigurationContractTest, CaseSummaryDaoContractTest and CaseSummaryReportsContractTest. Python suites passed 15 credential guard, seven SQL OUTPUT, six SQL confinement and five deployment-binding checks.
 
-Keep this draft on hold. Still require end-to-end task-detail navigation, actual card click versus callback invocation, assignment and completion propagation across two independent windows, in-editor administrative revocation, profile role policy review, and a full data and appearance comparison including populated dates. Recheck edits while disconnected and after conflicting updates. Existing task editor tests are supporting evidence only.
+With a one-second HTTP idle lifetime the harness denied new loopback connections for 34 seconds against a 25-second bearer. Renewal was interrupted, the reconnect gate appeared and automatic recovery returned to the case with the unsaved case-name text intact. This validates retention only. In a separate run the fixture administrator revoked the synthetic employee session while that edit dialog was open. The next renewal returned 401, sign-in returned and both the case and child dialog were absent. Neither test attempted to commit the draft.
+
+Keep this draft on hold. Still require end-to-end task-detail navigation, actual card click versus callback invocation, assignment and completion propagation across two independent windows, profile role policy review, and a full data and appearance comparison including populated dates. Recheck edits while disconnected and after conflicting updates. Existing task editor tests are supporting evidence only.
