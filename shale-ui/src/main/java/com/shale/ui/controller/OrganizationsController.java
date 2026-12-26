@@ -290,7 +290,20 @@ public final class OrganizationsController {
 						return;
 					}
 
-					loaded.addAll(page.items());
+					if(!DirectoryPageGuard.consistent(loaded,totalResults,page.items(),page.total(),
+                            pageToLoad,pageSize,row -> row.id())) {
+                        loading=false;
+                        hasMore=false;
+                        updateLoadingState(false);
+                        if(pageToLoad>0) {
+                            loadFirstPage();
+                        } else {
+                            updateEmptyState(true);
+                            if(organizationsEmptyStateLabel!=null) organizationsEmptyStateLabel.setText("Directory changed. Refresh the search to try again.");
+                        }
+                        return;
+                    }
+                    loaded.addAll(page.items());
 					totalResults=page.total();
 					var merged=new java.util.HashMap<>(cardPresentations);merged.putAll(pagePresentation);cardPresentations=Map.copyOf(merged);
 					currentPage++;
@@ -436,4 +449,8 @@ public final class OrganizationsController {
 			onOpenOrganization.accept(organizationId);
 		}
 	}
+    public void disposeDirectory() {
+        if(searchDebounce!=null) searchDebounce.stop();
+        dbExec.shutdown();
+    }
 }

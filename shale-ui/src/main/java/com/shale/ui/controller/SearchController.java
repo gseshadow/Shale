@@ -609,4 +609,7 @@ public final class SearchController {
 		flowPane.setVgap(vgap);
 		flowPane.setPrefWrapLength(wrapLength);
 	}
+    public void disposeDirectory() {
+        dbExec.shutdown();
+    }
 }

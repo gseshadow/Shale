@@ -46,7 +46,9 @@ final class CaseLinksPhase542ContactReverseLookupLifecycleTest {
 
     private static String reverseLookupBody() throws Exception {
         String source = Files.readString(CASE_DAO).replace("\n", "\r\n");
-        int method = source.indexOf("public List<ContactSharedCaseLinkDto> listCaseLinksSharedWithContact");
+        assertTrue(normalize(source).contains("return sharedLinks(contactId,shaleClientId,null);"));
+        assertTrue(normalize(source).contains("OFFSET ? ROWS FETCH NEXT 51 ROWS ONLY"));
+        int method = source.indexOf("public List<ContactSharedCaseLinkDto> sharedLinks");
         int open = source.indexOf('{', method);
         int depth = 0;
         for (int i = open; i < source.length(); i++) {

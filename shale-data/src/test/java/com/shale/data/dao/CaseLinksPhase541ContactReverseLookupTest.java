@@ -52,7 +52,9 @@ final class CaseLinksPhase541ContactReverseLookupTest {
     }
 
     private static String reverseLookupBody(String source) {
-        int method = source.indexOf("public List<ContactSharedCaseLinkDto> listCaseLinksSharedWithContact");
+        assertTrue(normalize(source).contains("return sharedLinks(contactId,shaleClientId,null);"));
+        assertTrue(normalize(source).contains("OFFSET ? ROWS FETCH NEXT 51 ROWS ONLY"));
+        int method = source.indexOf("public List<ContactSharedCaseLinkDto> sharedLinks");
         int open = source.indexOf('{', method);
         int depth = 0;
         for (int i = open; i < source.length(); i++) {

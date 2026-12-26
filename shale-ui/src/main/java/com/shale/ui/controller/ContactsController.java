@@ -259,6 +259,19 @@ public final class ContactsController {
                         PerfLog.logDone("contacts.search", "phase=discardAfterDao generation=" + generationAtSubmit + " page=" + pageToLoad + " reason=stale latestGeneration=" + loadGeneration, queryStarted);
                         return;
                     }
+                    if(!DirectoryPageGuard.consistent(loadedContacts,totalResults,page.items(),page.total(),
+                            pageToLoad,pageSize,row -> row.id())) {
+                        loading=false;
+                        hasMore=false;
+                        updateLoadingState(false);
+                        if(pageToLoad>0) {
+                            loadFirstPage();
+                        } else {
+                            updateEmptyState(true);
+                            setEmptyStateMessage("Directory changed. Refresh the search to try again.");
+                        }
+                        return;
+                    }
                     loadedContacts.addAll(page.items());
                     totalResults = page.total();
                     updateResultCount();
@@ -414,5 +427,9 @@ public final class ContactsController {
 
     private static String safe(String value) {
         return value == null ? "" : value;
+    }
+    public void disposeDirectory() {
+        if(searchDebounce!=null) searchDebounce.stop();
+        dbExec.shutdown();
     }
 }

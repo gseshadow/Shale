@@ -17,7 +17,8 @@ public final class Directory {
     public record Related(List<CaseSummaryDao.RelatedCaseRow> cases,
             Map<Long,List<SelectedCaseDateOccurrenceDto>> dates, boolean more) {}
     public record Person(ContactDao.ContactDetailRow detail, ClassificationProfile profile,
-            Related related, List<ContactSharedCaseLinkDto> links) {}
+            Related related) {}
+    public record SharedLinks(List<ContactSharedCaseLinkDto> rows) {}
     public record Firm(Organization detail, byte[] version, OrganizationTypeProfile types,
             OrganizationStructuredContactProfile methods, Related related) {}
     public record Definitions(List<OrganizationTypeDefinition> items) {}
@@ -35,6 +36,7 @@ public final class Directory {
         public Entry(int id,String name){this(id,name,null,null);}
     }
     public record Links(List<Entry> entries,boolean more) {}
+    public record Revision(java.time.Instant updated, byte[] version, String organization) {}
     public record Affiliation(int id,Integer organization,java.time.Instant updated) {}
     public record Receipt(int id, boolean replayed) {}
 

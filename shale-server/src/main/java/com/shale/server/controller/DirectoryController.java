@@ -14,6 +14,7 @@ import java.security.MessageDigest;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import static com.shale.data.dao.DirectoryRanking.*;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
@@ -144,12 +145,18 @@ public final class DirectoryController {
             var detail = u.people.findById(id,u.tenant);
             if (detail == null || detail.deleted() || detail.shaleClientId()!=u.tenant) throw error(HttpStatus.NOT_FOUND);
             var related = u.related(u.cases.relatedPage(u.tenant,id,true,0));
-            var links = new CaseServiceAdapter(new CaseDao(u.local)).listCaseLinksSharedWithContact(id,u.tenant);
+
             new AuditLogDao(u.local).appendPhiWriteAudit(u.actor,4,(long)id,"Contact.View.Read",4,
                     "action=READ;screen=Contact.View",null);
             return new Person(detail,u.contacts.getClassificationProfile(id,u.tenant).orElseThrow(
-                    () -> error(HttpStatus.NOT_FOUND)),related,links);
+                    () -> error(HttpStatus.NOT_FOUND)),related);
         });
+    }
+
+    @GetMapping("/contacts/{id}/shared-links/{page}")
+    public ResponseEntity<SharedLinks> sharedLinks(@PathVariable("id") int id,@PathVariable("page") int page) {
+        bounds(page,50,null);
+        return run(u -> new SharedLinks(new CaseDao(u.local).sharedLinks(id,u.tenant,page*50)));
     }
 
     @GetMapping("/organization-types")
@@ -204,15 +211,24 @@ public final class DirectoryController {
         bounds(q.page(),5,q.text());
         if (q.text()==null || q.text().isBlank()) throw error(HttpStatus.BAD_REQUEST);
         return run(u -> {
-            var b = new SuggestionBounds(5,null,q.page()*4);
+
             String term = q.text().strip();
-            var cases = u.cases.searchActiveByName(u.tenant,term,b);
-            List<CaseSummaryDao.DeletedCaseRow> deleted = u.admin ? u.cases.searchDeletedByName(u.tenant,term,b) : List.of();
-            var people = u.people.searchContacts(u.tenant,term,b);
-            var firms = u.firms.searchOrganizations(term,b);
-            var users = new UserDao(u.local).searchUsers(u.tenant,term,b);
-            var tasks = new TaskDao(u.local).searchTasks(u.tenant,term,b);
-            var events = new CalendarEventDao(u.local).searchCalendarEvents(u.tenant,term,b);
+            var query=SearchQuery.from(term);
+            int offset=q.page()*4;
+            List<CaseSummaryDao.SearchCaseRow> cases=ranked(offset, limit -> u.cases.searchActiveByName(u.tenant,term,limit),
+                    r -> scoreCase(r,query),r -> r.summary().caseName(),r -> Long.toString(r.summary().caseId()));
+            List<CaseSummaryDao.DeletedCaseRow> deleted=u.admin ? ranked(offset,limit -> u.cases.searchDeletedByName(u.tenant,term,limit),
+                    r -> scoreDeletedCase(r,query),r -> r.summary().caseName(),r -> Long.toString(r.summary().caseId())) : List.of();
+            List<ContactDao.DirectoryContactRow> people=ranked(offset,limit -> u.people.searchContacts(u.tenant,term,limit),
+                    r -> scoreContact(r,query),r -> credentialAware(r).displayName(),r -> Integer.toString(r.id()));
+            List<com.shale.core.model.Organization> firms=ranked(offset,limit -> u.firms.searchOrganizations(term,limit),
+                    r -> scoreOrganization(r,query),r -> r.getName(),r -> Integer.toString(r.getId()));
+            List<UserDao.DirectoryUserRow> users=ranked(offset,limit -> new UserDao(u.local).searchUsers(u.tenant,term,limit),
+                    r -> scoreUser(r,query),r -> r.displayName(),r -> Integer.toString(r.id()));
+            List<TaskDao.GlobalSearchTaskRow> tasks=ranked(offset,limit -> new TaskDao(u.local).searchTasks(u.tenant,term,limit),
+                    r -> weightedTextScore(query,r.title(),CASE_NAME_WEIGHT),r -> r.title(),r -> Long.toString(r.taskId()));
+            List<CalendarEventDao.GlobalSearchCalendarEventRow> events=ranked(offset,limit -> new CalendarEventDao(u.local).searchCalendarEvents(u.tenant,term,limit),
+                    r -> weightedTextScore(query,r.title(),CASE_NAME_WEIGHT),r -> r.title(),r -> Integer.toString(r.calendarEventId()));
             var ids = java.util.stream.Stream.of(cases.stream().map(r->r.summary().caseId()),
                     deleted.stream().map(r->r.summary().caseId()),tasks.stream().map(TaskDao.GlobalSearchTaskRow::caseId))
                     .flatMap(java.util.function.Function.identity()).filter(id->id>0).distinct().toList();
@@ -253,6 +269,33 @@ public final class DirectoryController {
                 if (q.executeUpdate()!=1) throw error(HttpStatus.CONFLICT);
             }
             return new Receipt(id,false);
+        });
+    }
+
+    @GetMapping("/revision/{kind}/{id}")
+    public ResponseEntity<Revision> revision(@PathVariable("kind") String kind,@PathVariable("id") int id) {
+        if(id<=0 || !Set.of("contacts","organizations").contains(kind)) throw error(HttpStatus.BAD_REQUEST);
+        return run(u -> {
+            boolean person="contacts".equals(kind);
+            String sql=person ? """
+                    SELECT p.UpdatedAt,o.Name FROM dbo.Contacts p
+                    LEFT JOIN dbo.Organizations o ON o.Id=p.OrganizationId AND o.ShaleClientId=p.ShaleClientId
+                        AND ISNULL(o.IsDeleted,0)=0
+                    WHERE p.ShaleClientId=? AND p.Id=? AND ISNULL(p.IsDeleted,0)=0
+                    """ : """
+                    SELECT RowVer FROM dbo.Organizations
+                    WHERE ShaleClientId=? AND Id=? AND ISNULL(IsDeleted,0)=0
+                    """;
+            try(var q=u.c.prepareStatement(sql)){
+                q.setInt(1,u.tenant);
+                q.setInt(2,id);
+                try(var row=q.executeQuery()){
+                    if(!row.next()) return new Revision(null,null,null);
+                    if(!person) return new Revision(null,row.getBytes(1),null);
+                    var stamp=row.getTimestamp(1);
+                    return new Revision(stamp==null?null:stamp.toInstant(),null,row.getString(2));
+                }
+            }
         });
     }
 

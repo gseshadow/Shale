@@ -121,7 +121,10 @@ final class ApiDesktop {
         return b;
     }
 
+    private javafx.scene.Parent suspendedDirectory;
+
     private void gate(ApiSession session, String message) {
+        suspendedDirectory=null;
         clearDirectory();
         documents.clear();
         shell = null;
@@ -131,6 +134,10 @@ final class ApiDesktop {
         center = null;
         state = null;
         data = null;
+        showGate(session,message);
+    }
+
+    private void showGate(ApiSession session,String message) {
         var status = new Label(message);
         status.setId("connectionStatus");
         var box = new VBox(16, status);
@@ -227,7 +234,13 @@ final class ApiDesktop {
             } catch (Exception failure) {
                 Platform.runLater(() -> {
                     if (active != session || ticket != revision) return;
-                    gate(session, failure instanceof ApiSession.BoardTooLarge
+                    // Do not destroy the editor's worker, draft or replay ID during a network outage.
+                    // The disconnected scene cannot be restored until the same session passes bootstrap.
+                    if(directoryRoot!=null && shell!=null && failure instanceof IOException
+                            && !(failure instanceof ApiSession.BoardTooLarge) && !(failure instanceof ApiSession.Denied)) {
+                        if(suspendedDirectory==null) suspendedDirectory=stage.getScene().getRoot();
+                        showGate(session,"Workspace unavailable. Reconnecting...");
+                    } else gate(session, failure instanceof ApiSession.BoardTooLarge
                             ? "Dashboard exceeds the supported size. Contact your administrator."
                             : failure instanceof ApiSession.Denied
                             ? "Workspace access denied. Retrying..." : "Workspace unavailable. Reconnecting...");
@@ -246,6 +259,10 @@ final class ApiDesktop {
             shell.initWorkspace(this::navigate, () -> end(session), this::update);
             stage.getScene().setRoot(root);
             shell.focusInitialPage();
+        }
+        if(suspendedDirectory!=null) {
+            stage.getScene().setRoot(suspendedDirectory);
+            suspendedDirectory=null;
         }
         var prior = data;
         data = next;
@@ -469,7 +486,50 @@ final class ApiDesktop {
     private String directoryPage;
     private int directoryOffset;
 
+    private Runnable releaseDirectory=() -> {};
+    private javafx.animation.Timeline directoryWatch;
+    private javafx.scene.control.Dialog<Void> relationshipDialog;
+
+    private void disposeDirectoryView() {
+        if(directoryWatch!=null) directoryWatch.stop();
+        directoryWatch=null;
+        if(relationshipDialog!=null) relationshipDialog.close();
+        relationshipDialog=null;
+        releaseDirectory.run();
+        releaseDirectory=() -> {};
+    }
+
+    private boolean directoryEditorOpen() {
+        return javafx.stage.Window.getWindows().stream().anyMatch(w ->
+                w instanceof javafx.stage.Stage child && child.getOwner()==stage && child.isShowing());
+    }
+
+    private void watchProfile(DirectoryClient client,int id,boolean contact,java.util.function.BooleanSupplier current) {
+        var checking=new java.util.concurrent.atomic.AtomicBoolean();
+        directoryWatch=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(8),e->{
+            if(!current.getAsBoolean() || suspendedDirectory!=null || !stage.isShowing() || directoryEditorOpen()
+                    || !checking.compareAndSet(false,true))return;
+            worker.execute(()->{
+                try {
+                    if(client.changedSinceLoad(contact,id)) Platform.runLater(()->{
+                        if(current.getAsBoolean() && !directoryEditorOpen()) {
+                            directoryPage=null;
+                            render();
+                        }
+                    });
+                } catch(RuntimeException unavailable) {
+                    // Keep the displayed snapshot during a temporary disconnect. Session failures
+                    // are handled by the request bridge, and the next tick checks again.
+                } finally { checking.set(false); }
+            });
+        }));
+        directoryWatch.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        directoryWatch.play();
+    }
+
     private void clearDirectory() {
+        suspendedDirectory=null;
+        disposeDirectoryView();
         directoryGeneration++;
         directoryPage = null;
         directoryRoot = null;
@@ -521,6 +581,7 @@ final class ApiDesktop {
         try {
             if (dashboard==null) loadDashboard();
             var session=active;
+            disposeDirectoryView();
             long generation=++directoryGeneration;
             int index=directoryOffset;
             java.util.function.BooleanSupplier current=() -> session==active && generation==directoryGeneration;
@@ -545,19 +606,23 @@ final class ApiDesktop {
             switch(view) {
                 case "contacts" -> {
                     com.shale.ui.controller.ContactsController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
                     c.setWorkGate(drain::tryStart);
                     c.init(state,client.contacts(),null,contact);
                 }
                 case "contact" -> {
                     com.shale.ui.controller.ContactViewController c=loader.getController();
+                    releaseDirectory=c::dispose;
                     c.setWorkGate(drain::tryStart);
                     c.setContactService(client.contacts());
+                    c.bindSharedLinks(client::sharedLinks);
                     c.init(Integer.parseInt(route.substring(8)),new com.shale.ui.services.ContactDetailService(client),
                             state,openCase,client.cases(),() -> {if(current.getAsBoolean()) navigate("Contacts");},
                             null,contact,null);
                 }
                 case "organizations" -> {
                     com.shale.ui.controller.OrganizationsController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
                     c.init(state,null,client,firm,null);
                     c.setCreateRemote(() -> {
                         try {
@@ -576,6 +641,7 @@ final class ApiDesktop {
                 }
                 case "organization" -> {
                     com.shale.ui.controller.OrganizationController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
                     c.bindRelated(client::related);
                     c.init(Integer.parseInt(route.substring(13)),client,client.organizations(),null,state,null,
                             openCase,() -> {if(current.getAsBoolean())navigate("Organizations");});
@@ -583,6 +649,7 @@ final class ApiDesktop {
                 case "search" -> {
                     String term=route.substring(7);
                     com.shale.ui.controller.SearchController c=loader.getController();
+                    releaseDirectory=c::disposeDirectory;
                     c.bindSearch(() -> client.search(term,index));
                     c.init(state,null,null,null,term,openCase,contact,firm,this::employee,
                             id -> {if(current.getAsBoolean())openTask(session,id,false,null);},
@@ -596,6 +663,7 @@ final class ApiDesktop {
                 var linkBar = new javafx.scene.layout.HBox(10,button(isContact?"Organization affiliation":"Associated contacts",
                         "directoryLinks",()->directoryLinks(client,id,isContact,current)));
                 footer.getChildren().add(linkBar);
+                watchProfile(client,id,isContact,current);
                 if (isContact) worker.execute(()->{
                     try {
                         var links=client.employer(id);
@@ -666,6 +734,32 @@ final class ApiDesktop {
             int index;
             volatile int ticket;
             boolean saving;
+            boolean refreshing;
+            void refreshMembers(){
+                if(refreshing)return;
+                refreshing=true;
+                int token=ticket;
+                int requested=index;
+                worker.execute(()->{
+                    try {
+                        var page=client.members(id,requested*20);
+                        Platform.runLater(()->{
+                            if(!current.getAsBoolean() || token!=ticket || !dialog.isShowing())return;
+                            if(page.entries().isEmpty() && requested>0){load(0);return;}
+                            var selected=list.getSelectionModel().getSelectedItem();
+                            if(!list.getItems().equals(page.entries())){
+                                list.getItems().setAll(page.entries());
+                                if(selected!=null)page.entries().stream().filter(r->r.id()==selected.id())
+                                        .findFirst().ifPresent(list.getSelectionModel()::select);
+                            }
+                            next.setDisable(!page.more());
+                            status.setText(page.entries().isEmpty()?"No results":"Page "+(index+1));
+                        });
+                    } catch(RuntimeException failure) {
+                        Platform.runLater(()->{if(token==ticket)status.setText("Refresh unavailable. Showing previous results.");});
+                    } finally {Platform.runLater(()->refreshing=false);}
+                });
+            }
             void load(int number) {
                 int token=++ticket;
                 String term=search.getText();
@@ -719,7 +813,13 @@ final class ApiDesktop {
         select.setOnAction(e->picker.save(list.getSelectionModel().getSelectedItem().id()));
         remove.setOnAction(e->picker.save(null));
         dialog.setOnShown(e->picker.load(0));
-        dialog.setOnHidden(e->{delay.stop();picker.ticket++;});
+        var refresh=new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(8),e->{
+            if(!contact && current.getAsBoolean() && dialog.isShowing())picker.refreshMembers();
+        }));
+        refresh.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        relationshipDialog=dialog;
+        dialog.setOnHidden(e->{delay.stop();refresh.stop();picker.ticket++;relationshipDialog=null;});
+        if(!contact) refresh.play();
         dialog.show();
     }
 
@@ -733,6 +833,7 @@ final class ApiDesktop {
     private void navigate(String destination) {
         if (data == null) return;
         navigation++;
+        disposeDirectoryView();
         directoryGeneration++;
         directoryOffset=0;
         directoryPage=null;

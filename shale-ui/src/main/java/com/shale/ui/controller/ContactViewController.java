@@ -132,6 +132,13 @@ public final class ContactViewController {
     private java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> relatedCaseDates = java.util.Map.of();
     private PhiReadAuditService phiReadAuditService;
     private int detailLoadGeneration = 0;
+    private java.util.function.BiFunction<Integer,Integer,List<ContactSharedCaseLinkDto>> sharedLoader;
+    private int sharedPage;
+    private boolean sharedMore;
+    public void bindSharedLinks(java.util.function.BiFunction<Integer,Integer,List<ContactSharedCaseLinkDto>> loader) {
+        sharedLoader=loader;
+    }
+
     private int sharedLinksLoadGeneration = 0;
     private List<ContactSharedCaseLinkDto> sharedLinks = List.of();
     private boolean sharedLinksLoaded;
@@ -465,7 +472,7 @@ public final class ContactViewController {
                     if(createMode)result=contactService.createContactProfile(new ContactServicePort.CreateContactProfileCommand(appState.getShaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     else result=contactService.updateContactProfile(new ContactServicePort.UpdateContactProfileCommand(contactId,currentContact.shaleClientId(),appState.getUserId(),display.getText(),name,birth.getValue(),condition.getText(),notes.getText(),deceased.isSelected(),p.contactUpdatedAt(),types.intent(),specs.intent(),creds.intent(),phones.intent(),emails.intent(),addresses.intent()));
                     Platform.runLater(()->{if(disposed)return;saveInFlight=false;dialog.close();if(createMode){if(onContactCreated!=null)onContactCreated.accept(result.profile().contactId());}else{classificationProfile=result.profile();renderClassifications();renderContactPoints();contactDetailService.invalidateContact(contactId,currentContact.shaleClientId());if(runtimeBridge!=null)runtimeBridge.publishEntityUpdated(LiveUpdateEvents.ENTITY_CONTACT,contactId,currentContact.shaleClientId(),appState.getUserId(),null);loadContact();}});
-                }catch(RuntimeException ex){logAggregateSaveFailure(ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload");if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save could not be confirmed. Your values are retained.");status.setVisible(true);status.setManaged(true);});}});
+                }catch(RuntimeException ex){logAggregateSaveFailure(ex);Platform.runLater(()->{if(disposed)return;saveInFlight=false;saveButton.setDisable(false);boolean stale=!createMode&&(ex instanceof java.util.ConcurrentModificationException || (ex.getMessage()!=null&&ex.getMessage().toLowerCase(Locale.ROOT).contains("reload")));if(stale)saveButton.setDisable(true);status.setText(stale?"Another update occurred. Your values are retained; choose Reload before saving.":"Save could not be confirmed. Your values are retained.");status.setVisible(true);status.setManaged(true);});}});
             }catch(IllegalArgumentException ex){status.setText(ex.getMessage());status.setVisible(true);status.setManaged(true);}
         });
         if(!createMode)dialog.getDialogPane().lookupButton(reload).addEventFilter(javafx.event.ActionEvent.ACTION,e->{e.consume();dialog.close();loadContact();});
@@ -660,6 +667,7 @@ public final class ContactViewController {
             return;
         }
         final int generation = ++sharedLinksLoadGeneration;
+        final int requestedPage=sharedPage;
         final int requestedContactId = contactId;
         Integer tenantId = appState == null ? null : appState.getShaleClientId();
         if (caseService == null || tenantId == null || tenantId <= 0 || requestedContactId <= 0) {
@@ -674,7 +682,9 @@ public final class ContactViewController {
         renderSharedLinksLoading();
         dbExec.submit(() -> {
             try {
-                List<ContactSharedCaseLinkDto> loaded = caseService.listCaseLinksSharedWithContact(requestedContactId, tenantId);
+                List<ContactSharedCaseLinkDto> loaded = sharedLoader==null
+                        ? caseService.listCaseLinksSharedWithContact(requestedContactId, tenantId)
+                        : sharedLoader.apply(requestedContactId,requestedPage);
                 List<ContactSharedCaseLinkDto> safe = loaded == null ? List.of() : List.copyOf(loaded);
                 Platform.runLater(() -> {
                     if (generation != sharedLinksLoadGeneration || contactId != requestedContactId) {
@@ -682,7 +692,13 @@ public final class ContactViewController {
                         PerfLog.log("contacts.sharedLinks", "discard", "contactId=" + requestedContactId + " tenantId=" + tenantId + " generation=" + generation + " rows=" + safe.size());
                         return;
                     }
-                    sharedLinks = safe;
+                    sharedMore=sharedLoader!=null && safe.size()>50;
+                    sharedLinks = sharedMore ? safe.subList(0,50) : safe;
+                    if(sharedLoader!=null && sharedLinks.isEmpty() && requestedPage>0) {
+                        sharedPage=0;
+                        loadSharedLinks();
+                        return;
+                    }
                     sharedLinksLoaded = true;
                     renderSharedLinks();
                     LOG.info(() -> "operation=contacts.sharedLinks.success tenantId=" + tenantId + " contactId=" + requestedContactId + " generation=" + generation + " daoResultCount=" + safe.size() + " mappedResultCount=" + sharedLinks.size() + " caseGroupCount=" + sharedLinks.stream().map(ContactSharedCaseLinkDto::caseId).distinct().count() + " elapsedMs=" + (PerfLog.elapsedMs(loadStarted)));
@@ -756,6 +772,15 @@ public final class ContactViewController {
                 group.getChildren().add(card);
             }
             sharedLinksContainer.getChildren().add(group);
+        }
+        if(sharedLoader!=null && (sharedPage>0 || sharedMore)) {
+            var previous=new javafx.scene.control.Button("Previous");
+            var next=new javafx.scene.control.Button("Next");
+            previous.setDisable(sharedPage==0);
+            next.setDisable(!sharedMore);
+            previous.setOnAction(e->{ sharedPage--; loadSharedLinks(); });
+            next.setOnAction(e->{ sharedPage++; loadSharedLinks(); });
+            sharedLinksContainer.getChildren().add(new HBox(8,previous,new Label("Page "+(sharedPage+1)),next));
         }
     }
 

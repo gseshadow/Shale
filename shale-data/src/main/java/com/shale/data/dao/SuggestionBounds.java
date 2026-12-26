@@ -13,7 +13,7 @@ public record SuggestionBounds(int limit, Long entityId, int offset) {
     public SuggestionBounds(int limit) { this(limit, null); }
     public SuggestionBounds {
         if (offset < 0 || offset > 1_000_000) throw new IllegalArgumentException("Invalid search offset");
-        if (limit < 1 || limit > 5) throw new IllegalArgumentException("Suggestion limit must be 1..5");
+        if (limit < 1 || (limit > 5 && (limit != 100 || entityId != null))) throw new IllegalArgumentException("Expected suggestion limit 1..5 or full search batch of 100");
         if (entityId != null && entityId <= 0) throw new IllegalArgumentException("Invalid entity identity");
     }
 

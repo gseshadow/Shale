@@ -770,4 +770,7 @@ public final class OrganizationController {
 		return text.trim();
 	}
 
+    public void disposeDirectory() {
+        dbExec.shutdown();
+    }
 }
