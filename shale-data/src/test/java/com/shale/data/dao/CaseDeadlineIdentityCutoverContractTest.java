@@ -55,7 +55,7 @@ final class CaseDeadlineIdentityCutoverContractTest {
                 "private List<RelatedCaseRow> listActiveRelated",
                 "public List<SearchCaseRow> searchActiveByName(int requestedTenantId, String query, SuggestionBounds bounds)",
                 "public List<DeletedCaseRow> searchDeletedByName(int requestedTenantId, String query, SuggestionBounds bounds)",
-                "public List<CaseBoardRow> listActiveAssignedBoard",
+                "public List<CaseBoardRow> listActiveAssignedBoard(int requestedTenantId, int assignedUserId, int maxRows)",
                 "public List<CaseGridRow> listActiveAssignedForUserDetail",
                 "private static String gridSql"
         }) {

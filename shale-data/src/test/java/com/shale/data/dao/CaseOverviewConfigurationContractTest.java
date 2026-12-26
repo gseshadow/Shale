@@ -28,7 +28,9 @@ class CaseOverviewConfigurationContractTest {
   String s=Files.readString(Path.of("src/main/java/com/shale/data/dao/CaseOverviewConfigurationDao.java"));
   assertTrue(s.contains("ISNULL(is_admin,0)=1")); assertTrue(s.contains("SESSION_CONTEXT(N'ShaleClientId')"));
   assertTrue(s.contains("RowVer=?")); assertTrue(s.contains("con.setAutoCommit(false)")); assertTrue(s.contains("con.rollback()"));
-  assertTrue(s.contains("CaseDateTypeSemanticRoleMappings")); assertTrue(s.contains("is not effective for this tenant"));
+  // Effective global selections follow the system-key families, including unmapped ordinary deadlines.
+  assertTrue(s.contains("x.ShaleClientId IS NULL AND LOWER(LTRIM(RTRIM(x.SystemKey))) IN ('intake','statute_of_limitations','tort_notice_deadline')"));
+  assertTrue(s.contains("is not effective for this tenant"));
   assertTrue(s.contains("INTAKE_TAKEN_BY_CHANGED")); assertTrue(s.contains("CaseTimelineWriter.append"));
   assertEquals(2,count(s,"CaseTimelineWriter.append"),"individual and combined Intake By paths each own one conditional timeline append");
   assertTrue(s.contains("EntityType.CASE_OVERVIEW_CONFIGURATION"));

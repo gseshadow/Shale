@@ -11,9 +11,10 @@ public record CaseProfile(int id, int tenant, int employee, String version, Case
         List<CaseDao.StatusRow> statuses, List<CaseDao.PracticeAreaRow> practices,
         CaseOverviewDateConfigurationDto configuration, List<SelectedCaseDateOccurrenceDto> selected,
         List<CaseDateDto> dates, List<CaseDateConfirmationDto> confirmations,
-        CaseLinkDto primaryLink, List<CaseUpdateDto> updates, boolean moreUpdates,
-        List<TaskWorkflow.TaskActivityItem> activity, boolean tasksLoaded, List<CaseTaskListItemDto> tasks,
-        List<TaskDao.TaskAssignedTaskUserRow> assignees, List<SelectedCaseDateOccurrenceDto> cardDates) {
+        CaseLinkDto primaryLink, List<CaseUpdateDto> updates, boolean moreUpdates, List<String> oversized, boolean memberOrAdmin) {
+    public record TaskPage(int id, int tenant, int employee, int offset, int total, int incomplete,
+            List<TaskWorkflow.TaskActivityItem> activity, List<CaseTaskListItemDto> tasks,
+            List<TaskDao.TaskAssignedTaskUserRow> assignees, List<SelectedCaseDateOccurrenceDto> cardDates) {}
     public enum Field { NAME, NUMBER, DESCRIPTION, STATUS, PRACTICE }
     public record Edit(String version, Field field, String value, Integer selection) {}
 }

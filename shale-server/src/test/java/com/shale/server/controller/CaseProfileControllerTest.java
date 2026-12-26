@@ -7,6 +7,13 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CaseProfileControllerTest {
+    @Test void rejectUnalignedOrNegativePagesBeforeAcquiringSession() {
+        var controller = new CaseProfileController(null, null);
+        for (int offset : new int[]{-32, -1, 1, 31, 33, Integer.MAX_VALUE})
+            assertEquals(400, assertThrows(ResponseStatusException.class, () ->
+                    controller.tasks(1, null, offset, false)).getStatusCode().value());
+    }
+
     @Test void overflowDoesNotReturnPartialResults() {
         assertEquals(1500, CaseProfileController.bounded(Collections.nCopies(1500, 1)).size());
         assertEquals(413, assertThrows(ResponseStatusException.class,

@@ -287,7 +287,12 @@ public final class ApiSession implements UiAuthService {
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
         if (path.startsWith("/api/workspace/cases/")) {
-            if (response.statusCode() == 404) throw new Denied();
+            if (response.statusCode() == 404) throw new CaseFailure("Case not found.");
+            if (response.statusCode() == 413) throw new CaseFailure("Case results exceed the supported size.");
+            if (response.statusCode() == 403) throw new Denied();
+            if (response.statusCode() >= 400 && response.statusCode() < 500 && response.statusCode() != 409
+                    && response.statusCode() != 429 && response.statusCode() != 408)
+                throw new CaseFailure("Case request rejected.");
             if (response.statusCode() == 409) throw new Conflict();
         }
         if (response.statusCode() == 413) throw new BoardTooLarge();
@@ -306,9 +311,22 @@ public final class ApiSession implements UiAuthService {
         return gson.fromJson(response.body(), JsonObject.class);
     }
 
-    public synchronized CaseProfile caseProfile(int id, boolean tasks, String sort) throws Exception {
+    public static final class CaseFailure extends IOException {
+        CaseFailure(String message) { super(message); }
+    }
+
+    public synchronized CaseProfile.TaskPage caseTasks(int id, String sort, int offset, boolean completed) throws Exception {
         verifyOwner();
-        var raw = send("/api/workspace/cases/" + id + "?tasks=" + tasks + "&sort=" + sort, false, null);
+        var raw = send("/api/workspace/cases/" + id + "/tasks?sort=" + sort
+                + "&offset=" + offset + "&completed=" + completed, false, null);
+        var page = gson.fromJson(raw, CaseProfile.TaskPage.class);
+        if (page.id() != id) throw new Denied();
+        return page;
+    }
+
+    public synchronized CaseProfile caseProfile(int id) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id, false, null);
         var value = gson.fromJson(raw, CaseProfile.class);
         if (value.id() != id || value.overview().getCaseId() != id) throw new Denied();
         return value;

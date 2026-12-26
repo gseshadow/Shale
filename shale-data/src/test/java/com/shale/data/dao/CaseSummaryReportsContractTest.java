@@ -34,8 +34,8 @@ final class CaseSummaryReportsContractTest {
         String dao = source();
         String report = dao.substring(dao.indexOf("listActiveStatusReportCases("),
                 dao.indexOf("/** Active Cases related to a tenant Contact"));
-        assertTrue(report.contains("verifyTenant(con, requestedTenantId)"));
-        assertTrue(report.contains("verifyStatuses(con, requestedTenantId"));
+        assertTrue(report.contains("verifyTenant(con,requestedTenantId)"));
+        assertTrue(report.contains("verifyStatuses(con,requestedTenantId"));
         assertTrue(report.contains("statusApplySql()"));
         assertTrue(report.contains("RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY"));
         assertTrue(report.contains("RoleSemantics.ROLE_LEGAL_ASSISTANT"));

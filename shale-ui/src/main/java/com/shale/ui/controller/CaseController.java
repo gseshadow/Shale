@@ -909,6 +909,9 @@ public class CaseController {
     private CaseProfile profile;
     private String editingVersion;
     private int taskOffset;
+    private int taskCount;
+    public int taskOffset() { return taskOffset; }
+    public boolean includeCompleted() { return showCompletedCaseTasks; }
 
     public void initProfile(CaseProfile value, AppState state, ProfileActions actions) {
         init(value.id());
@@ -965,8 +968,21 @@ public class CaseController {
         generateSummaryMenuButton.setDisable(true);
         submitCaseUpdateButton.setDisable(true);
         viewAllCaseUpdatesButton.setDisable(true);
-        renderCaseTaskActivity(value.activity());
-        if (value.tasksLoaded()) {
+        boolean readOnly = !value.memberOrAdmin();
+        editCaseNameButton.setDisable(readOnly);
+        editCaseNumberButton.setDisable(readOnly);
+        editDescriptionButton.setDisable(readOnly);
+        changeStatusButton.setDisable(readOnly || value.oversized().contains("statuses"));
+        changePracticeAreaButton.setDisable(readOnly || value.oversized().contains("practice areas"));
+        if (!value.oversized().isEmpty())
+            showError("Too many records to display — " + String.join(", ", value.oversized()));
+        else clearError();
+    }
+
+    public void acceptTasks(CaseProfile.TaskPage value) {
+            renderCaseTaskActivity(value.activity());
+            taskOffset = value.offset();
+            taskCount = showCompletedCaseTasks ? value.total() : value.incomplete();
             caseTasks = value.tasks();
             caseTaskAssignedUsers = value.assignees().stream().collect(java.util.stream.Collectors.groupingBy(
                     com.shale.data.dao.TaskDao.TaskAssignedTaskUserRow::taskId, java.util.stream.Collectors.mapping(
@@ -975,7 +991,6 @@ public class CaseController {
             caseTasksLoadedOnce = true;
             caseTasksStale = false;
             renderTasksSection();
-        }
     }
 
     public void init(Integer caseId) {
@@ -1248,7 +1263,8 @@ public class CaseController {
 				taskOffset = 0;
                 showCompletedCaseTasks = !showCompletedCaseTasks;
 				updateCaseTaskCompletionToggleLabel();
-				renderTasksSection();
+                if (api != null) api.refresh();
+                else renderTasksSection();
 			});
 			updateCaseTaskCompletionToggleLabel();
 		}
@@ -1740,7 +1756,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (!List.of("Overview", "Tasks").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -3380,7 +3396,7 @@ public class CaseController {
 		setPaneVisible(tasksPanel, true);
 		if (contentTitleLabel != null)
 			contentTitleLabel.setText("Overview");
-        if (api != null) return;
+        if (api != null) { api.refresh(); return; }
 		loadCaseUpdatesAsync();
 		loadOverviewOnce();
 		loadOverviewPrimaryLinkIfNeeded();
@@ -4139,18 +4155,16 @@ public class CaseController {
 				? taskCardFactory
 				: buildTaskCardFactory(this::openTask);
 
-		if (api != null && visibleTasks.size() > 32) {
-            taskOffset = Math.min(taskOffset, (visibleTasks.size() - 1) / 32 * 32);
-            int end = Math.min(taskOffset + 32, visibleTasks.size());
+		if (api != null && taskCount > 32) {
+            int end = taskOffset + visibleTasks.size();
             Button previous = new Button("Previous");
             previous.setDisable(taskOffset == 0);
-            previous.setOnAction(e -> { taskOffset -= 32; renderTasksSection(); });
+            previous.setOnAction(e -> { taskOffset -= 32; api.refresh(); });
             Button next = new Button("Next");
-            next.setDisable(end == visibleTasks.size());
-            next.setOnAction(e -> { taskOffset += 32; renderTasksSection(); });
+            next.setDisable(end >= taskCount);
+            next.setOnAction(e -> { taskOffset += 32; api.refresh(); });
             tasksTabFlow.getChildren().add(new javafx.scene.layout.HBox(8, previous,
-                    new Label((taskOffset+1) + "–" + end + " of " + visibleTasks.size()), next));
-            visibleTasks = visibleTasks.subList(taskOffset, end);
+                    new Label((taskOffset+1) + "–" + end + " of " + taskCount), next));
         }
         for (CaseTaskListItemDto task : visibleTasks) {
 			TaskCardFactory.TaskCardModel model = new TaskCardFactory.TaskCardModel(
@@ -4520,7 +4534,7 @@ public class CaseController {
 	}
 
 	private void refreshCaseTasks() {
-        if (api != null) { api.refresh(); return; }
+        if (api != null) { taskOffset = 0; api.refresh(); return; }
 		caseTasksStale = true;
 		loadCaseTasksAsync();
 		loadCaseTaskActivityAsync();

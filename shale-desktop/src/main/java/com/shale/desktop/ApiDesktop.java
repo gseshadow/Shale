@@ -265,6 +265,7 @@ final class ApiDesktop {
         javafx.scene.Parent root;
         long request;
         long displayed = -1;
+        long stopped = -1;
 
         Document(ApiSession session, int id) {
             this.session = session;
@@ -316,18 +317,22 @@ final class ApiDesktop {
         }
 
         public void refresh() {
-            if (!current()) return;
+            if (!current() || stopped == navigation) return;
             long ticket = ++request;
             long route = navigation;
             boolean tasks = controller != null && controller.wantsTasks();
+            int offset = tasks ? controller.taskOffset() : 0;
+            boolean completed = tasks && controller.includeCompleted();
             String order = controller == null ? "DUE_DATE_ASC" : controller.taskOrder();
             if (displayed != route) shell.workspacePage(key, "", new Label("Loading case…"), true);
             worker.execute(() -> {
                 try {
-                    var value = session.caseProfile(id, tasks, order);
+                    var value = tasks ? null : session.caseProfile(id);
+                    var batch = tasks ? session.caseTasks(id, order, offset, completed) : null;
                     Platform.runLater(() -> {
                         if (!current() || ticket != request || route != navigation) return;
-                        if (value.tenant() != data.context().tenant() || value.employee() != data.context().employee()) {
+                        if ((tasks ? batch.tenant() : value.tenant()) != data.context().tenant()
+                                || (tasks ? batch.employee() : value.employee()) != data.context().employee()) {
                             failed(ticket, route);
                             return;
                         }
@@ -337,7 +342,8 @@ final class ApiDesktop {
                                 root = loader.load();
                                 controller = loader.getController();
                                 controller.initProfile(value, state, this);
-                            } else controller.acceptProfile(value);
+                            } else if (tasks) controller.acceptTasks(batch);
+                            else controller.acceptProfile(value);
                             if (displayed != route) shell.workspacePage(key, "", root, true);
                             displayed = route;
                         } catch (IOException | RuntimeException invalid) {
@@ -346,8 +352,10 @@ final class ApiDesktop {
                     });
                 } catch (ApiSession.Ended ended) {
                     Platform.runLater(() -> end(session));
+                } catch (ApiSession.CaseFailure permanent) {
+                    Platform.runLater(() -> failed(ticket, route, permanent.getMessage()));
                 } catch (ApiSession.Denied denied) {
-                    Platform.runLater(() -> failed(ticket, route));
+                    Platform.runLater(() -> failed(ticket, route, "Access to this case was denied."));
                 } catch (Exception transientFailure) {
                     Platform.runLater(() -> {
                         if (!current() || request != ticket || navigation != route) return;
@@ -359,10 +367,17 @@ final class ApiDesktop {
         }
 
         void failed(long ticket, long route) {
+            failed(ticket, route, "Case response could not be displayed.");
+        }
+
+        void failed(long ticket, long route, String message) {
             if (!current() || ticket != request || route != navigation) return;
-            documents.remove(key);
+            stopped = route;
+            displayed = -1;
+            controller = null;
+            root = null;
             dismissEditors();
-            shell.workspacePage(key, "", new Label("Case unavailable. Check access and connection."), true);
+            shell.workspacePage(key, "", new Label(message), true);
         }
     }
 

@@ -25,50 +25,111 @@ public final class CaseProfileController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CaseProfile> read(@PathVariable("id") int id,
-            @RequestParam(value="tasks", defaultValue="false") boolean tasks,
-            @RequestParam(value="sort", defaultValue="DUE_DATE_ASC") TaskDao.CaseTaskSort sort) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(run(id, tasks, sort, null));
+    public ResponseEntity<CaseProfile> read(@PathVariable("id") int id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(run(id, null));
+    }
+
+    @GetMapping("/{id}/tasks")
+    public ResponseEntity<CaseProfile.TaskPage> tasks(@PathVariable("id") int id,
+            @RequestParam(value="sort", defaultValue="DUE_DATE_ASC") TaskDao.CaseTaskSort sort,
+            @RequestParam(value="offset", defaultValue="0") int offset,
+            @RequestParam(value="completed", defaultValue="false") boolean completed) {
+        if (offset < 0 || offset % 32 != 0) throw invalid();
+        var p = sessions.requirePrincipal();
+        int tenant = p.shaleClientId(), actor = p.userId();
+        try (var c = db.requireConnection()) {
+            c.setAutoCommit(false);
+            try {
+                authorize(c, id, tenant, actor, true);
+                DbSessionProvider local = () -> TaskEditorController.borrowed(c);
+                var dao = new TaskDao(local);
+                int total, incomplete;
+                try (var q = c.prepareStatement("""
+                        SELECT COUNT(*), COUNT(*) - COUNT(CompletedAt)
+                        FROM dbo.Tasks WITH (HOLDLOCK)
+                        WHERE ShaleClientId=? AND CaseId=? AND ISNULL(IsDeleted,0)=0
+                        """)) {
+                    q.setInt(1, tenant);
+                    q.setInt(2, id);
+                    try (var r = q.executeQuery()) {
+                        r.next();
+                        total = r.getInt(1);
+                        incomplete = r.getInt(2);
+                    }
+                }
+                int start = Math.min(offset, Math.max(0, (completed ? total : incomplete) - 1) / 32 * 32);
+                var rows = dao.listActiveTasksForCase(id, tenant, sort, start, completed);
+                if (rows.stream().anyMatch(t -> t.caseId() != id || t.shaleClientId() != tenant)) throw absent();
+                var workflow = new TaskWorkflow(dao, new UserDao(local), (type,key,scope,user,patch) -> {
+                    throw new IllegalStateException("Read-only task projection");
+                }, new NotificationDao(local));
+                var service = new CaseServiceAdapter(new CaseDao(local));
+                var page = new CaseProfile.TaskPage(id, tenant, actor, start, total, incomplete,
+                        workflow.loadCaseTaskActivity(id, tenant, 50), rows,
+                        dao.listAssignedUsersForTasks(rows.stream().map(CaseTaskListItemDto::id).toList(), tenant),
+                        service.resolveCaseDatePresentation(id,tenant,actor,CaseDatePresentationPurpose.CASE_CARD));
+                new AuditLogDao(local).appendPhiWriteAudit(actor, 1, (long) id, "Case.Tasks.Read", 4,
+                        "action=READ;screen=Case.Tasks", null);
+                c.commit();
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+            } catch (Exception failure) {
+                c.rollback();
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     @PostMapping("/{id}/overview")
     public ResponseEntity<Void> edit(@PathVariable("id") int id, @RequestBody CaseProfile.Edit change) {
         if (change == null || change.field() == null || change.version() == null) throw invalid();
-        run(id, false, null, change);
+        run(id, change);
         return ResponseEntity.noContent().build();
     }
 
     private static ResponseStatusException invalid() { return new ResponseStatusException(HttpStatus.BAD_REQUEST); }
     private static ResponseStatusException absent() { return new ResponseStatusException(HttpStatus.NOT_FOUND); }
 
-    static void authorize(Connection c, int id, int tenant, int actor, boolean write) throws SQLException {
-        String sql = "SELECT c.Id FROM dbo.Cases c WITH (" + (write ? "UPDLOCK," : "") + """
+    static boolean authorize(Connection c, int id, int tenant, int actor, boolean write) throws SQLException {
+        String sql = """
+                SELECT CASE WHEN u.is_admin=1 OR EXISTS(
+                    SELECT 1 FROM dbo.ActiveCaseUsers m WITH (HOLDLOCK)
+                    WHERE m.CaseId=c.Id AND m.ShaleClientId=c.ShaleClientId AND m.UserId=u.Id)
+                    THEN 1 ELSE 0 END
+                FROM dbo.Cases c WITH (%s
+
                 HOLDLOCK) JOIN dbo.Users u WITH (HOLDLOCK) ON u.ShaleClientId=c.ShaleClientId
                 WHERE c.ShaleClientId=? AND c.Id=? AND u.Id=? AND ISNULL(c.IsDeleted,0)=0
                 AND ISNULL(u.is_deleted,0)=0 AND ISNULL(u.IsRemoved,0)=0
-                AND (u.is_admin=1 OR EXISTS(SELECT 1 FROM dbo.ActiveCaseUsers m WITH (HOLDLOCK)
-                    WHERE m.CaseId=c.Id AND m.ShaleClientId=c.ShaleClientId AND m.UserId=u.Id))
-                """;
+                """.formatted(write ? "UPDLOCK," : "");
         try (var q = c.prepareStatement(sql)) {
             q.setInt(1, tenant);
             q.setInt(2, id);
             q.setInt(3, actor);
-            try (var r = q.executeQuery()) { if (!r.next()) throw absent(); }
+            try (var r = q.executeQuery()) {
+                if (!r.next()) throw absent();
+                boolean memberOrAdmin = r.getBoolean(1);
+                if (write && !memberOrAdmin) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                return memberOrAdmin;
+            }
         }
     }
 
-    private CaseProfile run(int id, boolean withTasks, TaskDao.CaseTaskSort sort, CaseProfile.Edit change) {
+    private CaseProfile run(int id, CaseProfile.Edit change) {
         var p = sessions.requirePrincipal();
         int tenant = p.shaleClientId(), actor = p.userId();
         if (id <= 0) throw absent();
         try (var c = db.requireConnection()) {
             c.setAutoCommit(false);
             try {
-                authorize(c, id, tenant, actor, change != null);
+                boolean memberOrAdmin = authorize(c, id, tenant, actor, change != null);
                 DbSessionProvider local = () -> TaskEditorController.borrowed(c);
                 var cases = new CaseDao(local);
-                var detail = cases.getDetail(id);
-                var overview = cases.getOverview(id);
+                var excluded = change == null ? oversized(c, id, tenant) : List.<String>of();
+                var detail = cases.profileFields(c, id);
+                var overview = cases.getOverview(id, change == null && !excluded.contains("team"),
+                        change == null && !excluded.contains("parties"));
                 if (detail == null || overview == null || overview.getCaseId() != id || detail.getRowVer() == null)
                     throw absent();
                 String version = Base64.getEncoder().encodeToString(detail.getRowVer());
@@ -78,7 +139,7 @@ public final class CaseProfileController {
                     c.commit();
                     return null;
                 }
-                CaseProfile result = project(local, cases, id, tenant, actor, overview, detail, version, withTasks, sort);
+                CaseProfile result = project(local, cases, id, tenant, actor, overview, detail, version, excluded, memberOrAdmin);
                 new AuditLogDao(local).appendPhiWriteAudit(actor, 1, (long) id, "Case.Overview.Read", 4,
                         "action=READ;screen=Case.Overview", null);
                 c.commit();
@@ -94,45 +155,66 @@ public final class CaseProfileController {
         }
     }
 
+    // Count before invoking legacy loaders, including the nested contacts and team in getOverview.
+    private static List<String> oversized(Connection c, int id, int tenant) throws SQLException {
+        try (var q = c.prepareStatement("""
+                SELECT (SELECT COUNT_BIG(*) FROM dbo.ActiveCaseUsers WHERE CaseId=? AND ShaleClientId=?),
+                       (SELECT COUNT_BIG(*) FROM dbo.ActiveCaseParties WHERE CaseId=?),
+                       (SELECT COUNT_BIG(*) FROM dbo.CaseDates WHERE CaseId=? AND ShaleClientId=? AND IsDeleted=0),
+                       (SELECT COUNT_BIG(*) FROM dbo.CaseStatuses WHERE CaseId=?),
+                       (SELECT COUNT_BIG(*) FROM dbo.Statuses WHERE ShaleClientId=?),
+                       (SELECT COUNT_BIG(*) FROM dbo.PracticeAreas WHERE ShaleClientId=?)
+                """)) {
+            int i = 0;
+            for (int value : new int[]{id,tenant,id,id,tenant,id,tenant,tenant}) q.setInt(++i, value);
+            try (var rows = q.executeQuery()) {
+                if (!rows.next()) throw absent();
+                var result = new ArrayList<String>();
+                i = 0;
+                for (String label : List.of("team","parties","dates","history","statuses","practice areas"))
+                    if (rows.getLong(++i) > 1500) result.add(label);
+                return List.copyOf(result);
+            }
+        }
+    }
+
     static <T> List<T> bounded(List<T> values) {
         if (values.size() > 1500) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         return values;
     }
 
     private CaseProfile project(DbSessionProvider local, CaseDao cases, int id, int tenant, int actor,
-            CaseOverviewDto overview, CaseDetailDto detail, String version, boolean withTasks, TaskDao.CaseTaskSort sort) {
+            CaseOverviewDto overview, CaseDetailDto detail, String version, List<String> excluded, boolean memberOrAdmin) {
         var service = new CaseServiceAdapter(cases);
-        var tasks = new TaskDao(local);
-        var workflow = new TaskWorkflow(tasks, new UserDao(local), (type,key,scope,user,patch) -> {
-            throw new IllegalStateException("Read-only task projection");
-        }, new NotificationDao(local));
-        var rows = withTasks ? bounded(tasks.listActiveTasksForCase(id, tenant, sort, 1501)) : List.<CaseTaskListItemDto>of();
-        var members = bounded(service.listCaseTeamMemberships(tenant, actor, id));
-        var parties = bounded(cases.listCaseParties(id));
-        var dates = bounded(service.listCaseDatesForCase(id, tenant, actor));
+        List<CaseTeamMembershipDto> members = excluded.contains("team") ? List.of() : bounded(service.listCaseTeamMemberships(tenant, actor, id));
+        List<CasePartyDto> parties = excluded.contains("parties") ? List.of() : bounded(cases.listCaseParties(id));
+        List<CaseDateDto> dates = excluded.contains("dates") ? List.of() : bounded(service.listCaseDatesForCase(id, tenant, actor));
         var updates = service.searchCaseUpdates(CaseUpdateQuery.newest(id, tenant, actor, "", 25));
-        if (rows.stream().anyMatch(t -> t.caseId() != id || t.shaleClientId() != tenant)
-                || members.stream().anyMatch(m -> m.caseId() != id)
+        if (members.stream().anyMatch(m -> m.caseId() != id)
                 || parties.stream().anyMatch(m -> m.getCaseId() != id)
                 || dates.stream().anyMatch(m -> m.caseId() != id)) throw absent();
         return new CaseProfile(id, tenant, actor, version, overview, detail.getIntakeTakenByUserId(),
                 detail.getIntakeTakenByDisplayName(), detail.getNonEngagementLetterSent(), detail.getUpdatedAt(),
-                members, parties, bounded(cases.listCaseStatusHistory(id)), bounded(cases.listStatusesForTenant(tenant)),
-                bounded(cases.listPracticeAreasForTenant(tenant)), service.getCaseOverviewDateConfiguration(id, tenant, actor),
-                service.resolveCaseDatePresentation(id, tenant, actor, CaseDatePresentationPurpose.CASE_OVERVIEW),
-                dates, bounded(service.listCaseDateConfirmationsForCase(id, tenant, actor)),
-                cases.getPrimaryCaseLink(id, tenant).orElse(null), updates.items(), updates.next()!=null,
-                bounded(workflow.loadCaseTaskActivity(id,tenant)), withTasks, rows,
-                tasks.listAssignedUsersForTasks(rows.stream().map(CaseTaskListItemDto::id).toList(), tenant),
-                withTasks ? service.resolveCaseDatePresentation(id,tenant,actor,CaseDatePresentationPurpose.CASE_CARD) : List.of());
+                members, parties, excluded.contains("history") ? List.of() : bounded(cases.listCaseStatusHistory(id)), excluded.contains("statuses") ? List.of() : bounded(cases.listStatusesForTenant(tenant)),
+                excluded.contains("practice areas") ? List.of() : bounded(cases.listPracticeAreasForTenant(tenant)), service.getCaseOverviewDateConfiguration(id, tenant, actor),
+                excluded.contains("dates") ? List.of() : service.resolveCaseDatePresentation(id, tenant, actor, CaseDatePresentationPurpose.CASE_OVERVIEW),
+                dates, excluded.contains("dates") ? List.of() : bounded(service.listCaseDateConfirmationsForCase(id, tenant, actor)),
+                cases.getPrimaryCaseLink(id, tenant).orElse(null), updates.items(), updates.next()!=null, excluded, memberOrAdmin);
     }
 
     private void mutate(Connection c, CaseDao cases, int id, int tenant, int actor, CaseOverviewDto before,
                         CaseDetailDto detail, CaseProfile.Edit edit) throws SQLException {
         String value = edit.value();
+        if (edit.field() != CaseProfile.Field.DESCRIPTION && value != null) value = value.trim();
         switch (edit.field()) {
             case NAME, NUMBER, DESCRIPTION -> {
                 if (value == null || edit.field() == CaseProfile.Field.NAME && value.isBlank()) throw invalid();
+                String current = switch (edit.field()) {
+                    case NAME -> detail.getCaseName();
+                    case NUMBER -> detail.getCaseNumber();
+                    default -> detail.getDescription();
+                };
+                if (Objects.equals(current, value)) throw new ResponseStatusException(HttpStatus.CONFLICT);
                 cases.updateCaseNonDate(c, id, tenant,
                         edit.field() == CaseProfile.Field.NAME ? value.trim() : detail.getCaseName(),
                         edit.field() == CaseProfile.Field.NUMBER ? value.trim() : detail.getCaseNumber(),
@@ -143,7 +225,7 @@ public final class CaseProfileController {
                 var status = cases.listStatusesForTenant(tenant).stream()
                         .filter(r -> r.active() && !r.deleted() && Objects.equals(r.id(),edit.selection()))
                         .findFirst().orElseThrow(CaseProfileController::invalid);
-                if (Objects.equals(status.id(),before.getPrimaryStatusId())) return;
+                if (Objects.equals(status.id(),before.getPrimaryStatusId())) throw new ResponseStatusException(HttpStatus.CONFLICT);
                 cases.setPrimaryStatus(id,status.id(),null);
                 cases.addCaseTimelineEvent(id,tenant,CaseDao.CaseTimelineEventTypes.STATUS_CHANGED,
                         actor,"Status changed","from " + before.getCaseStatus() + " to " + status.name());
@@ -152,12 +234,22 @@ public final class CaseProfileController {
                 var area = cases.listPracticeAreasForTenant(tenant).stream()
                         .filter(r -> Objects.equals(r.id(),edit.selection()))
                         .findFirst().orElseThrow(CaseProfileController::invalid);
-                if (Objects.equals(area.id(),before.getPracticeAreaId())) return;
+                if (Objects.equals(area.id(),before.getPracticeAreaId())) throw new ResponseStatusException(HttpStatus.CONFLICT);
                 cases.setPracticeArea(id,tenant,area.id());
                 cases.addCaseTimelineEvent(id,tenant,CaseDao.CaseTimelineEventTypes.PRACTICE_AREA_CHANGED,
                         actor,"Practice area changed","from " + before.getPracticeArea() + " to " + area.name());
             }
         }
+        var after = cases.getOverview(id, false, false);
+        boolean persisted = after != null && switch (edit.field()) {
+            case NAME -> Objects.equals(after.getCaseName(), value);
+            case NUMBER -> Objects.equals(after.getCaseNumber(), value);
+            case DESCRIPTION -> Objects.equals(after.getDescription(), value);
+            case STATUS -> Objects.equals(after.getPrimaryStatusId(), edit.selection());
+            case PRACTICE -> Objects.equals(after.getPracticeAreaId(), edit.selection());
+        };
+        if (!persisted || Arrays.equals(detail.getRowVer(), cases.profileFields(c, id).getRowVer()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         new EntityActionAuditDao().append(c, new EntityActionAuditEvent(0,tenant,actor,EntityType.CASE,id,
                 Action.UPDATED,java.time.Instant.now(),null,null,null,"CASE_PROFILE",Map.of()));
     }
