@@ -91,6 +91,25 @@ try{
  Assert-Changed $before (Read-Batch 20)
  Compare-Settled
  if((Invoke-Directory contacts @{page=0;size=20;text='LoadFixture'} 2).data.total -ne 0){throw 'Tenant leak'}
+ # Move a synthetic partial match ahead of prefix matches by changing it to an exact surname.
+ $id=Add-Pilot "ZLake199$tag"
+ try {
+  $rank=Invoke-Directory search @{text='Lake199';page=0}
+  if($rank.data.contacts.id -contains $id){throw 'Initial rank'}
+  Rename-Pilot $id 'Lake199'
+  Assert-Changed $rank (Invoke-Directory search @{text='Lake199';page=1})
+  $ids=@()
+  for($i=0;$i -lt 10;$i++){
+   $part=Invoke-Directory search @{text='Lake199';page=$i}
+   if(!$i){$revision=$part.revision}
+   if(!$revision -or $revision -ne $part.revision){throw 'Unsettled rank'}
+   foreach($item in $part.data.contacts){$ids+=$item.id}
+   if(!$part.data.more){break}
+  }
+  $expected=@(Read-Ids "select Id from dbo.Contacts where ShaleClientId=1 and IsDeleted=0 and FirstName='LoadFixture' and LastName like '%Lake199%' order by case when LastName='Lake199' then 0 else 1 end,Name,convert(varchar(20),Id)")
+  if($ids.Count -lt 10 -or $ids[0..1] -notcontains $id -or ($ids -join ',') -ne ($expected -join ',')){throw 'Rank mismatch'}
+  "ranked $($ids.Count)"
+ } finally {Remove-Pilot $id}
  # Reassign one disposable member across the boundary.
  $m=(Read-Ids "select top 1 Id from dbo.Contacts where ShaleClientId=1 and OrganizationId=4 and FirstName='BatchP4D' order by LastName,Id")
  if(!$m){throw 'Missing member batch'}
