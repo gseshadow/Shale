@@ -61,7 +61,7 @@ BEGIN
  -- Serialize retries before any workflow effects. Do not return the stored digest or audit payload.
  DECLARE @task bigint=NULL;
  SELECT @task=CASE WHEN TaskRequestDigest=@Digest THEN EntityId ELSE -1 END
- FROM dbo.EntityActionAuditLog WITH (UPDLOCK,HOLDLOCK,INDEX(UX_TaskRequest))
+ FROM dbo.EntityActionAuditLog WITH (UPDLOCK,HOLDLOCK)
  WHERE EntityType=''TASK'' AND CorrelationId IS NOT NULL AND ShaleClientId=@tenant
  AND ActorUserId=@actor AND CorrelationId=@RequestId;
  SELECT ISNULL(@task,0) AS PriorTask;

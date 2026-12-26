@@ -10,6 +10,8 @@ DECLARE @drop nvarchar(max)=N'DROP INDEX UX_TaskRequest ON dbo.EntityActionAudit
  @filter nvarchar(max)=N' WHERE EntityType=''TASK'' AND CorrelationId IS NOT NULL';
 INSERT @cases VALUES
  (@drop,51001),
+ (@drop+N'CREATE TABLE dbo.P4BDecoy(Id int NOT NULL); CREATE UNIQUE INDEX UX_TaskRequest ON dbo.P4BDecoy(Id);',51001),
+ (@drop+@index+N'(Id) WITH (IGNORE_DUP_KEY=ON)',51001),
  (@drop+@index+N'(Id)'+@filter,51001),
  (@drop+@index+N'(ActorUserId,ShaleClientId,CorrelationId)'+@filter,51001),
  (@drop+@index+N'(ShaleClientId,ActorUserId,CorrelationId DESC)'+@filter,51001),
@@ -42,3 +44,30 @@ BEGIN
 END;
 EXEC dbo.CheckTaskReplay;
 SELECT @n-1 AS RejectedContracts;
+-- Current database guard above is mandatory. Run on a fresh shared-memory connection.
+DECLARE @tenant int,@actor int,@task bigint,@caseId bigint,@receipt uniqueidentifier=NEWID();
+SELECT @tenant=f.TenantId,@actor=u.Id,@task=f.TaskId,@caseId=f.CaseId
+FROM dbo.ShaleDevFixtures f JOIN dbo.Users u ON u.ShaleClientId=f.TenantId
+WHERE f.Code='cedar' AND u.email='pilot@cedar.example.test';
+IF @actor IS NULL OR @task IS NULL THROW 51102,'Missing synthetic fixture',1;
+EXEC sys.sp_set_session_context N'ShaleClientId',@tenant;
+EXEC sys.sp_set_session_context N'PrincipalUserId',@actor;
+DECLARE @results TABLE(PriorTask bigint);
+BEGIN TRY
+ BEGIN TRANSACTION;
+ INSERT @results EXEC dbo.CheckTaskReplay @receipt,0x01;
+ IF (SELECT COUNT(*) FROM @results WHERE PriorTask=0)<>1 THROW 51103,'Fresh request rejected',1;
+ INSERT dbo.EntityActionAuditLog(ShaleClientId,ActorUserId,EntityType,EntityId,Action,OccurredAt,
+     ParentEntityType,ParentEntityId,CorrelationId,Source,Metadata,TaskRequestDigest)
+ VALUES(@tenant,@actor,'TASK',@task,'UPDATED',SYSUTCDATETIME(),'CASE',@caseId,@receipt,'TASK_EDITOR','{}',0x01);
+ INSERT @results EXEC dbo.CheckTaskReplay @receipt,0x01;
+ INSERT @results EXEC dbo.CheckTaskReplay @receipt,0x02;
+ IF (SELECT COUNT(*) FROM @results WHERE PriorTask=@task)<>1
+   OR (SELECT COUNT(*) FROM @results WHERE PriorTask=-1)<>1 THROW 51104,'Receipt mismatch',1;
+ ROLLBACK;
+ SELECT 3 AS PassedReceiptChecks;
+END TRY
+BEGIN CATCH
+ IF XACT_STATE()<>0 ROLLBACK;
+ THROW;
+END CATCH;
