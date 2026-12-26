@@ -35,7 +35,22 @@ public final class HttpInvalidationPublisher implements InvalidationPublisher {
 		publish("{\"schemaVersion\":1,\"eventId\":\""+UUID.randomUUID()+"\",\"timestamp\":\""+Instant.now()
 				+"\",\"type\":\"APPLICATION_POLICY_CHANGED\",\"channel\":\""+channel.name()+"\"}");
 	}
-	private void publish(String json) {
+    private final UUID source = UUID.randomUUID();
+
+    @Override public void caseUpdateAdded(int tenant, int actor, int caseId) {
+        publish(caseHint(tenant, actor, caseId, source));
+    }
+
+    static String caseHint(int tenant, int actor, int caseId, UUID source) {
+        if (tenant<=0 || actor<=0 || caseId<=0) throw new IllegalArgumentException();
+        return """
+                {"schemaVersion":1,"eventId":"%s","timestamp":"%s","type":"EntityUpdated",
+                 "entityType":"Case","entityId":%d,"shaleClientId":%d,"updatedByUserId":%d,
+                 "clientInstanceId":"%s","patch":{"caseUpdateAdded":1}}
+                """.formatted(UUID.randomUUID(),Instant.now(),caseId,tenant,actor,source);
+    }
+
+    private void publish(String json) {
 		HttpRequest.Builder request=HttpRequest.newBuilder(endpoint).timeout(TIMEOUT).header("Content-Type","application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(json,StandardCharsets.UTF_8));
 		if(functionKey!=null&&!functionKey.isBlank()&&(endpoint.getQuery()==null||!endpoint.getQuery().contains("code=")))request.header("x-functions-key",functionKey);
