@@ -46,3 +46,11 @@ Legacy IsPrimary is visible only for the original projected role. No new per-rol
 - [ ] Create a contact and an organization from search. Test no matches, delayed responses, Change, Cancel, Save and Add Another. Verify no duplicate association after retry. Open profiles separately from assignment editing.
 - [ ] Filter, regroup, expand, collapse and add from empty sections. Remove and restore both internal and external participants. Verify retained identity, active projections, prior roles and history after reopening.
 - [ ] Check both themes at narrow and wide sizes, keyboard navigation, scrolling, popups, focus, long labels, button visibility and contrast on a native desktop. Synthetic screenshots do not establish interactive acceptance.
+
+## P4E authenticated desktop
+
+[Acceptance and deployment](../docs/credential-review/p4e.md) extend the converted revision-2 contract. The existing CaseController, ParticipantsPane, team and participant editors consume ParticipantView through a per-document DirectoryClient. Fixed case and catalog endpoints reuse CaseServiceAdapter. Explicit commands reconstruct tenant and actor from the authenticated directory transaction. Case visibility follows the existing active-user and tenant checks in the participant DAOs. Settings mutations and team-role administration require current administrator status. Attorney eligibility and both single-seat limits remain in the responsibility writer. Contact and organization choices use the same five-match DAO queries as the original dialog.
+
+### Audit compatibility
+
+A case participant projection writes Case.Parties.Read through AuditLogDao in the same transaction. PartyAssignmentDao owns parent, role and affiliation changes and history. CaseTeamMembershipDao owns team, role, primary and timeline changes. Role definition writers, inline contact creation and the P4D organization aggregate retain their entity-action audits. The existing receipt is scoped by tenant, actor, request ID and operation/payload digest. It commits with these events only after the final session fence. No schema change. Existing searchable suggestions, lookup labels, filters and opening/closing dialogs do not generate individual audit rows. Do not copy search text, contact data, notes, row versions or service exceptions into audit metadata.

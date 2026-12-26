@@ -149,6 +149,10 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4E Case Parties and case team
+
+Keep both existing single-primary limits. Require [converted participant revision 2](../participant-revision-2.md), its readiness checks, matching desktop/API and all P4D prerequisites. Verify the existing runtime role can read the active membership and participant views and effective roles, select/insert/update CasePartyAssignments and insert CasePartyHistory. Rehearse [P4E](p4e.md) before enabling the client. Retain established scoped domain, audit, timeline and receipt permissions. No new tables, policy edits, primary changes or desktop grants. Do not grant DELETE for this migration. If rollback is needed, drain writes, preserve receipts and history, and restore a compatible revision-2 API and client together. Do not roll back conversion or reintroduce legacy writers.
+
 ### P4D directory prerequisites
 
 For the [revision-aware build](p4d-closeout.md), obtain DBA approval for SQL Server Change Tracking and size retention and cleanup before enabling it on the target database. Do not change existing tracking settings blindly. In operator scope inventory existing tracked tables and any existing dbo.DirectoryCommitVersion, review and apply [the table and procedure migration](p4d-consistency.sql) before the API upgrade. Test rerun and execute dbo.DirectoryCommitVersion as the restricted runtime user. Expect one non-null bigint and a changed value after a committed synthetic tracked edit in staging. Stop on missing coverage or permissions. Do not grant table change-history access. Deploy the API before the matching desktop, preserve X-Shale-Directory-Revision through the proxy and route a browsing session to one instance. Test a first page, rename and continuation. Recheck write rates, restart rates and cleanup under representative load.
@@ -159,7 +163,7 @@ The [follow-up](p4d-followup.md) adds a stricter deployment gate. Review the exi
 
 After the session fence and audit prerequisites, review [receipt DDL](p4d-receipts.sql) in operator scope before enabling directory writes. Confirm the composite user key, tenant predicate, enabled filter and insert block, unique tenant/actor/request key and SELECT/INSERT only on receipts for shale_runtime_role. Verify existing scoped directory and search reads, contact and organization aggregate writes including Contacts.OrganizationId, and audit append using disposable identities. No new desktop grants. Rehearse rollback by stopping new writes, draining requests and rolling back the API and UI together. Retain receipts and audit history for reconciliation. Do not drop protection or restore a previous contact snapshot over concurrent changes. See [acceptance holds](p4d.md).
 
-P4E owner review must decide whether to retain the single-primary-attorney and single-primary-legal-assistant database constraints before changing team assignment behavior. Both remain intact in P4D.
+The owner directed P4E to retain both single-primary-attorney and single-primary-legal-assistant database constraints. Both remain intact in P4D.
 
 
 For the paged revision, verify SELECT for the six collection count sources, the Tasks aggregate and bounded assignee queries, and successful Case.Tasks.Read audit appends under the restricted API account. Verify the tenant predicate on Cases and the active membership projection. No new DDL is required for this revision. All entries require operator verification. This is neither a migration nor authorization to change a deployment.

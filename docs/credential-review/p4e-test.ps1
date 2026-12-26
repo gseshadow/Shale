@@ -1,4 +1,5 @@
 # Disposable revision-2 fixture only. Local revision-2 test API only.
+param([switch]$Barrier)
 $ErrorActionPreference='Stop'
 . ./tools/local-dev/Common.ps1
 if($api -notmatch '^http://(127[.]0[.]0[.]1|localhost):8080$'){throw 'loopback required'}
@@ -64,6 +65,37 @@ try{
  $total=Read-Ids "select count(*) from dbo.EntityActionAuditLog where ActorUserId=13 and ShaleClientId=1 and EntityType='CASE_PARTY' and EntityId=$([long]$entry.id) and ParentEntityId=3"
  if($total -ne 4){throw "audit $total"}
  'PASS party add, edit, stale rejection, remove, restore, inheritance, replay, actor and audit'
+ if($Barrier){
+  # Lab-only copy produced by p4d-barrier.py. No production hook.
+  $lab="$PWD/target/p4dlab"
+  $id=[guid]::NewGuid()
+  $cmd.expectedVersion=$entry.version
+  $cmd.operation='REMOVE'
+  $client=[Net.Http.HttpClient]::new([Net.Http.HttpClientHandler]@{UseProxy=$false})
+  $client.DefaultRequestHeaders.Authorization=[Net.Http.Headers.AuthenticationHeaderValue]::Parse($accounts[0].Authorization)
+  $content=[Net.Http.StringContent]::new(($cmd|ConvertTo-Json -Depth 10),[Text.Encoding]::UTF8,'application/json')
+  $null=New-Item -ItemType File "$lab/committed.arm"
+  try{
+   $job=$client.PostAsync("$api/api/workspace/directory/participants/party/$id",$content)
+   for($n=0;$n -lt 800;$n++){if((Test-Path "$lab/waiting") -or $job.IsCompleted){break};Start-Sleep -Milliseconds 25}
+   if(!(Test-Path "$lab/waiting") -or $job.IsCompleted){throw 'commit barrier unavailable'}
+   if((Read-Ids "select count(*) from dbo.DirectoryReceipts where RequestId='$id' and ShaleClientId=1 and ActorId=13") -ne 1){throw 'receipt'}
+   $client.CancelPendingRequests()
+   try{$null=$job.GetAwaiter().GetResult()}catch{}
+   if(!$job.IsCanceled){throw 'response received'}
+  }finally{
+   $client.Dispose()
+   if(Test-Path "$lab/committed.arm"){Remove-Item -LiteralPath "$lab/committed.arm"}
+   if(Test-Path "$lab/waiting"){
+    $null=New-Item -ItemType File "$lab/release"
+    Remove-Item -LiteralPath "$lab/waiting"
+   }
+  }
+  $again=Invoke-Participant "party/$id" $cmd
+  if(!$again.replayed -or !(Read-Entry).removed){throw 'replay'}
+  if((Read-Ids "select count(*) from dbo.EntityActionAuditLog where ActorUserId=13 and ShaleClientId=1 and EntityType='CASE_PARTY' and EntityId=$([long]$entry.id) and ParentEntityId=3") -ne 5){throw 'duplicate audit'}
+  'PASS interrupted HTTP response after commit, single audit and replay'
+ }
  $case=Read-Ids "select top 1 Id from dbo.Cases c where Id>=4 and ShaleClientId=1 and isnull(IsDeleted,0)=0 and not exists(select 1 from dbo.CaseUsers u where u.CaseId=c.Id and UserId in (3,4)) order by Id"
  function Save-Team($v,$add){
   $members=@(foreach($m in $v.team){
