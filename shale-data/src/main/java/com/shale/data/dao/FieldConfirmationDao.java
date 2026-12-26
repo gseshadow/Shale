@@ -48,20 +48,32 @@ public final class FieldConfirmationDao {
     }
 
     public void confirmCaseDate(ConfirmCaseDateCommand c){
+        confirmCaseDate(c, connection -> {});
+    }
+
+    @FunctionalInterface
+    public interface CommitCheck { void verify(Connection connection) throws SQLException; }
+
+    public void confirmCaseDate(ConfirmCaseDateCommand c, CommitCheck check){
         requireToken(c.expectedCaseDateRowVer(),"expectedCaseDateRowVer");requireToken(c.expectedRequirementRowVer(),"expectedRequirementRowVer");
         try(Connection con=db.requireConnection()){verifySession(con,c.shaleClientId(),c.actorUserId(),false);con.setAutoCommit(false);try{
             String sql="""
               SELECT cd.ValueRevision,cd.RowVer,r.RequiredFirmWideRoleDefinitionId,r.RowVer
               FROM dbo.CaseDates cd WITH(UPDLOCK,HOLDLOCK)
+              JOIN dbo.Cases parent WITH(HOLDLOCK) ON parent.Id=cd.CaseId AND parent.ShaleClientId=cd.ShaleClientId
+                AND ISNULL(parent.IsDeleted,0)=0
               JOIN dbo.CaseDateConfirmationTargets t ON t.ShaleClientId=cd.ShaleClientId AND t.CaseDateId=cd.Id AND t.BusinessValueRevision=cd.ValueRevision
               JOIN dbo.SavedValueConfirmationRequirements r ON r.ShaleClientId=t.ShaleClientId AND r.Id=t.ConfirmationRequirementId
               WHERE cd.Id=? AND cd.CaseId=? AND cd.ShaleClientId=? AND cd.IsDeleted=0 AND r.Id=?
+              AND NOT EXISTS(SELECT 1 FROM dbo.SavedValueConfirmations done WITH(UPDLOCK,HOLDLOCK)
+                WHERE done.ShaleClientId=cd.ShaleClientId AND done.ConfirmationRequirementId=r.Id)
               """;
             long revision;int role;byte[] dateRv,reqRv;try(PreparedStatement ps=con.prepareStatement(sql)){ps.setLong(1,c.caseDateId());ps.setLong(2,c.caseId());ps.setInt(3,c.shaleClientId());ps.setLong(4,c.requirementId());try(ResultSet rs=ps.executeQuery()){if(!rs.next())throw staleConfirmation();revision=rs.getLong(1);dateRv=rs.getBytes(2);role=rs.getInt(3);reqRv=rs.getBytes(4);}}
             if(revision!=c.expectedBusinessValueRevision()||!Arrays.equals(dateRv,c.expectedCaseDateRowVer())||!Arrays.equals(reqRv,c.expectedRequirementRowVer()))throw staleConfirmation();
             if(!hasRole(con,c.shaleClientId(),c.actorUserId(),role))throw new IllegalArgumentException("The actor does not hold the required firm-wide role.");
             try(PreparedStatement ps=con.prepareStatement("INSERT dbo.SavedValueConfirmations(ShaleClientId,ConfirmationRequirementId,ConfirmedByUserId,ConfirmedAsFirmWideRoleDefinitionId) VALUES(?,?,?,?)")){ps.setInt(1,c.shaleClientId());ps.setLong(2,c.requirementId());ps.setInt(3,c.actorUserId());ps.setInt(4,role);ps.executeUpdate();}
             audit.append(con,EntityActionAuditEvent.now(c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.EntityType.SAVED_VALUE_CONFIRMATION,c.requirementId(),EntityActionAuditEvent.Action.CONFIRMED,EntityActionAuditEvent.EntityType.CASE_DATE,c.caseDateId(),Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,c.caseId())));
+            check.verify(con);
             con.commit();
         }catch(Exception e){con.rollback();if(e instanceof RuntimeException r)throw r;throw new IllegalStateException("Confirmation failed.",e);}finally{con.setAutoCommit(true);}}
         catch(SQLException e){throw new IllegalStateException("Database operation failed.",e);}
@@ -89,9 +101,9 @@ public final class FieldConfirmationDao {
     }
 
     private static boolean hasRole(Connection con,int tenant,int actor,int role)throws SQLException{String sql="""
-      SELECT 1 FROM dbo.Users u JOIN dbo.FirmWideRoleDefinitions r ON r.ShaleClientId=u.ShaleClientId AND r.Id=? AND r.IsActive=1 AND r.IsDeleted=0
+      SELECT 1 FROM dbo.Users u WITH(HOLDLOCK) JOIN dbo.FirmWideRoleDefinitions r WITH(HOLDLOCK) ON r.ShaleClientId=u.ShaleClientId AND r.Id=? AND r.IsActive=1 AND r.IsDeleted=0
       WHERE u.id=? AND u.ShaleClientId=? AND ISNULL(u.is_deleted,0)=0 AND ISNULL(u.IsRemoved,0)=0 AND
-       ((r.SystemKey='ADMIN' AND u.is_admin=1) OR (r.SystemKey='ATTORNEY' AND u.is_attorney=1) OR (r.SystemKey NOT IN('ADMIN','ATTORNEY') AND EXISTS(SELECT 1 FROM dbo.UserFirmWideRoleAssignments a WHERE a.ShaleClientId=u.ShaleClientId AND a.UserId=u.id AND a.FirmWideRoleDefinitionId=r.Id AND a.IsDeleted=0)))
+       ((r.SystemKey='ADMIN' AND u.is_admin=1) OR (r.SystemKey='ATTORNEY' AND u.is_attorney=1) OR (r.SystemKey NOT IN('ADMIN','ATTORNEY') AND EXISTS(SELECT 1 FROM dbo.UserFirmWideRoleAssignments a WITH(HOLDLOCK) WHERE a.ShaleClientId=u.ShaleClientId AND a.UserId=u.id AND a.FirmWideRoleDefinitionId=r.Id AND a.IsDeleted=0)))
       """;try(PreparedStatement ps=con.prepareStatement(sql)){ps.setInt(1,role);ps.setInt(2,actor);ps.setInt(3,tenant);try(ResultSet rs=ps.executeQuery()){return rs.next();}}}
     private static void verifySession(Connection con,int tenant,int actor,boolean admin)throws SQLException{try(PreparedStatement ps=con.prepareStatement("SELECT 1 FROM dbo.Users WHERE id=? AND ShaleClientId=? AND ISNULL(is_deleted,0)=0 AND ISNULL(IsRemoved,0)=0 AND (?=0 OR is_admin=1) AND CAST(SESSION_CONTEXT(N'ShaleClientId') AS int)=? AND CAST(SESSION_CONTEXT(N'PrincipalUserId') AS int)=?")){ps.setInt(1,actor);ps.setInt(2,tenant);ps.setBoolean(3,admin);ps.setInt(4,tenant);ps.setInt(5,actor);try(ResultSet rs=ps.executeQuery()){if(!rs.next())throw new IllegalArgumentException(admin?"An active same-tenant administrator is required.":"An active same-tenant actor is required.");}}}
 

@@ -32,6 +32,12 @@ public final class DashboardController {
     }
 
     // Counts and local filters require complete boards. Never label a truncated board complete.
+    static <T> List<T> caseStatusDictionary(List<T> rows) {
+        // This lookup dictionary is independent of the number of cards on the board.
+        if (rows.size() > 5000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        return rows;
+    }
+
     public static <T> List<T> bounded(List<T> rows) {
         if (rows.size() > LIMIT) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         return rows;
@@ -86,7 +92,7 @@ public final class DashboardController {
         var snapshot = new DashboardSnapshot(tenant, employee, created, descending, completed, rows,
                 first.assignees(),
                 bounded(tasks.listActivePriorities(tenant)), bounded(tasks.listActiveTaskStatuses(tenant)),
-                board, bounded(cases.listStatusesForTenant(tenant)), summaries.resolveCardDates(ids, tenant, employee),
+                board, caseStatusDictionary(cases.listStatusesForTenant(tenant)), summaries.resolveCardDates(ids, tenant, employee),
                 board.isEmpty() ? List.of() : cases.listRecentCaseUpdatesForAssignedCases(employee, tenant, 10),
                 lanes.listPinnedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"),
                 lanes.listCollapsedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"), events, first.total(), first.revision());

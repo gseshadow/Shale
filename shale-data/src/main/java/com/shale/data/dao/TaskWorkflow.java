@@ -139,10 +139,14 @@ public class TaskWorkflow {
     }
 
     public List<TaskActivityItem> loadCaseTaskActivity(int caseId, int shaleClientId) {
+        return loadCaseTaskActivity(caseId, shaleClientId, 0);
+    }
+
+    public List<TaskActivityItem> loadCaseTaskActivity(int caseId, int shaleClientId, int limit) {
         if (caseId <= 0 || shaleClientId <= 0) {
             return List.of();
         }
-        return taskDao.listCaseTaskTimelineEvents(caseId).stream()
+        return taskDao.listCaseTaskTimelineEvents(caseId, limit).stream()
                 .filter(row -> row.shaleClientId() == shaleClientId)
                 .map(row -> new TaskActivityItem(
                         row.id(),

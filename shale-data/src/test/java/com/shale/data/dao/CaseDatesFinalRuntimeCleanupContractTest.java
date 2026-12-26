@@ -23,7 +23,7 @@ class CaseDatesFinalRuntimeCleanupContractTest {
         String source = read("src/main/java/com/shale/data/dao/CaseDao.java");
         String paging = source.substring(source.indexOf("private PagedResult<CaseRow> findPageInternal"),
                 source.indexOf("public long countAll()"));
-        assertTrue(paging.contains("authoritativeBoundaryDateApplySql()"));
+        assertTrue(paging.contains("authoritativeBoundaryDateApplySql(effectiveSort)"));
         assertTrue(paging.contains("dbo.CaseDates"));
         assertFalse(paging.contains("c.CallerDate"));
         assertFalse(paging.contains("c.StatuteOfLimitations"));

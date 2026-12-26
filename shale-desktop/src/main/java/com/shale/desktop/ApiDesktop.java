@@ -1,5 +1,7 @@
 package com.shale.desktop;
 
+import com.shale.data.dao.RolePermission;
+import com.shale.data.dao.CaseProfile;
 import com.shale.data.dao.TaskEditor;
 import com.shale.data.dao.TaskEditor.*;
 import com.shale.ui.component.dialog.NewTaskDialog;
@@ -119,6 +121,7 @@ final class ApiDesktop {
     }
 
     private void gate(ApiSession session, String message) {
+        documents.clear();
         shell = null;
         query = null;
         dashboard = null;
@@ -246,14 +249,220 @@ final class ApiDesktop {
         data = next;
         String message = optional && !next.policy().optional() ? "Update available" : next.policy().message();
         shell.workspaceStatus(next.session().profile().email(), next.session().unread(), message, optional);
-        if (!next.equals(prior)) {
+        if (!next.equals(prior) || page.startsWith("Case ")) {
             if (dashboard != null) populateDashboard();
             render();
         }
     }
 
+    private final java.util.Map<String, Document> documents = new java.util.LinkedHashMap<>();
+    private long navigation;
+
+    private final class Document implements com.shale.ui.controller.CaseController.ProfileActions {
+        final ApiSession session;
+        final int id;
+        final String key;
+        com.shale.ui.controller.CaseController controller;
+        javafx.scene.Parent root;
+        long request;
+        long displayed = -1;
+        long stopped = -1;
+
+        Document(ApiSession session, int id) {
+            this.session = session;
+            this.id = id;
+            key = "Case " + id;
+        }
+
+        boolean current() {
+            return session == active && data != null && key.equals(page) && documents.get(key) == this;
+        }
+
+        public void task(long task, Boolean completed) {
+            if (current()) openTask(session, task, false, completed);
+        }
+
+        public void create() {
+            if (current()) openTask(session, id, true, null);
+        }
+
+        public void unavailable(String feature) {
+            if (current()) taskError(stage, feature + " is unavailable in API-only mode.");
+        }
+
+        public void confirm(CaseProfile.Confirmation confirmation) {
+            if (!current()) return;
+            worker.execute(() -> {
+                try {
+                    session.confirmDate(id, confirmation);
+                    Platform.runLater(this::refresh);
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> end(session));
+                } catch (Exception error) {
+                    Platform.runLater(() -> {
+                        if (!current()) return;
+                        refresh();
+                        taskError(stage, "Date confirmation could not be verified. Check access and the latest date.");
+                    });
+                }
+            });
+        }
+
+        public void browse(CaseProfile.Part part) {
+            if (!current()) return;
+            var dialog = new javafx.scene.control.Dialog<Void>();
+            dialog.initOwner(stage);
+            dialog.setTitle("Case " + id + " · " + part.name().toLowerCase(java.util.Locale.ROOT).replace('_',' '));
+            dialog.getDialogPane().getButtonTypes().add(javafx.scene.control.ButtonType.CLOSE);
+            var rows = new javafx.scene.control.ListView<String>();
+            rows.setPrefSize(540, 440);
+            var previous = button("Previous", "caseSectionPrevious", () -> {});
+            var next = button("Next", "caseSectionNext", () -> {});
+            var status = new Label();
+            dialog.getDialogPane().setContent(new VBox(10,rows,new javafx.scene.layout.HBox(12,previous,status,next)));
+            long route = navigation;
+            class Pager {
+                int offset;
+                String revision;
+                void load(int position) {
+                    if (!current() || route != navigation) { dialog.close(); return; }
+                    previous.setDisable(true);
+                    next.setDisable(true);
+                    status.setText("Loading…");
+                    worker.execute(() -> {
+                        try {
+                            var page = session.caseSection(id, part, position);
+                            Platform.runLater(() -> {
+                                if (!dialog.isShowing() || !current() || navigation != route) { dialog.close(); return; }
+                                if (page.revision() == null || (revision != null && !revision.equals(page.revision()))) {
+                                    rows.getItems().clear();
+                                    status.setText("List changed. Close and reopen to refresh.");
+                                    return;
+                                }
+                                revision = page.revision();
+                                offset = position;
+                                rows.getItems().setAll(page.rows());
+                                rows.scrollTo(0);
+                                previous.setDisable(offset == 0);
+                                next.setDisable(!page.more());
+                                status.setText(page.rows().isEmpty() ? "No entries" :
+                                        (offset + 1) + "–" + (offset + page.rows().size()));
+                            });
+                        } catch (Exception failure) {
+                            Platform.runLater(dialog::close);
+                            if (failure instanceof ApiSession.Ended) Platform.runLater(() -> end(session));
+                            else Platform.runLater(() -> { if (current()) taskError(stage, "Section unavailable."); });
+                        }
+                    });
+                }
+            }
+            Pager pager = new Pager();
+            previous.setOnAction(e -> pager.load(pager.offset - 40));
+            next.setOnAction(e -> pager.load(pager.offset + 40));
+            dialog.setOnShown(e -> pager.load(0));
+            dialog.show();
+        }
+
+        public void save(CaseProfile.Edit edit) {
+            // An open dialog can outlive the shell during a connection interruption.
+            // Keep its original version and require the same authenticated case.
+            if (!current()) {
+                if (active != session) return;
+                Document restored = documents.get(key);
+                if (restored != null && restored.current() && restored.displayed == navigation)
+                    restored.save(edit);
+                else taskError(stage, "Case unavailable. The edit was not saved.");
+                return;
+            }
+            worker.execute(() -> {
+                try {
+                    if (active != session) return;
+                    session.editCase(id, edit);
+                    Platform.runLater(() -> { if (current()) refresh(); });
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> { if (active == session) end(session); });
+                } catch (Exception failure) {
+                    Platform.runLater(() -> {
+                        if (!current()) return;
+                        refresh();
+                        taskError(stage, failure instanceof ApiSession.Denied
+                                ? "You no longer have permission to edit this case."
+                                : failure instanceof ApiSession.Conflict
+                                ? "Case changed. Review the latest values before editing again."
+                                : "Save could not be confirmed. Check the refreshed case.");
+                    });
+                }
+            });
+        }
+
+        public void refresh() {
+            if (!current() || stopped == navigation) return;
+            long ticket = ++request;
+            long route = navigation;
+            boolean tasks = controller != null && controller.wantsTasks();
+            int offset = tasks ? controller.taskOffset() : 0;
+            boolean completed = tasks && controller.includeCompleted();
+            String order = controller == null ? "DUE_DATE_ASC" : controller.taskOrder();
+            if (displayed != route) shell.workspacePage(key, "", new Label("Loading case…"), true);
+            worker.execute(() -> {
+                try {
+                    var value = tasks ? null : session.caseProfile(id);
+                    var batch = tasks ? session.caseTasks(id, order, offset, completed) : null;
+                    Platform.runLater(() -> {
+                        if (!current() || ticket != request || route != navigation) return;
+                        if ((tasks ? batch.tenant() : value.tenant()) != data.context().tenant()
+                                || (tasks ? batch.employee() : value.employee()) != data.context().employee()) {
+                            failed(ticket, route);
+                            return;
+                        }
+                        try {
+                            if (controller == null) {
+                                var loader = new FXMLLoader(getClass().getResource("/fxml/case.fxml"));
+                                root = loader.load();
+                                controller = loader.getController();
+                                controller.initProfile(value, state, this);
+                            } else if (tasks) controller.acceptTasks(batch);
+                            else controller.acceptProfile(value);
+                            if (displayed != route) shell.workspacePage(key, "", root, true);
+                            displayed = route;
+                        } catch (IOException | RuntimeException invalid) {
+                            failed(ticket, route);
+                        }
+                    });
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> end(session));
+                } catch (ApiSession.CaseFailure permanent) {
+                    Platform.runLater(() -> failed(ticket, route, permanent.getMessage()));
+                } catch (ApiSession.Denied denied) {
+                    Platform.runLater(() -> failed(ticket, route, "Access to this case was denied."));
+                } catch (Exception transientFailure) {
+                    Platform.runLater(() -> {
+                        if (!current() || request != ticket || navigation != route) return;
+                        displayed = -1;
+                        shell.workspacePage(key, "", new Label("Case unavailable. Retrying…"), true);
+                    });
+                }
+            });
+        }
+
+        void failed(long ticket, long route) {
+            failed(ticket, route, "Case response could not be displayed.");
+        }
+
+        void failed(long ticket, long route, String message) {
+            if (!current() || ticket != request || route != navigation) return;
+            stopped = route;
+            displayed = -1;
+            controller = null;
+            root = null;
+            dismissEditors();
+            shell.workspacePage(key, "", new Label(message), true);
+        }
+    }
+
     private void navigate(String destination) {
         if (data == null) return;
+        navigation++;
         if ("Back".equals(destination)) {
             if (history.isEmpty()) return;
             page = history.pop();
@@ -302,6 +511,7 @@ final class ApiDesktop {
         var controller = new com.shale.ui.controller.MyShaleController();
         var actions = new com.shale.ui.controller.MyShaleController.DashboardActions() {
             private boolean current() { return active == session && dashboard == controller && data != null; }
+            public void openCase(Integer id) { if (current()) navigate("Case " + id); }
             public void request(boolean created, boolean descending, boolean completed) {
                 if (!current()) return;
                 query = new ApiSession.BoardQuery(created, descending, completed);
@@ -386,6 +596,41 @@ final class ApiDesktop {
         dashboard.acceptDashboard(data.dashboard());
     }
 
+    private void manageRolePermissions(VBox box, ApiSession session, RolePermission update) {
+        if (active != session || data == null || !data.context().identity().admin()) return;
+        box.setDisable(true);
+        long route = navigation;
+        worker.execute(() -> {
+            try {
+                String feedback = "";
+                if (update != null) {
+                    try {
+                        session.setOverviewPermission(update);
+                        feedback = "Permission saved.";
+                    } catch (ApiSession.Conflict conflict) {
+                        feedback = "This role changed. Review the latest permissions before trying again.";
+                    }
+                }
+                var settings = session.rolePermissions();
+                String message = feedback;
+                Platform.runLater(() -> {
+                    if (active != session || route != navigation || data == null || !data.context().identity().admin()) return;
+                    box.setDisable(false);
+                    box.getChildren().setAll(com.shale.ui.controller.FirmWideRoleAdminPane.permissions(
+                            settings, role -> manageRolePermissions(box, session, role)), new Label(message));
+                });
+            } catch (ApiSession.Ended ended) {
+                Platform.runLater(() -> end(session));
+            } catch (Exception error) {
+                Platform.runLater(() -> {
+                    if (active != session || route != navigation || data == null) return;
+                    box.setDisable(false);
+                    box.getChildren().setAll(new Label("Cannot confirm permissions. Check access and refresh."));
+                });
+            }
+        });
+    }
+
     private void render() {
         var context = data.context();
         var identity = context.identity();
@@ -397,6 +642,17 @@ final class ApiDesktop {
         var roleLabel = new Label(role);
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
+        if (page.startsWith("Case ")) {
+            int id = Integer.parseInt(page.substring(5));
+            if (dashboard == null) {
+                try { loadDashboard(); }
+                catch (IOException failed) { throw new IllegalStateException("Dashboard unavailable"); }
+            }
+            if (documents.size() >= 6 && !documents.containsKey(page))
+                documents.remove(documents.keySet().iterator().next());
+            documents.computeIfAbsent(page, key -> new Document(active, id)).refresh();
+            return;
+        }
         switch (page) {
             case "My Shale" -> {
                 try { loadDashboard(); }
@@ -413,6 +669,19 @@ final class ApiDesktop {
 
             }
             case "Settings" -> {
+                if (identity.admin()) {
+                    var row = new com.shale.ui.component.SettingsManagementRow();
+                    row.setTitle("Firm-wide roles");
+                    row.setDescription("Manage which roles can edit the case overview.");
+                    row.setActionText("Manage permissions");
+                    row.getActionButton().setId("manageOverviewPermissions");
+                    VBox permissions = new VBox(8);
+                    var session = active;
+                    row.setOnAction(event -> {
+                        if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
+                    });
+                    box.getChildren().addAll(row, permissions);
+                }
                 if (!context.features().contains("preferences")) break;
                 boolean dark = ThemeManager.application().getActiveTheme() == Theme.DARK;
                 boolean latest = "Due Date (Latest)".equals(settings.get("my_shale_tasks.task_sort"));
@@ -621,7 +890,7 @@ final class ApiDesktop {
                     }, member -> {
                         if (member == employee) navigate("Profile");
                         else taskError(stage, "Team profiles are not available yet.");
-                    }, ignored -> taskError(stage, "Case profiles are not available yet."), view.policy(),
+                    }, caseId -> { if (active == session && data != null) navigate("Case " + caseId); }, view.policy(),
                     (dialog, result) -> {
                         var p = result.payload();
                         save(dialog, result.action() == TaskDetailAction.DELETE ? command(Operation.DELETE, null, null, null)
@@ -634,6 +903,7 @@ final class ApiDesktop {
     private void end(ApiSession session) {
         if (active != session) return;
         stopLifecycle();
+        documents.clear();
         active = null;
         dismissEditors();
         data = null;

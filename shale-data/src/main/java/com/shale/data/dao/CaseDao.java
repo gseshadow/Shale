@@ -1955,6 +1955,10 @@ public final class CaseDao {
 	}
 
 	public com.shale.core.dto.CaseOverviewDto getOverview(long caseId) {
+        return getOverview(caseId, true, true);
+    }
+
+    public com.shale.core.dto.CaseOverviewDto getOverview(long caseId, boolean includeTeam, boolean includeClients) {
 		String sql = null;
 
 		try (Connection con = db.requireConnection()) {
@@ -1988,8 +1992,8 @@ public final class CaseDao {
 				try (ResultSet rs = ps.executeQuery()) {
 					if (!rs.next())
 						return null;
-					List<String> team = loadTeamMembers(con, caseId);
-					List<com.shale.core.dto.CaseOverviewDto.ContactSummary> clients = listCasePartiesContactsByRoleAndSide(con, caseId, PARTY_ROLE_NAME_PARTY,
+					List<String> team = includeTeam ? loadTeamMembers(con, caseId) : List.of();
+					List<com.shale.core.dto.CaseOverviewDto.ContactSummary> clients = !includeClients ? List.of() : listCasePartiesContactsByRoleAndSide(con, caseId, PARTY_ROLE_NAME_PARTY,
 							PARTY_SIDE_KEY_REPRESENTED);
 					Integer primaryClientContactId = clients.isEmpty() ? null : clients.get(0).contactId();
 					String primaryClientName = clients.isEmpty() ? null : clients.get(0).displayName();
@@ -2248,6 +2252,14 @@ public final class CaseDao {
 	}
 
 	private com.shale.core.dto.CaseDetailDto selectCaseDetail(Connection con, long caseId) throws SQLException {
+        return selectCaseDetail(con, caseId, true);
+    }
+
+    public CaseDetailDto profileFields(Connection con, long caseId) throws SQLException {
+        return selectCaseDetail(con, caseId, false);
+    }
+
+    private CaseDetailDto selectCaseDetail(Connection con, long caseId, boolean related) throws SQLException {
 		CaseSchema schema = resolveCaseSchema(con);
 		String sql = """
 				SELECT
@@ -2326,8 +2338,8 @@ public final class CaseDao {
 					return null;
 				}
 				return mapCaseDetail(rs,
-						listRelatedContacts(con, caseId, requireCurrentShaleClientId(con)),
-						listCaseStatusHistory(con, caseId));
+						related ? listRelatedContacts(con, caseId, requireCurrentShaleClientId(con)) : List.of(),
+						related ? listCaseStatusHistory(con, caseId) : List.of());
 			}
 		}
 	}

@@ -174,6 +174,10 @@ public final class TaskDao {
     }
 
     public List<CaseTaskListItemDto> listActiveTasksForCase(long caseId, int shaleClientId, CaseTaskSort sort) {
+        return listActiveTasksForCase(caseId, shaleClientId, sort, -1, true);
+    }
+
+    public List<CaseTaskListItemDto> listActiveTasksForCase(long caseId, int shaleClientId, CaseTaskSort sort, int offset, boolean completed) {
         if (caseId <= 0) {
             throw new IllegalArgumentException("caseId must be > 0");
         }
@@ -324,14 +328,15 @@ public final class TaskDao {
                 ) createdBy
                 WHERE t.CaseId = ?
                   AND t.ShaleClientId = ?
-                  AND ISNULL(t.IsDeleted, 0) = 0
+                  AND ISNULL(t.IsDeleted, 0) = 0 %s
                 ORDER BY
                   CASE WHEN t.CompletedAt IS NULL THEN 0 ELSE 1 END ASC,
-                  %s;
-                """.formatted(sortOrderClause);
+                  %s %s;
+                """.formatted(completed ? "" : "AND t.CompletedAt IS NULL", sortOrderClause, offset < 0 ? "" : "OFFSET ? ROWS FETCH NEXT 32 ROWS ONLY");
 
         try (Connection con = db.requireConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
+            if (offset >= 0) ps.setInt(4, offset);
             ps.setInt(1, ROLE_RESPONSIBLE_ATTORNEY);
             ps.setLong(2, caseId);
             ps.setInt(3, shaleClientId);
@@ -1971,6 +1976,10 @@ public final class TaskDao {
     }
 
     public List<TaskTimelineEventRow> listCaseTaskTimelineEvents(int caseId) {
+        return listCaseTaskTimelineEvents(caseId, 0);
+    }
+
+    public List<TaskTimelineEventRow> listCaseTaskTimelineEvents(int caseId, int limit) {
         if (caseId <= 0) {
             throw new IllegalArgumentException("caseId must be > 0");
         }
@@ -2005,6 +2014,7 @@ public final class TaskDao {
                 """;
         try (Connection con = db.requireConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setMaxRows(limit);
             ps.setInt(1, caseId);
             try (ResultSet rs = ps.executeQuery()) {
                 List<TaskTimelineEventRow> out = new ArrayList<>();

@@ -268,8 +268,10 @@ public class CaseCard extends VBox {
 			Label label = new Label(date.displayName() + ": " + date.date());
 			label.getStyleClass().addAll("case-card__date", "shale-metadata");
 			String key = date.systemKey() == null ? "" : date.systemKey().strip().toLowerCase(Locale.ROOT);
-			if (key.equals("statute_of_limitations") || key.equals("tort_notice_deadline"))
-				label.getStyleClass().add("case-card__deadline");
+			if (key.equals("statute_of_limitations") || key.equals("tort_notice_deadline")) {
+                label.getStyleClass().add("case-card__deadline");
+                applyDeadlineState(label, date.date());
+            }
 			if (date.pendingConfirmation()) {
 				label.setText(label.getText() + " · Pending confirmation");
 				label.getStyleClass().add("case-card__date-pending");

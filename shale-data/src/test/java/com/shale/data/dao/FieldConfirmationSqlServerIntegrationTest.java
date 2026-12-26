@@ -112,7 +112,7 @@ final class FieldConfirmationSqlServerIntegrationTest {
             if (sql.contains("FROM dbo.FieldConfirmationPolicies"))
                 return rows(new Object[][]{{31L, 1L, "SYSTEM:intake", true, role == Role.ATTORNEY ? 2 : 3, new byte[]{1}}});
             if (sql.contains("DECLARE @InsertedRequirement")) { workingRequirements++; return rows(new Object[][]{{81L}}); }
-            if (sql.contains("FROM dbo.Users u JOIN dbo.FirmWideRoleDefinitions")) {
+            if (sql.contains("FROM dbo.Users u WITH(HOLDLOCK) JOIN dbo.FirmWideRoleDefinitions")) {
                 boolean eligible = role == Role.ATTORNEY ? attorney : customAssignment;
                 return rows(eligible ? new Object[][]{{1}} : new Object[0][]);
             }

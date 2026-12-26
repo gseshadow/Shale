@@ -1,5 +1,7 @@
 package com.shale.desktop.session;
 
+import com.shale.data.dao.RolePermission;
+import com.shale.data.dao.CaseProfile;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.shale.core.platform.AppPaths;
@@ -27,6 +29,10 @@ public final class ApiSession implements UiAuthService {
                     (value, type, context) -> java.time.LocalDate.parse(value.getAsString()))
             .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonDeserializer<java.time.LocalDateTime>)
                     (value, type, context) -> java.time.LocalDateTime.parse(value.getAsString()))
+            .registerTypeAdapter(java.time.Instant.class, (com.google.gson.JsonDeserializer<java.time.Instant>)
+                    (value, type, context) -> java.time.Instant.parse(value.getAsString()))
+            .registerTypeAdapter(byte[].class, (com.google.gson.JsonDeserializer<byte[]>)
+                    (value, type, context) -> java.util.Base64.getDecoder().decode(value.getAsString()))
             .create();
     private boolean remembered;
     private boolean closed;
@@ -281,6 +287,17 @@ public final class ApiSession implements UiAuthService {
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
+        if (path.startsWith("/api/workspace/role-permissions/") && response.statusCode() == 409)
+            throw new Conflict();
+        if (path.startsWith("/api/workspace/cases/")) {
+            if (response.statusCode() == 404) throw new CaseFailure("Case not found.");
+            if (response.statusCode() == 413) throw new CaseFailure("Case results exceed the supported size.");
+            if (response.statusCode() == 403) throw new Denied();
+            if (response.statusCode() >= 400 && response.statusCode() < 500 && response.statusCode() != 409
+                    && response.statusCode() != 429 && response.statusCode() != 408)
+                throw new CaseFailure("Case request rejected.");
+            if (response.statusCode() == 409) throw new Conflict();
+        }
         if (response.statusCode() == 413) throw new BoardTooLarge();
         if (response.statusCode() == 403) throw new Denied();
         if (response.statusCode() == 401) {
@@ -295,6 +312,60 @@ public final class ApiSession implements UiAuthService {
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
         }
         return gson.fromJson(response.body(), JsonObject.class);
+    }
+
+    public static final class CaseFailure extends IOException {
+        CaseFailure(String message) { super(message); }
+    }
+
+    public synchronized RolePermission.Settings rolePermissions() throws Exception {
+        verifyOwner();
+        return gson.fromJson(send("/api/workspace/role-permissions", false, null), RolePermission.Settings.class);
+    }
+
+    public synchronized void setOverviewPermission(RolePermission role) throws Exception {
+        verifyOwner();
+        send("/api/workspace/role-permissions/" + role.roleId() + "/overview", true,
+                new RolePermission.Change(!role.enabled(), role.version()));
+    }
+
+    public synchronized CaseProfile.Section caseSection(int id, CaseProfile.Part part, int offset) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id + "/sections?section=" + part + "&offset=" + offset, false, null);
+        var result = gson.fromJson(raw, CaseProfile.Section.class);
+        verifyOwner();
+        if (result.id() != id || result.part() != part || result.offset() != offset) throw new Denied();
+        return result;
+    }
+
+    public synchronized void confirmDate(int id, CaseProfile.Confirmation confirmation) throws Exception {
+        verifyOwner();
+        send("/api/workspace/cases/" + id + "/date-confirmations", true, confirmation);
+    }
+
+    public synchronized CaseProfile.TaskPage caseTasks(int id, String sort, int offset, boolean completed) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id + "/tasks?sort=" + sort
+                + "&offset=" + offset + "&completed=" + completed, false, null);
+        var page = gson.fromJson(raw, CaseProfile.TaskPage.class);
+        verifyOwner();
+        if (page.id() != id) throw new Denied();
+        return page;
+    }
+
+    public synchronized CaseProfile caseProfile(int id) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id, false, null);
+        var value = gson.fromJson(raw, CaseProfile.class);
+        // A previous request may have crossed a revocation while waiting for the case lock.
+        verifyOwner();
+        if (value.id() != id || value.overview().getCaseId() != id) throw new Denied();
+        return value;
+    }
+
+    public synchronized void editCase(int id, CaseProfile.Edit edit) throws Exception {
+        verifyOwner();
+        send("/api/workspace/cases/" + id + "/overview", true, edit);
     }
 
     public static final class Conflict extends IOException {}

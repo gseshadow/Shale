@@ -1,0 +1,191 @@
+# P4C case profile
+
+[P4C independent verification](p4c-independent.md) supersedes earlier parity holds and test totals. See its remaining limits before staging.
+
+[Current P4C policy and acceptance](p4c-role-acceptance.md) supersedes the initial relationship assumptions and acceptance notes below. Use the updated 1.1.140 register in this document.
+
+[Current acceptance and authorization review](p4c-review.md) supersedes the initial measurements and acceptance gaps below. Keep in draft.
+
+## Pre-implementation trace at 4365ef81
+
+SceneManager opens case.fxml with CaseController and the original section bar, header, right pane, overview and task cards. FXML initialization installs listeners and placeholders before dependency injection. Legacy init wires CaseDao, CaseDetailService, CaseServicePort, contact and organization access, calendar, documents, PHI reads and runtime subscriptions. Section activation schedules independent worker loads with case ID and generation checks. The API path must keep these legacy objects out of the controller.
+
+| Surface | Read and mutation dependencies | Authority and refresh boundary |
+|---|---|---|
+| Overview and header | getOverview, getDetail, primary responsibilities, party cards, team memberships, last updated, status timeline, primary link, overview configuration and selected date occurrences | Case.Overview.Read, case access before projection. RowVer for core fields. Status and practice include timeline writes. |
+| Dates | effective types, selected occurrences, compatibility mappings, confirmations and role eligibility | Date editor, lifecycle and confirmation mutations are coupled to occurrence services. Never write retired columns. |
+| Tasks | TaskDao case sort, completion toggle, assignees, CASE_CARD dates, detail actions and activity | shared TaskWorkflow and P4B editor. Recheck access independently on open and mutation. |
+| Parties, Team | assignment roles, contact and organization presentations, team picker and membership replacement | summary only until party, directory and role contracts migrate |
+| Updates, Timeline | newest 25, search, actor, paging, deleted visibility, restore, mentions, task history | separate author and moderator decisions |
+| Calendar, Links | case feed, reminders, related profiles, primary link, sharing | full editors and external launches require separate integration |
+| Requests, Materials | requester, contact, inventory, locations, custody, request and item history | existing item HTTP port still needs authorized parent context |
+| Details, administration | broad detail snapshot, field confirmation, layout, definition management, case deletion and documents | retain original editor and elevated checks off this path |
+
+Existing ApiReadController exposes case detail, core, status, assignment and task operations. MinimizedCaseReadController offers v2 assigned/search and overview. Neither supplies the full desktop projection with an active case relationship guard. Reuse server CaseServiceAdapter, scoped DAOs and P4B task operations. Do not infer case membership from tenant or task alone. The known firm-wide exception is administrator. The legacy tenant-wide search is not an explicit role grant.
+
+Test impact search found 100 references to CaseController, profile FXML, CaseOverview, ApiDesktop and TaskEditorController. Review CaseServiceAdapter, minimized reads, case date presentation and invalidation, task dialog, workspace and session contracts. Preserve SQL OUTPUT and replay guards.
+
+## Legacy call index
+
+Source references below are pinned to the base commit. See inventory.csv for transitive SQL entry paths.
+
+- appState.isAdmin - 2063, 2073, 2141, 2155, 2484, 4522, 4541, 6472, 6831
+- calendarService.createEvent - 3226
+- calendarService.deleteCalendarEvent - 3258
+- calendarService.getEventById - 3244
+- calendarService.listCalendarFeedForCase - 1904
+- calendarService.listEffectiveEventTypes - 3216, 3246
+- calendarService.updateEvent - 3254
+- caseDao.addCaseTimelineEvent - 9575, 9623, 9673, 9713, 9777, 9806, 9829, 9860, 9902
+- caseDao.findLifecycleKeyForStatus - 9555
+- caseDao.findRelatedContacts - 9746
+- caseDao.getDetail - 4578, 4860, 4986, 5672, 5929, 6150, 6175, 6217, 7962, 9319, 9529
+- caseDao.getOverview - 4574, 4859, 6176, 9317
+- caseDao.listAttorneyUserIdsForTenant - 8248
+- caseDao.listAttorneysForTenant - 5756, 8247
+- caseDao.listCaseParties - 3567, 3911, 4585
+- caseDao.listCaseStatusHistory - 1754
+- caseDao.listCaseTimelineEvents - 3467
+- caseDao.listContactsForTenant - 8325, 8566
+- caseDao.listPartySides - 3762
+- caseDao.listPracticeAreasForTenant - 3810
+- caseDao.listStatusesForTenant - 3799
+- caseDao.listUsersForTenant - 4542, 5775, 6455, 9640
+- caseDao.populateLifecycleDateIfNull - 9528
+- caseDao.setPracticeArea - 5958, 8057
+- caseDao.setPrimaryCasePartyCaller - 8037
+- caseDao.setPrimaryCasePartyOpposingCounsel - 8067
+- caseDao.setPrimaryStatus - 5928, 8033, 9302
+- caseDao.syncRepresentedPartyContacts - 8050
+- caseDao.updateCaseDetailsNonMigrated - 9267
+- caseDao.updateCaseNonDate - 5679, 8020
+- caseDetailService.softDeleteCase - 5300
+- caseService.addCaseNote - 6688
+- caseService.changeParticipant - 3894
+- caseService.changePrimary - 5984, 6010, 6036, 8061
+- caseService.confirmCaseDate - 2263
+- caseService.createCaseDate - 2291
+- caseService.createCaseLinkWithShares - 2675
+- caseService.currentActorHasConfirmationRole - 2204, 4533
+- caseService.deleteCaseDate - 2307, 2320
+- caseService.deleteCaseLink - 2703
+- caseService.deleteCaseUpdate - 6865
+- caseService.getCaseOverviewAdministration - 4542
+- caseService.getCaseOverviewDateConfiguration - 4533
+- caseService.getPrimaryCaseLink - 2381
+- caseService.listAssignableTeamRoles - 3568, 6291, 6458
+- caseService.listCaseDateConfirmationsForCase - 2200, 4533
+- caseService.listCaseDatesForCase - 2199, 4533
+- caseService.listCaseLinkShareCaseContacts - 3030
+- caseService.listCaseLinkShareContacts - 3031
+- caseService.listCaseLinks - 2598, 2768, 2790
+- caseService.listCaseTeamMemberships - 3567, 6290, 6457
+- caseService.listConfirmationRoles - 2201, 4533
+- caseService.listDeletedCaseDatesForCase - 2205
+- caseService.listEffectiveCaseDateTypes - 2198, 4533
+- caseService.listLinkTypes - 2827
+- caseService.loadMigratedCompatibilityDateSnapshot - 4643
+- caseService.mutateMigratedCompatibilityDates - 4831
+- caseService.participants - 3566
+- caseService.partyCatalog - 3566
+- caseService.removedTeamMembers - 3568
+- caseService.reorderCaseLinks - 2715
+- caseService.resolveCaseDatePresentation - 3957, 4533
+- caseService.restoreCaseDate - 2332
+- caseService.restoreTeamMember - 3589
+- caseService.searchCaseUpdates - 6551
+- caseService.setPrimaryCaseLink - 2694
+- caseService.updateCaseDate - 2292
+- caseService.updateCaseLinkWithShares - 2686
+- caseService.updateCaseNote - 6691
+- caseService.updateCaseOverview - 4545
+- caseTaskService.addTaskAssignment - 4290
+- caseTaskService.addTaskNote - 4313
+- caseTaskService.completeTask - 4194
+- caseTaskService.createTask - 4165
+- caseTaskService.deleteTask - 4405
+- caseTaskService.loadActivePriorities - 4125, 4257
+- caseTaskService.loadActiveTaskStatuses - 4256
+- caseTaskService.loadAssignableUsers - 4134
+- caseTaskService.loadAssignableUsersForTask - 4263
+- caseTaskService.loadAssignedUsersForTask - 4264, 4291, 4302
+- caseTaskService.loadCaseTaskActivity - 4904
+- caseTaskService.loadTaskActivity - 4270
+- caseTaskService.loadTaskDetail - 4255
+- caseTaskService.loadTaskNotes - 4277, 4314, 4329
+- caseTaskService.loadTasksForCase - 3953
+- caseTaskService.removeTaskAssignment - 4301
+- caseTaskService.resolveTaskDueDatePolicy - 4147, 4343
+- caseTaskService.uncompleteTask - 4192
+- caseTaskService.updateTask - 4392
+- caseTaskService.updateTaskNote - 4328
+- contactDao.createContact - 8653
+- organizationDao.findCardPresentations - 3730
+- phiReadAuditService.auditRead - 2546, 3441, 4369, 4370
+- runtimeBridge.getClientInstanceId - 8745, 8758, 8809
+- runtimeBridge.materials - 2459, 2496
+- runtimeBridge.openPath - 1327
+- runtimeBridge.publishCaseDateTypeChanged - 958
+- runtimeBridge.publishCaseDatesChanged - 955, 4681
+- runtimeBridge.publishCaseLinkChanged - 2731
+- runtimeBridge.publishCaseLinkShareChanged - 2742, 2745, 2748
+- runtimeBridge.publishEntityAuditActivityAdded - 960, 2733
+- runtimeBridge.publishEntityFieldUpdated - 6112
+- runtimeBridge.publishLinkTypeChanged - 960
+- runtimeBridge.subscribeCaseUpdated - 8703
+- runtimeBridge.subscribeConnectivity - 8705
+- runtimeBridge.subscribeEntityUpdated - 8704
+- runtimeBridge.unsubscribeCaseUpdated - 8713
+- runtimeBridge.unsubscribeConnectivity - 8715
+- runtimeBridge.unsubscribeEntityUpdated - 8714
+
+## Initial implementation at f4a3d378 (historical)
+
+GET /api/workspace/cases/{id} returns a no-store document. The API locks the tenant case and checks active membership or administrator access under the session identity. Task assignment alone does not grant a profile. The access rule is deliberately narrower than legacy tenant search. Confirm any other firm-wide policy before widening it. The projection and PHI read audit share a connection. POST /api/workspace/cases/{id}/overview takes the version displayed when editing began. The server rechecks access, compares the case row version and uses the existing DAO and transactional audit. Refresh after uncertain commits before retrying. There is no overview request receipt.
+
+The original case.fxml and CaseController host the document. My Shale and the task dialog target the same route. Up to six documents can be retained within one session. Navigation rechecks access before redisplay. Tickets reject obsolete loads. Only the foreground case polls with workspace refresh. Polling repeats the read audit. The case task list uses tasks=true and the existing sort enum, batch assignees and 32-card display pages. The updates rail remains on Overview to leave room for task controls. P4B owns task mutations and independently checks task rights. An employee retaining separate task rights may still use that task after losing profile access.
+
+Limits apply to the collection sizes checked by the controller. More than 1,500 tasks fails closed. Rendering pages do not reduce transfer size. Some DAO lists are materialized before checking size, assignees are batched but lack a separate size cap, and large documents refresh in full. Implement cursor paging and a cheap scoped change check before rollout. Confirm the read audit volume under realistic use.
+
+## Outstanding 1.1.140 database deployment register
+
+For the paged revision, verify SELECT for the six collection count sources, the Tasks aggregate and bounded assignee queries, and successful Case.Tasks.Read audit appends under the restricted API account. Verify the tenant predicate on Cases and the active membership projection. No new DDL is required for this revision. All entries require operator verification. This is neither a migration nor authorization to change a deployment.
+
+| Area | Required evidence before release |
+|---|---|
+| Session, workspace and updates | Verify [P2](p2-desktop.md), [P3](p3-workspace.md) and [P4A](p4a.md) prerequisites under the API role including session rotation and revocation, instance ownership, preferences, policy and notifications. Verify SELECT on CasePrimaryResponsibilities and ActiveCaseUsers. |
+| Parties, team and isolation | Verify the revision-2 conversion, tenant policies, foreign references and [Parties controls](operations.md). Check SELECT on dbo.ActiveCaseParties, dbo.EffectiveCasePartyRoles and dbo.CaseTeamRoleRows. Only the disposable copy received these three view grants. Do not expand CaseParties DELETE. |
+| Dates | Check the [presentation migration](../sql/2026-09-24_case_date_presentation_configuration_phase1.sql), visible types and role mappings. Check each tenant has CASE_CARD and CASE_OVERVIEW configuration and intake resolves. The lab added only the missing synthetic Overview/intake selection. Verify populated dates separately. |
+| Tasks | Follow [P4B deployment review](p4b.md), including TASK constraint, UX_TaskRequest, payload receipt contract, [permission verification](p4b-permissions.sql) and [replay tests](p4b-replay-test.sql). Preserve receipts and audit rows on rollback. |
+| P4C writes | Verify restricted API reads of Users and UserSessions including SessionId, CurrentAccessJti, ExpiresAt and RevokedAt in the business transaction. Require bound sessions for overview, date confirmations and permission changes. Rehearse revoke, rotation and audit rollback. |
+| P4C scale | Deploy the matching API first. Measure serializable section scans and lock times with representative volumes. The dashboard accepts up to 5,000 effective case statuses. |
+| Firm permissions | Use a clean connection without ShaleClientId context. Reconcile counts against the independently approved firm inventory. Stop on 51205 or any discrepancy. Before enabling P4C, count roleless employees, verify the firm role foundation, run the [transactional migration](p4c-permissions.sql) under all-tenant review and apply only [reviewed runtime rights](p4c-role-acceptance.md). Run [verification](p4c-permissions-verify.sql), confirm tenant predicates and audit rollback. Never recreate the mapping to retry. |
+| Overview | Require CASE_OVERVIEW_EDIT or active administrator for all five writes. Verify independent confirmation role policies and revision checks, including restricted runtime rights to read policy and append confirmations. Verify restricted reads of team, status, dates, updates, party, primary link and task projections. Verify versioned case edits, status and practice history, timeline, PHI read and CASE entity audit writes inside disposable rollback tests. Fail release on missing rights. |
+| Remaining tabs | Keep Materials, custody, requests, Parties, calendar, updates and date confirmation schema changes in their own reviewed migration order. Check dependencies against the actual target schema before scheduling. These flows have no P4C deployment sign-off. |
+
+## Initial evidence and next phase (historical)
+
+The regenerated trace retains 290 legacy desktop entry signatures, 69 roots, 16 HTTP bindings and now 103 server routes. Nine unresolved compiler diagnostics remain. No legacy DAO was removed. See the [functional tracker](p4a.md).
+
+Windows JavaFX ran against a disposable revision-2 ShaleDev copy with no SQL driver or application.properties. A connection guard allowed only the loopback API. The harness invoked the dashboard case callback, then fired the original Tasks and New Task controls. Light and Dark rendered, accelerated bearer renewals succeeded, logout returned to sign-in, and the guard recorded zero forbidden attempts. The initial Light open took 1,159 ms from callback to root detection. Three warm HTTP reads including PowerShell decoding took 50, 49 and 48 ms. Each load or refresh used one case GET plus independent session checks and workspace traffic. The initial 1,018-task projection was about 822 KB versus 18 KB for Overview.
+
+Restricted API tests returned 200 for assigned, 404 for unassigned and 404 across tenants. Administrator access to the unassigned case returned 200. Description and status writes returned 204. A stale repeat returned 409. Only one practice area was available. P4B create and note retries retained IDs, changed payloads returned 409 and the created task appeared in the profile. SQL checks rejected 15 invalid contracts and passed three receipt checks.
+
+Next migrate Case Dates and the coupled Details editor with typed occurrences, effective definitions, role-specific confirmation and draft recovery. Then tackle Parties and Team, followed by Updates, calendar, links, Materials and requests. The legacy implementations remain intact.
+
+## Initial JavaFX evidence and regression notes (historical)
+
+The administrator switched between two case routes, returned to the cached Tasks tab in 212 ms, then issued back-to-back navigation requests. The first case remained selected with Tasks visible. This was reuse in one window. The restricted employee created a dated synthetic task through New Task. SQL confirmed exactly one matching row on the active case. A subsequent sign-in as a different tenant showed the dashboard without the previous case.
+
+| Before P4C | Overview | Tasks |
+|---|---|---|
+| [P4B dashboard](../previews/p4b-dark.png) | [Dark](../previews/p4c-overview-dark.png) | [Dark](../previews/p4c-tasks-dark.png) |
+| [P4B editor](../previews/p4b-editor.png) | [Light](../previews/p4c-overview-light.png) | [Light](../previews/p4c-tasks-light.png) |
+
+P4B did not expose an API-only profile. These are existing entry-point references. No paired legacy SQL screenshots or field-by-field parity evidence were obtained. The Light capture follows a synthetic status change. All new screenshots are synthetic.
+
+Offline Maven runs on archived HEAD passed 147 focused, 270 affected and 294 critical tests. Counts overlap. The separate Case*Test expansion stopped in shale-data with six failures reproduced against 4365ef81 in CaseDateTypeLifecycleCutoverContractTest, CaseDatesFinalRuntimeCleanupContractTest, CaseDeadlineIdentityCutoverContractTest, CaseOverviewConfigurationContractTest, CaseSummaryDaoContractTest and CaseSummaryReportsContractTest. Python suites passed 15 credential guard, seven SQL OUTPUT, six SQL confinement and five deployment-binding checks.
+
+With a one-second HTTP idle lifetime the harness denied new loopback connections for 34 seconds against a 25-second bearer. Renewal was interrupted, the reconnect gate appeared and automatic recovery returned to the case with the unsaved case-name text intact. This validates retention only. In a separate run the fixture administrator revoked the synthetic employee session while that edit dialog was open. The next renewal returned 401, sign-in returned and both the case and child dialog were absent. Neither test attempted to commit the draft.
+
+Keep this draft on hold. Still require end-to-end task-detail navigation, actual card click versus callback invocation, assignment and completion propagation across two independent windows, profile role policy review, and a full data and appearance comparison including populated dates. Recheck edits while disconnected and after conflicting updates. Existing task editor tests are supporting evidence only.

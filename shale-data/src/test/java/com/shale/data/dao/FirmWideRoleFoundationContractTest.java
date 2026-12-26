@@ -94,15 +94,18 @@ final class FirmWideRoleFoundationContractTest {
 
     @Test void eligibilityUsesCurrentActorAuthoritativeLifecycleDataAndNeverCaseTeamState()throws Exception{
         String method=method(dao(),"currentActorHasFirmWideRole");
+        assertTrue(method.contains("roleEligibilitySql(false)"));
+        String shared = dao().substring(dao().indexOf("private static String roleEligibilitySql"),dao().indexOf("public static boolean mayEditOverview"));
+        String resolver = method + shared;
         assertAll("authoritative eligibility",
             ()->assertTrue(method.contains("verifyTenantMatchesSession")),
             ()->assertTrue(method.contains("requireCurrentPrincipalUserId")),
-            ()->assertTrue(method.contains("COALESCE(u.is_deleted,0)=0")),
-            ()->assertTrue(method.contains("COALESCE(u.IsRemoved,0)=0")),
-            ()->assertTrue(method.contains("d.IsActive=1 AND d.IsDeleted=0")),
-            ()->assertTrue(method.contains("a.IsDeleted=0")),
-            ()->assertFalse(method.contains("CaseUsers")),
-            ()->assertFalse(method.contains("CaseTeam")));
+            ()->assertTrue(resolver.contains("COALESCE(u.is_deleted,0)=0")),
+            ()->assertTrue(resolver.contains("COALESCE(u.IsRemoved,0)=0")),
+            ()->assertTrue(resolver.contains("d.IsActive=1 AND d.IsDeleted=0")),
+            ()->assertTrue(resolver.contains("a.IsDeleted=0")),
+            ()->assertFalse(resolver.contains("CaseUsers")),
+            ()->assertFalse(resolver.contains("CaseTeam")));
     }
     private static int count(String s,String needle){int n=0,p=0;while((p=s.indexOf(needle,p))>=0){n++;p+=needle.length();}return n;}
     private static String method(String s,String name){int start=s.indexOf(" "+name+"(");int brace=s.indexOf('{',start),depth=0;for(int i=brace;i<s.length();i++){char c=s.charAt(i);if(c=='{')depth++;else if(c=='}'&&--depth==0)return s.substring(start,i+1);}throw new AssertionError(name);}

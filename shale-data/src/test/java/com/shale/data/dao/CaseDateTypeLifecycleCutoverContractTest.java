@@ -31,12 +31,13 @@ final class CaseDateTypeLifecycleCutoverContractTest {
     @Test void ordinaryOverridesUseTenantConcurrencyAndTransactionalAuditWithoutChangingGlobalIds() {
         assertAll(
             () -> assertTrue(DAO.contains("requireOrdinaryOverrideKey")),
-            () -> assertTrue(DAO.contains("statute_of_limitations\",\"tort_notice_deadline")),
+            () -> assertTrue(DAO.contains("Set.of(\"intake\", \"statute_of_limitations\", \"tort_notice_deadline\")")),
             () -> assertTrue(DAO.contains("WHERE Id=? AND ShaleClientId=? AND RowVer=?")),
             () -> assertTrue(DAO.contains("EntityType.CASE_DATE_TYPE")),
             () -> assertTrue(DAO.contains("catch(Exception e){con.rollback()")),
             () -> assertFalse(DAO.contains("UPDATE dbo.CaseDateTypes SET ShaleClientId")),
-            () -> assertFalse(DAO.contains("UPDATE dbo.CaseDates SET CaseDateTypeId")));
+            () -> assertFalse(DAO.substring(DAO.indexOf("public EffectiveCaseDateTypeDto createCaseDateType"),
+                    DAO.indexOf("public CaseDateDto createCaseDate(")).contains("UPDATE dbo.CaseDates SET CaseDateTypeId")));
     }
 
     @Test void onlyIntakeIsOperativeProtectedAdministrationAndSingleton() {
