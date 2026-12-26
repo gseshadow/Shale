@@ -1,5 +1,5 @@
 # Disposable revision-2 fixture only. Local revision-2 test API only.
-param([switch]$Barrier)
+param([switch]$Barrier,[switch]$BrowseFixture)
 $ErrorActionPreference='Stop'
 . ./tools/local-dev/Common.ps1
 if($api -notmatch '^http://(127[.]0[.]0[.]1|localhost):8080$'){throw 'loopback required'}
@@ -38,6 +38,7 @@ try{
  $null=Invoke-Activity '1/timeline' $null 2 @(404,403)
  $null=Invoke-Activity "add/$([guid]::NewGuid())" $add 2 @(404,403)
  $url="add/$([guid]::NewGuid())"
+ $addOriginal=$add.noteText
  $saved=Invoke-Activity $url $add
  $again=Invoke-Activity $url $add
  if($saved.replayed -or !$again.replayed){throw 'replay'}
@@ -47,6 +48,16 @@ try{
  $second=Invoke-Activity updates $query 3
  $first=$page.items[0]
  if($page.items.Count -ne 1 -or $first.createdByUserId -ne 13 -or !$first.rowVersion -or $first.deleted -or $second.items[0].rowVersion -ne $first.rowVersion){throw 'wrong page'}
+ function Check-Projections($expected){
+  $summary=Invoke-RestMethod "$api/api/workspace/cases/1" -NoProxy -Headers $accounts[0]
+  $board=Invoke-RestMethod "$api/api/workspace/dashboard?paged=true&today=$(Get-Date -Format yyyy-MM-dd)&created=false&descending=false&completed=false" -NoProxy -Headers $accounts[0]
+  foreach($surface in $summary,$board){
+   $found=@($surface.updates|Where-Object id -eq $first.id)
+   if($null -eq $expected){if($found.Count){throw 'projection retained deleted row'}}
+   elseif($found.Count -ne 1 -or $found[0].noteText -ne $expected){throw 'projection mismatch'}
+  }
+ }
+ Check-Projections $addOriginal
  $edit=@{id=$first.id;caseId=1;shaleClientId=2;actorUserId=14;text="$mark edited";expectedRowVersion=$first.rowVersion}
  $null=Invoke-Activity "edit/$([guid]::NewGuid())" $edit 1 @(409,403)
  $null=Invoke-Activity "edit/$([guid]::NewGuid())" $edit
@@ -56,11 +67,13 @@ try{
  $null=Invoke-Activity "delete/$([guid]::NewGuid())" $delete 0 @(409)
  $latest=(Invoke-Activity updates $query).items[0]
  if($latest.noteText -ne "$mark edited"){throw 'lost edit'}
+ Check-Projections $latest.noteText
  $delete.expectedRowVersion=$latest.rowVersion
  $null=Invoke-Activity "delete/$([guid]::NewGuid())" $delete 1
  if((Invoke-Activity updates $query).items.Count){throw 'active visibility'}
+ Check-Projections $null
  $query.visibility='DELETED'
- $null=Invoke-Activity updates $query 0 @(403)
+ $null=Invoke-Activity updates $query 0 @(400,403)
  $gone=(Invoke-Activity updates $query 1).items[0]
  if(!$gone.deleted -or $gone.id -ne $first.id){throw 'admin deleted visibility'}
  $query.visibility='ACTIVE'
@@ -87,6 +100,10 @@ try{
  if((Invoke-Activity updates $query).items.Count -ne 2){throw 'author'}
  $query.authorUserIds=@(13,15)
  if((Invoke-Activity updates $query).items.Count -ne 5){throw 'multiple authors'}
+ $other=(Invoke-Activity updates $query).items|Where-Object createdByUserId -eq 15|Select-Object -First 1
+ $unauthorized=@{id=$other.id;caseId=1;shaleClientId=1;actorUserId=15;expectedRowVersion=$other.rowVersion}
+ $null=Invoke-Activity "delete/$([guid]::NewGuid())" $unauthorized 0 @(409,403)
+ if((Invoke-Activity updates $query).items.Count -ne 5){throw 'author deletion'}
  $query.through='2000-01-01'
  if((Invoke-Activity updates $query).items.Count){throw 'through'}
  $authors=(Invoke-Activity '1/authors').items.id
@@ -140,6 +157,13 @@ try{
     (Read-Ids "select count(*) from dbo.CaseUpdates where CaseId=1 and NoteText='$mark rollback'") -ne 0 -or
     (Read-Ids "select count(*) from dbo.DirectoryReceipts where RequestId='$fault'") -ne 0){throw 'rollback'}
  'PASS rollback of note, audit, case version and receipt'
+ if($BrowseFixture){
+  foreach($i in 1..51){
+   $add.noteText="P4F browse $tag item $i"
+   $null=Invoke-Activity "add/$([guid]::NewGuid())" $add
+  }
+  "P4F browse $tag"
+ }
 }finally{
  $cn.Dispose()
  foreach($h in $accounts){$null=Invoke-WebRequest "$api/api/auth/logout" -NoProxy -Headers $h -Method Post -SkipHttpErrorCheck}

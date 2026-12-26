@@ -149,6 +149,10 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4F Case Updates and Timeline
+
+Require the existing CaseUpdates soft-delete fields, eight-byte RowVersion, tenant-scoped access to Cases, Users, CaseUpdates and CaseTimelineEvents, PHI audit append, the session fence and the validated P4D DirectoryReceipts contract. Retain P4E revision-2 compatibility. No new DDL, role assignments, physical delete grants, desktop SQL access or service keys. Verify the existing configured LiveBus receiver accepts the Case EntityUpdated hint before relying on push. Polling remains authoritative. Rehearse [P4F](p4f.md) on isolated disposable fixtures. Upgrade API first, then desktop. To roll back, drain writes and restore a compatible pair, preserving receipts, row versions, history and audit.
+
 ### P4E Case Parties and case team
 
 Keep both existing single-primary limits. Require [converted participant revision 2](../participant-revision-2.md), its readiness checks, matching desktop/API and all P4D prerequisites. Verify the existing runtime role can read the active membership and participant views and effective roles, select/insert/update CasePartyAssignments and insert CasePartyHistory. Rehearse [P4E](p4e.md) before enabling the client. Retain established scoped domain, audit, timeline and receipt permissions. No new tables, policy edits, primary changes or desktop grants. Do not grant DELETE for this migration. If rollback is needed, drain writes, preserve receipts and history, and restore a compatible revision-2 API and client together. Do not roll back conversion or reintroduce legacy writers.
