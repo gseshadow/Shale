@@ -151,6 +151,8 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ### P4D directory prerequisites
 
+The [follow-up](p4d-followup.md) adds a stricter deployment gate. Review the existing table before rerunning the migration. The migration grants SELECT and INSERT on first creation only and rejects unexpected existing definitions or grants. Do not drop existing receipts to resolve verification errors. Reconcile differences under operator change control. Run [effective permission verification](p4d-runtime-verify.sql) with the intended restricted API database identity. Stop if either check fails. Test-only scripts and the generated lab launcher are excluded from deployment. No new desktop permissions or role assignments are required.
+
 After the session fence and audit prerequisites, review [receipt DDL](p4d-receipts.sql) in operator scope before enabling directory writes. Confirm the composite user key, tenant predicate, enabled filter and insert block, unique tenant/actor/request key and SELECT/INSERT only on receipts for shale_runtime_role. Verify existing scoped directory and search reads, contact and organization aggregate writes including Contacts.OrganizationId, and audit append using disposable identities. No new desktop grants. Rehearse rollback by stopping new writes, draining requests and rolling back the API and UI together. Retain receipts and audit history for reconciliation. Do not drop protection or restore a previous contact snapshot over concurrent changes. See [acceptance holds](p4d.md).
 
 P4E owner review must decide whether to retain the single-primary-attorney and single-primary-legal-assistant database constraints before changing team assignment behavior. Both remain intact in P4D.

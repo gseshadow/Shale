@@ -23,6 +23,8 @@ One GET /api/workspace/dashboard returns both boards, scoped lookups, case dates
 
 ## Screen tracker
 
+[P4D follow-up](p4d-followup.md) covers weighted search parity, contact and organization revision checks, paged link retrieval, transaction barriers, session switches and independent-window acceptance. The remaining holds apply to each directory row below.
+
 The [P4B task evidence](p4b.md) supersedes the original task and notification rows. Other screen boundaries remain as below.
 
 Read and write columns describe the connected desktop route. Existing server handlers alone do not imply screen coverage. Closed means an unavailable destination in this preview.

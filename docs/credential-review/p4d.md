@@ -1,5 +1,7 @@
 # P4D directory migration
 
+See the [follow-up verification](p4d-followup.md) for corrected ranking, receipt enforcement, transaction ordering and current holds.
+
 ## Pre-edit inventory
 
 * main.fxml and MainController own search and navigation. UniversalSearchPopup owns debounce, cancellation, keyboard selection and recent terms. SearchController and search.fxml render seven provider groups with shared card factories. SearchService and SuggestionDao use separate full and lightweight providers.
