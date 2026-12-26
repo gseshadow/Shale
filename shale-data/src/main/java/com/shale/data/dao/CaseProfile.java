@@ -15,7 +15,7 @@ public record CaseProfile(int id, int tenant, int employee, String version, Case
         java.util.Map<Integer,String> confirmationRoleNames, java.util.Set<Integer> eligibleConfirmationRoles) {
     public record Confirmation(long date, long requirement, long revision, String dateVersion, String requirementVersion) {}
     public enum Part { DATES, HISTORY, TEAM, PARTIES, STATUSES, PRACTICE_AREAS }
-    public record Section(int id, Part part, int offset, List<String> rows, boolean more) {}
+    public record Section(int id, Part part, int offset, List<String> rows, boolean more, String revision) {}
     public record TaskPage(int id, int tenant, int employee, int offset, int total, int incomplete,
             List<TaskWorkflow.TaskActivityItem> activity, List<CaseTaskListItemDto> tasks,
             List<TaskDao.TaskAssignedTaskUserRow> assignees, List<SelectedCaseDateOccurrenceDto> cardDates) {}

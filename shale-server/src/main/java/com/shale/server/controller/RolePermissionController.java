@@ -46,6 +46,7 @@ public final class RolePermissionController {
                 if (role != null) {
                     if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
                     save(c, tenant, actor, rows.getFirst(), input);
+                    sessions.fenceDesktopWrite(c, principal);
                 }
                 c.commit();
                 return new RolePermission.Settings(rows);

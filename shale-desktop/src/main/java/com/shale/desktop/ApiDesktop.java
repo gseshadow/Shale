@@ -323,6 +323,7 @@ final class ApiDesktop {
             long route = navigation;
             class Pager {
                 int offset;
+                String revision;
                 void load(int position) {
                     if (!current() || route != navigation) { dialog.close(); return; }
                     previous.setDisable(true);
@@ -333,6 +334,12 @@ final class ApiDesktop {
                             var page = session.caseSection(id, part, position);
                             Platform.runLater(() -> {
                                 if (!dialog.isShowing() || !current() || navigation != route) { dialog.close(); return; }
+                                if (page.revision() == null || (revision != null && !revision.equals(page.revision()))) {
+                                    rows.getItems().clear();
+                                    status.setText("List changed. Close and reopen to refresh.");
+                                    return;
+                                }
+                                revision = page.revision();
                                 offset = position;
                                 rows.getItems().setAll(page.rows());
                                 rows.scrollTo(0);
@@ -369,8 +376,11 @@ final class ApiDesktop {
             }
             worker.execute(() -> {
                 try {
+                    if (active != session) return;
                     session.editCase(id, edit);
-                    Platform.runLater(this::refresh);
+                    Platform.runLater(() -> { if (current()) refresh(); });
+                } catch (ApiSession.Ended ended) {
+                    Platform.runLater(() -> { if (active == session) end(session); });
                 } catch (Exception failure) {
                     Platform.runLater(() -> {
                         if (!current()) return;

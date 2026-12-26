@@ -42,6 +42,33 @@ public final class ServerRuntimeSessionState {
         return context.principal().orElseThrow();
     }
 
+    /** Linearize desktop writes with logout, rotation and administrator revocation.
+     * The resolver sets the attribute only after authenticating this request.
+     * Acquire the shared lock after business work and hold it through commit. */
+    public void fenceDesktopWrite(java.sql.Connection connection, ServerPrincipal actor) throws java.sql.SQLException {
+        var request = currentRequest.getIfAvailable();
+        if (connection.getAutoCommit() || request == null
+                || !(request.getAttribute(VerifiedAuthToken.class.getName()) instanceof VerifiedAuthToken token)
+                || !token.isSessionBound() || !actor.equals(token.principal()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        try (var check = connection.prepareStatement("""
+                SELECT 1 FROM dbo.UserSessions s WITH (HOLDLOCK)
+                JOIN dbo.Users u WITH (HOLDLOCK) ON u.Id=s.UserId AND u.ShaleClientId=s.ShaleClientId
+                WHERE s.ShaleClientId=? AND s.UserId=? AND s.SessionId=? AND s.CurrentAccessJti=?
+                  AND s.RevokedAt IS NULL AND s.ExpiresAt>SYSUTCDATETIME()
+                  AND ISNULL(u.is_deleted,0)=0 AND ISNULL(u.IsRemoved,0)=0
+                """)) {
+            check.setInt(1,actor.shaleClientId());
+            check.setInt(2,actor.userId());
+            check.setObject(3,java.util.UUID.fromString(token.sessionId()));
+            check.setObject(4,java.util.UUID.fromString(token.tokenId()));
+            try (var result = check.executeQuery()) {
+                if (!result.next() || token.expiresAtEpochSeconds() <= java.time.Instant.now().getEpochSecond())
+                    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+            }
+        }
+    }
+
     public int requireShaleClientId() {
         return requirePrincipal().shaleClientId();
     }

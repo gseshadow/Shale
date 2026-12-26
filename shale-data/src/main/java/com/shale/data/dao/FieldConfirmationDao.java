@@ -48,6 +48,13 @@ public final class FieldConfirmationDao {
     }
 
     public void confirmCaseDate(ConfirmCaseDateCommand c){
+        confirmCaseDate(c, connection -> {});
+    }
+
+    @FunctionalInterface
+    public interface CommitCheck { void verify(Connection connection) throws SQLException; }
+
+    public void confirmCaseDate(ConfirmCaseDateCommand c, CommitCheck check){
         requireToken(c.expectedCaseDateRowVer(),"expectedCaseDateRowVer");requireToken(c.expectedRequirementRowVer(),"expectedRequirementRowVer");
         try(Connection con=db.requireConnection()){verifySession(con,c.shaleClientId(),c.actorUserId(),false);con.setAutoCommit(false);try{
             String sql="""
@@ -66,6 +73,7 @@ public final class FieldConfirmationDao {
             if(!hasRole(con,c.shaleClientId(),c.actorUserId(),role))throw new IllegalArgumentException("The actor does not hold the required firm-wide role.");
             try(PreparedStatement ps=con.prepareStatement("INSERT dbo.SavedValueConfirmations(ShaleClientId,ConfirmationRequirementId,ConfirmedByUserId,ConfirmedAsFirmWideRoleDefinitionId) VALUES(?,?,?,?)")){ps.setInt(1,c.shaleClientId());ps.setLong(2,c.requirementId());ps.setInt(3,c.actorUserId());ps.setInt(4,role);ps.executeUpdate();}
             audit.append(con,EntityActionAuditEvent.now(c.shaleClientId(),c.actorUserId(),EntityActionAuditEvent.EntityType.SAVED_VALUE_CONFIRMATION,c.requirementId(),EntityActionAuditEvent.Action.CONFIRMED,EntityActionAuditEvent.EntityType.CASE_DATE,c.caseDateId(),Map.of(EntityActionAuditEvent.MetadataKey.CASE_ID,c.caseId())));
+            check.verify(con);
             con.commit();
         }catch(Exception e){con.rollback();if(e instanceof RuntimeException r)throw r;throw new IllegalStateException("Confirmation failed.",e);}finally{con.setAutoCommit(true);}}
         catch(SQLException e){throw new IllegalStateException("Database operation failed.",e);}

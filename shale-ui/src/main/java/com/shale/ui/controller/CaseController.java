@@ -961,6 +961,9 @@ public class CaseController {
         actorConfirmationRoles = value.eligibleConfirmationRoles();
         caseDateConfirmations = value.confirmations().stream().collect(java.util.stream.Collectors.toMap(c -> c.caseDate().id(), c -> c));
         applyOverviewEditSafe(applyCallerFromCaseParties(value.overview(), caseParties));
+        // The legacy detail pass clears an absent number after the overview pass.
+        if (!editMode && ovCaseNumberValue != null)
+            ovCaseNumberValue.setText(safeText(value.overview().getCaseNumber()));
         renderConfiguredOverviewDates();
         refreshIntakeTakenBy(value.intakeId(), value.intakeName());
         renderNonEngagementState(value.nonEngagement());

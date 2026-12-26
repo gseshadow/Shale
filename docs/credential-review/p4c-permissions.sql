@@ -8,6 +8,22 @@ BEGIN TRY
  IF @lock<0 THROW 51200,'Role permission migration lock unavailable.',1;
  IF USER_NAME()<>N'dbo' AND ISNULL(IS_MEMBER(N'ShaleAdmins'),0)<>1
     THROW 51201,'Verified all-tenant deployment principal required.',1;
+ -- A role name alone does not establish all-tenant visibility. Reject scoped sessions,
+ -- unexpected filters and discrepancies with the independent heap/clustered row counts.
+ IF SESSION_CONTEXT(N'ShaleClientId') IS NOT NULL
+    OR NOT EXISTS (SELECT 1 FROM sec.fn_FilterByTenant(-1))
+    OR NOT EXISTS (SELECT 1 FROM sec.fn_FilterByTenant(-2))
+    OR EXISTS (SELECT 1 FROM sys.security_predicates p
+       JOIN sys.security_policies s ON s.object_id=p.object_id
+       WHERE s.is_enabled=1 AND p.predicate_type_desc='FILTER'
+         AND p.target_object_id IN (OBJECT_ID('dbo.ShaleClients'),OBJECT_ID('dbo.FirmWideRoleDefinitions'))
+         AND p.predicate_definition<>CASE WHEN p.target_object_id=OBJECT_ID('dbo.ShaleClients')
+              THEN N'([sec].[fn_FilterByTenant]([Id]))' ELSE N'([sec].[fn_FilterByTenant]([ShaleClientId]))' END)
+    OR (SELECT COUNT_BIG(*) FROM dbo.ShaleClients WITH (TABLOCK,HOLDLOCK)) <>
+       ISNULL((SELECT SUM(rows) FROM sys.partitions WHERE object_id=OBJECT_ID('dbo.ShaleClients') AND index_id<2),-1)
+    OR (SELECT COUNT_BIG(*) FROM dbo.FirmWideRoleDefinitions WITH (TABLOCK,HOLDLOCK)) <>
+       ISNULL((SELECT SUM(rows) FROM sys.partitions WHERE object_id=OBJECT_ID('dbo.FirmWideRoleDefinitions') AND index_id<2),-1)
+    THROW 51205,'Cannot demonstrate unfiltered tenant and role visibility. Stop and reconcile.',1;
  IF NOT EXISTS (SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON s.object_id=p.object_id
      WHERE s.is_enabled=1 AND p.target_object_id=OBJECT_ID('dbo.FirmWideRoleDefinitions')
        AND p.predicate_type_desc='FILTER' AND p.predicate_definition LIKE '%fn_FilterByTenant%')

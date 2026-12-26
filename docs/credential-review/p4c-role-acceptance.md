@@ -1,5 +1,7 @@
 # P4C firm permissions and acceptance
 
+[P4C independent verification](p4c-independent.md) supersedes earlier parity holds and test totals. See its remaining limits before staging.
+
 **Keep the draft on hold for parity review.** The owner resolved the five-field editing policy. The [role architecture](../../architecture/firm-wide-roles.md) supersedes the historical membership write gate. [Earlier review](p4c-review.md) records the initial measurements. All new results below use synthetic data on a disposable revision-2 ShaleDev copy. No production counts or deployment approval are implied.
 
 ## 1.1.140 operator sequence

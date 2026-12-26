@@ -42,6 +42,7 @@ public final class BearerTokenServerSessionResolver implements ServerSessionReso
                 throw new SecurityRevocation();
             throw invalidToken();
         }
+        request.setAttribute(VerifiedAuthToken.class.getName(), verifiedToken);
         return ServerSessionContext.authenticated(verifiedToken.principal());
     }
 

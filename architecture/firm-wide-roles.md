@@ -138,3 +138,9 @@ UserDao shares the eligibility predicate with currentActorHasFirmWideRole. Activ
 FirmRolePermissions identifies a grant by tenant, immutable role ID and stable permission key. Only CASE_OVERVIEW_EDIT is currently allowed. Adding another key requires explicit schema and server policy review. Missing grants are off. The first migration enables existing active roles except the unconditional administrator.
 
 Settings reads /api/workspace/role-permissions and posts to /{role}/overview below that path. The API resolves the authenticated tenant and administrator, locks the definition and mapping, compares both versions and commits the audit with the change. A stale change returns 409. The workspace refreshes edit availability without reauthentication. The mutation transaction rechecks live authority before saving even when an old editor remains open. See [deployment and test evidence](../docs/credential-review/p4c-role-acceptance.md).
+
+### Initialization and write ordering
+
+The initial migration is database-wide. Provision ADMIN and ATTORNEY definitions through the existing role foundation. A later firm starts with administrator authority only. Its other roles, including attorney and newly defined tenant roles, require explicit grants. Rerunning the seed cannot initialize a new firm.
+
+The authenticated request supplies the verified session and access token identifier. The overview, permission and date confirmation write paths recheck the current session, bearer and live user under HOLDLOCK immediately before commit. Revocation or rotation already committed rejects a pending write. Once the write holds that lock a competing revocation waits for commit. Later revocation cannot undo history. See [independent acceptance](../docs/credential-review/p4c-independent.md).

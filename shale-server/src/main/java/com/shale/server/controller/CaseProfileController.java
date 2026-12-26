@@ -90,6 +90,7 @@ public final class CaseProfileController {
         try (var c = db.requireConnection()) {
             c.setAutoCommit(false);
             try {
+                c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                 authorize(c, id, tenant, actor, false);
                 var result = CaseSectionReader.read(c, tenant, id, section, offset);
                 new AuditLogDao(() -> TaskEditorController.borrowed(c)).appendPhiWriteAudit(actor, 1, (long) id,
@@ -114,7 +115,8 @@ public final class CaseProfileController {
             var dates = new FieldConfirmationDao(db);
             dates.confirmCaseDate(new com.shale.core.service.CaseServicePort.ConfirmCaseDateCommand(
                     principal.shaleClientId(), principal.userId(), id, input.date(), input.requirement(), input.revision(),
-                    Base64.getDecoder().decode(input.dateVersion()), Base64.getDecoder().decode(input.requirementVersion())));
+                    Base64.getDecoder().decode(input.dateVersion()), Base64.getDecoder().decode(input.requirementVersion())),
+                    connection -> sessions.fenceDesktopWrite(connection, principal));
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException denied) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -178,6 +180,7 @@ public final class CaseProfileController {
                 if (change != null) {
                     if (!version.equals(change.version())) throw new ResponseStatusException(HttpStatus.CONFLICT);
                     mutate(c, cases, id, tenant, actor, overview, detail, change);
+                    sessions.fenceDesktopWrite(c, p);
                     c.commit();
                     return null;
                 }

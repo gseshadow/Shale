@@ -1,5 +1,7 @@
 # P4C case profile
 
+[P4C independent verification](p4c-independent.md) supersedes earlier parity holds and test totals. See its remaining limits before staging.
+
 [Current P4C policy and acceptance](p4c-role-acceptance.md) supersedes the initial relationship assumptions and acceptance notes below. Use the updated 1.1.140 register in this document.
 
 [Current acceptance and authorization review](p4c-review.md) supersedes the initial measurements and acceptance gaps below. Keep in draft.
@@ -155,7 +157,9 @@ For the paged revision, verify SELECT for the six collection count sources, the 
 | Parties, team and isolation | Verify the revision-2 conversion, tenant policies, foreign references and [Parties controls](operations.md). Check SELECT on dbo.ActiveCaseParties, dbo.EffectiveCasePartyRoles and dbo.CaseTeamRoleRows. Only the disposable copy received these three view grants. Do not expand CaseParties DELETE. |
 | Dates | Check the [presentation migration](../sql/2026-09-24_case_date_presentation_configuration_phase1.sql), visible types and role mappings. Check each tenant has CASE_CARD and CASE_OVERVIEW configuration and intake resolves. The lab added only the missing synthetic Overview/intake selection. Verify populated dates separately. |
 | Tasks | Follow [P4B deployment review](p4b.md), including TASK constraint, UX_TaskRequest, payload receipt contract, [permission verification](p4b-permissions.sql) and [replay tests](p4b-replay-test.sql). Preserve receipts and audit rows on rollback. |
-| Firm permissions | Before enabling P4C, count roleless employees, verify the firm role foundation, run the [transactional migration](p4c-permissions.sql) under all-tenant review and apply only [reviewed runtime rights](p4c-role-acceptance.md). Run [verification](p4c-permissions-verify.sql), confirm tenant predicates and audit rollback. Never recreate the mapping to retry. |
+| P4C writes | Verify restricted API reads of Users and UserSessions including SessionId, CurrentAccessJti, ExpiresAt and RevokedAt in the business transaction. Require bound sessions for overview, date confirmations and permission changes. Rehearse revoke, rotation and audit rollback. |
+| P4C scale | Deploy the matching API first. Measure serializable section scans and lock times with representative volumes. The dashboard accepts up to 5,000 effective case statuses. |
+| Firm permissions | Use a clean connection without ShaleClientId context. Reconcile counts against the independently approved firm inventory. Stop on 51205 or any discrepancy. Before enabling P4C, count roleless employees, verify the firm role foundation, run the [transactional migration](p4c-permissions.sql) under all-tenant review and apply only [reviewed runtime rights](p4c-role-acceptance.md). Run [verification](p4c-permissions-verify.sql), confirm tenant predicates and audit rollback. Never recreate the mapping to retry. |
 | Overview | Require CASE_OVERVIEW_EDIT or active administrator for all five writes. Verify independent confirmation role policies and revision checks, including restricted runtime rights to read policy and append confirmations. Verify restricted reads of team, status, dates, updates, party, primary link and task projections. Verify versioned case edits, status and practice history, timeline, PHI read and CASE entity audit writes inside disposable rollback tests. Fail release on missing rights. |
 | Remaining tabs | Keep Materials, custody, requests, Parties, calendar, updates and date confirmation schema changes in their own reviewed migration order. Check dependencies against the actual target schema before scheduling. These flows have no P4C deployment sign-off. |
 
