@@ -21,7 +21,7 @@ final class ParticipantsPane extends VBox {
     private final CheckBox removed=new CheckBox("Show removed only");
     private final Label title=new Label();
     private final VBox sections=new VBox(5);
-    private final ParticipantGroups data;
+    private ParticipantGroups data;
     private final Function<Person,Node> card;
     private final Consumer<Person> edit,remove,restore;
     private final Consumer<Key> add;
@@ -48,7 +48,7 @@ final class ParticipantsPane extends VBox {
         kind.getItems().setAll(TEAM,CONTACT,ORG);
         findRole.textProperty().addListener((o,a,b)->{
             role.setValue(null);
-            role.getItems().setAll(data.roles.stream().filter(r->r.label().toLowerCase(Locale.ROOT)
+            role.getItems().setAll(this.data.roles.stream().filter(r->r.label().toLowerCase(Locale.ROOT)
                     .contains(b.strip().toLowerCase(Locale.ROOT))).toList());
             role.setPromptText(role.getItems().isEmpty()?"No matches":"All roles");
             if(findRole.isFocused() && !role.getItems().isEmpty())role.show();
@@ -77,6 +77,18 @@ final class ParticipantsPane extends VBox {
     private static Button button(String label,ControlStyles.Purpose purpose,Runnable action) {
         return ActionButtonFactory.semantic(label,e->action.run(),purpose,ControlStyles.Size.SMALL);
     }
+    void refresh(ParticipantGroups replacement) {
+        Key previousRole=role.getValue(), previousSide=side.getValue();
+        data=replacement;
+        String filter=findRole.getText().strip().toLowerCase(Locale.ROOT);
+        role.getItems().setAll(data.roles.stream()
+                .filter(key->key.label().toLowerCase(Locale.ROOT).contains(filter)).toList());
+        side.getItems().setAll(data.sides);
+        role.setValue(role.getItems().stream().filter(key->key.equals(previousRole)).findFirst().orElse(null));
+        side.setValue(side.getItems().stream().filter(key->key.equals(previousSide)).findFirst().orElse(null));
+        render();
+    }
+
     private void expand(boolean value) {
         for(Node n:sections.getChildren()) if(n instanceof TitledPane pane)pane.setExpanded(value);
     }

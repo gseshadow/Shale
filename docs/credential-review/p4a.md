@@ -39,16 +39,16 @@ Read and write columns describe the connected desktop route. Existing server han
 | My Cases | assigned cards and summaries | none | intake and search | board and assigned profile | P4C dashboard card click |
 | Notifications | page, badge | read and dismiss | non-task entity targets | open including task links | P3 center, P4A board, task link static only |
 | My profile | self and organization | none | team, full edits | self only | P3 context |
-| Settings | appearance, task defaults, administrator role grants | theme, task defaults, Edit Case Overview | role definitions, assignments and dictionary | partial | both themes and [two-workspace grant changes](p4c-independent.md) |
+| Settings | appearance, task defaults, administrator role grants, participant definitions | theme, task defaults, Edit Case Overview, case team roles, party roles and affiliations | firm role definitions, employee assignments and unrelated dictionaries | partial | both themes and [two-workspace grant changes](p4c-independent.md) |
 | Calendar | upcoming event projection | none | full schedule and event editing | widget only | fixture comparison |
 | Cases list, intake and search | none in shell | none | list, creation, duplicate resolution | closed | pending |
-| Case view, team, dates, links and updates | header, team, date selections, status timeline, primary link and recent updates | name, number, description, status and practice, role-specific date confirmation | broad editor, updates, full timeline and team changes | Overview and paged summaries | [P4C independent verification](p4c-independent.md) |
-| Case Parties | Overview summary | none | party links and contacts | closed | pending |
+| Case view, team, dates, links and updates | header, team, date selections, status timeline, primary link and recent updates | name, number, description, status and practice, role-specific date confirmation | broad editor, updates, full timeline | Overview and paged summaries | [P4C independent verification](p4c-independent.md) |
+| Case Parties and case team | participants, history, inherited affiliations, role catalogs, eligible users and directory choices | membership, assignments, primaries, external parties, remove/restore, definitions and inline directory creation | legacy SQL entry points remain outside the API workspace | Overview, Parties, Settings and linked directory profiles | [P4E verification](p4e.md) |
 | Case Materials and locations | existing item HTTP port | existing item HTTP port | parent case and request workflows | closed | pending |
 | Material requests and custody | partial item port | partial item port | requests and related lookups | closed | pending |
 | Contacts | directory, details, options, related cases and shared links | aggregate create/edit, primary organization, admin removal | definition administration | cards, profile, organization and case routes | [P4D integration checks](p4d-closeout.md) |
 | Organizations | directory, profile, related cases and contacts | aggregate create/edit, admin remove and restore | definition administration | cards, profile and contact routes | [P4D integration checks](p4d-closeout.md) |
-| Universal search | suggestions, seven result groups, employee lookup | none | remaining destination editors and Case Parties selector wiring | case, contact, organization, task | [P4D integration checks](p4d-closeout.md) |
+| Universal search | suggestions, seven result groups, employee lookup | none | remaining destination editors | case, contact, organization, task | [P4D integration checks](p4d-closeout.md) |
 | Employees and firm roles | current user flags | none | directory, membership, permission edits | closed | pending |
 | Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
 | Reports, audit and history | none | none | report projections and audit history | closed | pending |

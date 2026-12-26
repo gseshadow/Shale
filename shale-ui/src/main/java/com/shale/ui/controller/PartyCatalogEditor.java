@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** One editor shared by Settings and case assignment actions. */
-final class PartyCatalogEditor {
+public final class PartyCatalogEditor {
     private record Row(long id,String label,String color,int order,boolean active,String key) {
         String display() { return label+(active ? "" : "  ·  Inactive"); }
     }
@@ -34,7 +34,7 @@ final class PartyCatalogEditor {
     private final boolean roles;
     private Row editing;
 
-    static void open(Window owner,CaseServicePort service,int tenant,int actor,boolean roles,Executor executor,Runnable changed) {
+    public static void open(Window owner,CaseServicePort service,int tenant,int actor,boolean roles,Executor executor,Runnable changed) {
         new PartyCatalogEditor(owner,service,tenant,actor,roles,executor,changed);
     }
 

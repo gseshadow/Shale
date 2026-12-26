@@ -907,6 +907,27 @@ public class CaseController {
         void unavailable(String feature);
     }
 
+    private com.shale.data.dao.ParticipantView.Remote participantRemote;
+    private CaseServicePort remoteCaseTeam;
+    private CaseServicePort participationService() {
+        return participantRemote==null ? caseService : remoteCaseTeam;
+    }
+
+    public void disposeApiParticipants() {
+        if (participantRemote == null) return;
+        participationLoad++;
+        documentGeneration++;
+        caseId = null;
+        caseDateExecutor.shutdown();
+    }
+
+    public void attachParticipants(com.shale.data.dao.ParticipantView.Remote remote) {
+        participantRemote = Objects.requireNonNull(remote);
+        remoteCaseTeam = remote.participantService();
+        participantOrganizations = remote.organizations();
+        caseTeamRoleManagementLauncher = new CaseTeamRoleManagementLauncher(remoteCaseTeam,caseDateExecutor);
+    }
+
     private ProfileActions api;
     private CaseProfile profile;
     private final javafx.scene.control.MenuButton browseSections = new javafx.scene.control.MenuButton("Browse");
@@ -937,7 +958,6 @@ public class CaseController {
             heading.setStyle("-fx-font-weight: bold;");
         for (String id : List.of("editButton","editOverviewButton","generateSummaryMenuButton","deleteCaseButton",
                 "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton",
-                "changeResponsibleAttorneyButton","changePrimaryLegalAssistantButton","editPartiesButton","btnEditTeam",
                 "viewAllCaseUpdatesButton","submitCaseUpdateButton")) {
             if (caseRootPane.lookup("#" + id) instanceof javafx.scene.control.ButtonBase button) {
                 button.setDisable(true);
@@ -952,6 +972,7 @@ public class CaseController {
 
     public void acceptProfile(CaseProfile value) {
         profile = value;
+        if (participantRemote!=null && isSectionActive("Parties")) renderPartiesSection();
         caseParties = value.parties();
         partiesLoadedOnce = true;
         overviewDateConfiguration = value.configuration();
@@ -1776,7 +1797,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -3693,18 +3714,30 @@ public class CaseController {
 	private int participationLoad;
 
     private void renderPartiesSection() {
+        var caseService = participationService();
         if(timelineListBox==null || !isSectionActive("Parties") || caseId==null || caseService==null || appState==null)return;
         int ticket=++participationLoad;
         var ctx=new com.shale.core.service.PartyAssignments.Context(appState.getShaleClientId(),appState.getUserId(),caseId);
         setVisibleManaged(timelineEmptyLabel,false);
-        timelineListBox.getChildren().setAll(new Label("Loading participants..."));
-        java.util.concurrent.CompletableFuture.supplyAsync(()->new ParticipantGroups(
+        var existing = participantRemote!=null && timelineListBox.getChildren().size()==1
+                && timelineListBox.getChildren().get(0) instanceof ParticipantsPane pane ? pane : null;
+        if(existing==null) timelineListBox.getChildren().setAll(new Label("Loading participants..."));
+        java.util.concurrent.CompletableFuture.supplyAsync(()->{
+            if(participantRemote!=null) {
+                var view=participantRemote.participants(Math.toIntExact(ctx.caseId()));
+                return new ParticipantGroups(view.catalog(),view.entries(),view.parties(),view.team(),view.roles(),view.removed());
+            }
+            return new ParticipantGroups(
                 caseService.partyCatalog(ctx.tenant(),ctx.actor()),caseService.participants(ctx),
                 caseDao.listCaseParties(ctx.caseId(),true),caseService.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
-                caseService.listAssignableTeamRoles(ctx.tenant(),ctx.actor()),caseService.removedTeamMembers(ctx.tenant(),ctx.actor(),ctx.caseId())),caseDateExecutor).whenComplete((data,error)->runOnFx(()->{
+                caseService.listAssignableTeamRoles(ctx.tenant(),ctx.actor()),caseService.removedTeamMembers(ctx.tenant(),ctx.actor(),ctx.caseId()));},caseDateExecutor).whenComplete((data,error)->runOnFx(()->{
             if(ticket!=participationLoad || caseId==null || caseId.longValue()!=ctx.caseId() || !isSectionActive("Parties"))return;
             if(error!=null){
                 timelineListBox.getChildren().setAll(new Label("Participants could not be loaded. Refresh and try again."));
+                return;
+            }
+            if(existing!=null) {
+                existing.refresh(data);
                 return;
             }
             timelineListBox.getChildren().setAll(new ParticipantsPane(data,person->{
@@ -3727,6 +3760,7 @@ public class CaseController {
                             if(caseId==null || caseId.longValue()!=ctx.caseId())return;
                             if(failure!=null){showError("Unable to restore this member. Check availability and refresh the case.");return;}
                             publishCaseFieldUpdated(ctx.caseId(),"teamChanged",1);
+                            if (participantRemote!=null) { api.refresh(); return; }
                             loadTeamSectionAsync();
                             renderPartiesSection();
                         }));
@@ -4000,19 +4034,21 @@ public class CaseController {
     private void openParticipant(CasePartyDto party) { openParticipant(party,null); }
 
     private void openParticipant(CasePartyDto party,ParticipantGroups.Key initial) {
+        var caseService = participationService();
         if(caseId==null || appState==null || caseService==null) return;
         long captured=caseId;
-        new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,caseDao::listUsersForTenant,contactDao,organizationDao,
+        new ParticipantEditor(organizationDialogOwner(),appState,captured,caseService,participantRemote==null ? caseDao::listUsersForTenant : null,contactDao,organizationDao,
                 participantOrganizations,caseDateExecutor,caseTeamRoleManagementLauncher,party,initial,()->{
             if(caseId!=null && caseId.longValue()==captured) {
                 refreshPartiesSectionAsync();
                 loadTeamSectionAsync();
             }
-        });
+        },participantRemote);
     }
 
     private void onRemoveParty(CasePartyDto party,long expectedVersion) {
-		if (party == null || caseDao == null || caseId == null)
+        var caseService = participationService();
+		if (party == null || (caseDao == null && participantRemote==null) || caseId == null)
 			return;
 		boolean confirmed = AppDialogs.showConfirmation(
 				organizationDialogOwner(),
@@ -4039,6 +4075,7 @@ public class CaseController {
 	}
 
 	private void refreshPartiesSectionAsync() {
+        if (api!=null) { api.refresh(); return; }
 		if (caseDao == null || caseId == null)
 			return;
 		final long activeCaseId = caseId.longValue();
@@ -4710,6 +4747,7 @@ public class CaseController {
 	}
 
 	private void reloadCurrentCaseForViewMode() {
+        if (api!=null) { api.refresh(); return; }
 		if (caseDao == null || caseId == null)
 			return;
 		final long activeCaseId = caseId.longValue();
@@ -5373,8 +5411,15 @@ public class CaseController {
 	private void setBusy(boolean busy) {
 		runOnFx(() ->
 		{
-			if (deleteCaseButton != null)
-				deleteCaseButton.setDisable(busy);
+            if (participantRemote != null) {
+                // End of a team edit must not enable unrelated SQL-only or permission-gated controls.
+                for (Button button : new Button[]{changeResponsibleAttorneyButton,
+                        changePrimaryLegalAssistantButton,editPartiesButton,btnEditTeam})
+                    if (button!=null) button.setDisable(busy);
+                return;
+            }
+            if (deleteCaseButton != null)
+                deleteCaseButton.setDisable(busy);
 			if (editButton != null)
 				editButton.setDisable(busy);
 			if (saveButton != null)
@@ -5923,7 +5968,21 @@ public class CaseController {
 		if (!ensureTenantAndCaseForFieldDialog("responsible attorney")) return;
 		// Responsible Attorney is the one Case Overview user editor whose candidates
 		// must come from the authoritative Users.is_attorney eligibility query.
-		List<CaseDao.UserRow> eligibleAttorneys = caseDao.listAttorneysForTenant(appState.getShaleClientId());
+		if (participantRemote!=null) {
+            long captured=caseId;
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                    ()->participantRemote.participants(Math.toIntExact(captured)).attorneys(),caseDateExecutor)
+                .whenComplete((choices,error)->runOnFx(()->{
+                    if(caseId==null || caseId.longValue()!=captured)return;
+                    if(error!=null){showError("Unable to load employees.");return;}
+                    chooseResponsibleAttorney(choices);
+                }));
+            return;
+        }
+        chooseResponsibleAttorney(caseDao.listAttorneysForTenant(appState.getShaleClientId()));
+    }
+
+    private void chooseResponsibleAttorney(List<CaseDao.UserRow> eligibleAttorneys) {
 		CaseDao.UserRow currentValue = currentOverview == null ? null : resolveResponsibleAttorneySelection(
 				currentOverview.getResponsibleAttorneyUserId(), currentOverview.getResponsibleAttorney(),
 				currentOverview.getResponsibleAttorneyColor(), eligibleAttorneys);
@@ -5942,7 +6001,21 @@ public class CaseController {
 
 	private void onEditPrimaryLegalAssistantField() {
 		if (!ensureTenantAndCaseForFieldDialog("primary legal assistant")) return;
-		List<CaseDao.UserRow> options = caseDao.listUsersForTenant(appState.getShaleClientId());
+		if (participantRemote!=null) {
+            long captured=caseId;
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                    ()->participantRemote.participants(Math.toIntExact(captured)).users(),caseDateExecutor)
+                .whenComplete((choices,error)->runOnFx(()->{
+                    if(caseId==null || caseId.longValue()!=captured)return;
+                    if(error!=null){showError("Unable to load employees.");return;}
+                    choosePrimaryLegalAssistant(choices);
+                }));
+            return;
+        }
+        choosePrimaryLegalAssistant(caseDao.listUsersForTenant(appState.getShaleClientId()));
+    }
+
+    private void choosePrimaryLegalAssistant(List<CaseDao.UserRow> options) {
 		CaseDao.UserRow currentValue = currentOverview == null || currentOverview.getPrimaryLegalAssistantUserId() == null ? null : options.stream()
 				.filter(v -> Objects.equals(v.id(), currentOverview.getPrimaryLegalAssistantUserId())).findFirst()
 				.orElse(new CaseDao.UserRow(currentOverview.getPrimaryLegalAssistantUserId(), currentOverview.getPrimaryLegalAssistant(),
@@ -6147,6 +6220,7 @@ public class CaseController {
 	}
 
 	private void saveResponsibleAttorneyField(Integer userId) {
+        var caseService = participationService();
 		long activeCaseId = caseId.longValue();
 		setBusy(true);
 		new Thread(() ->
@@ -6175,6 +6249,7 @@ public class CaseController {
 	}
 
 	private void removePrimaryLegalAssistantField() {
+        var caseService = participationService();
 		long activeCaseId = caseId.longValue();
 		setBusy(true);
 		new Thread(() ->
@@ -6201,6 +6276,7 @@ public class CaseController {
 	}
 
 	private void savePrimaryLegalAssistantField(int userId) {
+        var caseService = participationService();
 		long activeCaseId = caseId.longValue();
 		setBusy(true);
 		new Thread(() ->
@@ -6436,6 +6512,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void loadTeamSectionAsync() {
+        if (participantRemote!=null) return; // acceptProfile already carries the team.
 		teamCoordinator.loadTeamSectionAsync();
 	}
 
@@ -6604,7 +6681,8 @@ public class CaseController {
 	}
 
 	private void onEditTeamInternal() {
-		if (caseDao == null || caseService == null || appState == null || caseId == null) {
+        var caseService = participationService();
+		if ((caseDao == null && participantRemote==null) || caseService == null || appState == null || caseId == null) {
 			showError("Team edit is unavailable.");
 			return;
 		}
@@ -6625,10 +6703,11 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				List<CaseDao.UserRow> allUsers = caseDao.listUsersForTenant(tId);
+				var remoteView=participantRemote==null ? null : participantRemote.participants(Math.toIntExact(activeCaseId));
+                List<CaseDao.UserRow> allUsers = remoteView!=null ? remoteView.users() : caseDao.listUsersForTenant(tId);
 				int actorId = appState.getUserId();
-				List<CaseTeamMembershipDto> baseline = caseService.listCaseTeamMemberships(tId, actorId, activeCaseId);
-				List<CaseTeamRoleDefinitionDto> roles = caseService.listAssignableTeamRoles(tId, actorId);
+				List<CaseTeamMembershipDto> baseline = remoteView!=null ? remoteView.team() : caseService.listCaseTeamMemberships(tId, actorId, activeCaseId);
+				List<CaseTeamRoleDefinitionDto> roles = remoteView!=null ? remoteView.roles() : caseService.listAssignableTeamRoles(tId, actorId);
 
 				runOnFx(() ->
 				{

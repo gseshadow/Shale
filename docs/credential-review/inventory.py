@@ -60,6 +60,10 @@ desktop = walk(roots, {k:v for k,v in edges.items() if 'MaterialItemServicePort#
 api = {}
 for n, loc in source.items():
     if loc.startswith('shale-server/') and 'Controller.java:' in loc:
+        # A synthetic enum constructor can share a source line with the next mapping.
+        owner, _, method = n.partition('#')
+        if method.partition('(')[0] == owner.rsplit('.', 1)[-1].rsplit('$', 1)[-1]:
+            continue
         file, num = loc.rsplit(':', 1)
         lines = Path(file).read_text(encoding='utf8').splitlines()
         snippet = ' '.join(lines[int(num)-1:int(num)+12]).split(re.sub(r'^<.*?>', '', short(n).split('#')[1])+'(')[0]
@@ -110,7 +114,7 @@ for n in sorted(source):
                  api.get(origin, ''), path(n,server) if n in server else 'no traced route',
                  'existing HTTP client' if status == 'HTTP binding' else 'verify DTO and policy' if n in server else 'map or add endpoint'])
 write('inventory','scope layer feature source method mechanism intent authorization transaction size desktop_path route API_path gap',rows)
-assert len(api) == len(set(api.values())) == 129, "Reconcile mapping changes"
+assert len(api) == len(set(api.values())) == 141, "Reconcile mapping changes"
 assert any('AuthService#login' in n for n in desktop)
 assert any('CaseDao#createIntake' in n for n in desktop)
 assert not any('MaterialItemDao#' in n for n in desktop)
