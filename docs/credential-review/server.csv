@@ -53,13 +53,14 @@ com.shale.server.controller.DirectorySearchCache$Index,shale-server/src/main/jav
 com.shale.server.controller.DirectorySearchCache$Key,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
 com.shale.server.controller.DirectorySearchCache$Rank,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
 com.shale.server.controller.DirectorySearchCache$Scope,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCache.java
-com.shale.server.controller.DirectorySearchCacheTest,shale-server/src/main/java/com/shale/server/controller/DirectorySearchCacheTest.java
 com.shale.server.controller.HealthController,shale-server/src/main/java/com/shale/server/controller/HealthController.java
 com.shale.server.controller.MaterialInventoryController,shale-server/src/main/java/com/shale/server/controller/MaterialInventoryController.java
 com.shale.server.controller.MaterialLocationController,shale-server/src/main/java/com/shale/server/controller/MaterialLocationController.java
 com.shale.server.controller.MinimizedCaseReadController,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadController.java
 com.shale.server.controller.MinimizedCaseReadController$SearchRequest,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadController.java
 com.shale.server.controller.MinimizedCaseReadErrors,shale-server/src/main/java/com/shale/server/controller/MinimizedCaseReadErrors.java
+com.shale.server.controller.ParticipantController,shale-server/src/main/java/com/shale/server/controller/ParticipantController.java
+com.shale.server.controller.ParticipantController$Lifecycle,shale-server/src/main/java/com/shale/server/controller/ParticipantController.java
 com.shale.server.controller.PublicApplicationPolicyController,shale-server/src/main/java/com/shale/server/controller/PublicApplicationPolicyController.java
 com.shale.server.controller.RolePermissionController,shale-server/src/main/java/com/shale/server/controller/RolePermissionController.java
 com.shale.server.controller.SessionController,shale-server/src/main/java/com/shale/server/controller/SessionController.java

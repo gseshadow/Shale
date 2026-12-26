@@ -126,7 +126,7 @@ final class ApiDesktop {
     private void gate(ApiSession session, String message) {
         suspendedDirectory=null;
         clearDirectory();
-        documents.clear();
+        disposeCases();
         shell = null;
         query = null;
         dashboard = null;
@@ -277,6 +277,11 @@ final class ApiDesktop {
     private final java.util.Map<String, Document> documents = new java.util.LinkedHashMap<>();
     private long navigation;
 
+    private void disposeCases() {
+        documents.values().forEach(Document::dispose);
+        documents.clear();
+    }
+
     private final class Document implements com.shale.ui.controller.CaseController.ProfileActions {
         final ApiSession session;
         final int id;
@@ -286,6 +291,11 @@ final class ApiDesktop {
         long request;
         long displayed = -1;
         long stopped = -1;
+
+        void dispose() {
+            request++;
+            if (controller!=null) controller.disposeApiParticipants();
+        }
 
         Document(ApiSession session, int id) {
             this.session = session;
@@ -439,6 +449,7 @@ final class ApiDesktop {
                                 var loader = new FXMLLoader(getClass().getResource("/fxml/case.fxml"));
                                 root = loader.load();
                                 controller = loader.getController();
+                                controller.attachParticipants(new DirectoryClient(session,this::current,() -> end(session),0,ignored -> {}));
                                 controller.initProfile(value, state, this);
                                 controller.setOnOpenContact(contact -> { if(current())navigate("Contact "+contact); });
                                 controller.setOnOpenOrganization(org -> { if(current())navigate("Organization "+org); });
@@ -1037,7 +1048,7 @@ final class ApiDesktop {
                 catch (IOException failed) { throw new IllegalStateException("Dashboard unavailable"); }
             }
             if (documents.size() >= 6 && !documents.containsKey(page))
-                documents.remove(documents.keySet().iterator().next());
+                documents.remove(documents.keySet().iterator().next()).dispose();
             documents.computeIfAbsent(page, key -> new Document(active, id)).refresh();
             return;
         }
@@ -1069,6 +1080,23 @@ final class ApiDesktop {
                         if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
                     });
                     box.getChildren().addAll(row, permissions);
+                    var participantService = new DirectoryClient(session,
+                            () -> session == active && "Settings".equals(page), () -> end(session),0,ignored -> {})
+                            .participantService();
+                    for (String title : java.util.List.of("Case Team Roles","Case Party Roles","Case Affiliations")) {
+                        var setting = new com.shale.ui.component.SettingsManagementRow();
+                        setting.setTitle(title);
+                        setting.setActionText("Manage");
+                        setting.setOnAction(event -> {
+                            if (session != active) return;
+                            if (title.equals("Case Team Roles"))
+                                new com.shale.ui.controller.CaseTeamRoleManagementLauncher(participantService,worker)
+                                        .open(stage,context.tenant(),context.employee(),ignored -> {});
+                            else com.shale.ui.controller.PartyCatalogEditor.open(stage,participantService,
+                                    context.tenant(),context.employee(),title.equals("Case Party Roles"),worker,()->{});
+                        });
+                        box.getChildren().add(setting);
+                    }
                 }
                 if (!context.features().contains("preferences")) break;
                 boolean dark = ThemeManager.application().getActiveTheme() == Theme.DARK;
@@ -1292,7 +1320,7 @@ final class ApiDesktop {
         if (active != session) return;
         stopLifecycle();
         clearDirectory();
-        documents.clear();
+        disposeCases();
         active = null;
         dismissEditors();
         data = null;

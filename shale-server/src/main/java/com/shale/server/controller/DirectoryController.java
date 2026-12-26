@@ -36,7 +36,7 @@ public final class DirectoryController {
                 || (text != null && text.length() > 512)) throw error(HttpStatus.BAD_REQUEST);
     }
 
-    @FunctionalInterface private interface Work<T> { T apply(Unit u) throws Exception; }
+    @FunctionalInterface interface Work<T> { T apply(Unit u) throws Exception; }
 
     private final DirectorySearchCache searchCache=new DirectorySearchCache();
     private final UUID generation=UUID.randomUUID();
@@ -50,7 +50,7 @@ public final class DirectoryController {
         }
     }
 
-    private <T> ResponseEntity<T> run(Work<T> work) { return run(false,work); }
+    <T> ResponseEntity<T> run(Work<T> work) { return run(false,work); }
     private <T> ResponseEntity<T> collection(Work<T> work) { return run(true,work); }
 
     private <T> ResponseEntity<T> run(boolean paged,Work<T> work) {
@@ -87,7 +87,7 @@ public final class DirectoryController {
 
     // Existing aggregate DAOs own their transaction when called alone. Enlist their
     // connections here so the audit, receipt and session check share one commit.
-    private static final class Unit {
+    static final class Unit {
         final Connection c;
         final int tenant, actor;
         final boolean admin;
@@ -266,9 +266,9 @@ public final class DirectoryController {
         });
     }
 
-    @FunctionalInterface private interface Mutation { int apply(Unit u) throws Exception; }
+    @FunctionalInterface interface Mutation { int apply(Unit u) throws Exception; }
 
-    private ResponseEntity<Receipt> write(UUID request, String operation, Object command, boolean admin, Mutation mutation) {
+    ResponseEntity<Receipt> write(UUID request, String operation, Object command, boolean admin, Mutation mutation) {
         return run(u -> {
             if (admin && !u.admin) throw error(HttpStatus.FORBIDDEN);
             var payload = json.writeValueAsBytes(List.of(operation,command));

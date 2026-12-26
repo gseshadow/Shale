@@ -14,7 +14,7 @@ import java.util.*;
 import java.util.function.*;
 
 /** Per-document bridge. Only the fixed REST contracts below can cross the network. */
-public final class DirectoryClient implements UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
+public final class DirectoryClient implements ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
     private final ApiSession session;
     private final Runnable ended;
     private final BooleanSupplier current;
@@ -107,7 +107,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
     }
 
     private synchronized int save(String route,Object value) {
-        var key=key(route,value);
+        var key=route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -121,7 +121,7 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
         }
         try {
             var receipt=request(route+"/"+attempt.id(),value,Receipt.class);
-            if(route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
+            if(route.startsWith("participants/") || route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
             return receipt.id();
         } catch(ConcurrentModificationException | IllegalArgumentException rejected) {
             pending.remove(key);
@@ -273,6 +273,43 @@ public final class DirectoryClient implements UniversalSearchPopup.Source, Organ
                 yield new OrganizationAggregateResult(id,firm.version(),firm.types(),q.fields(),firm.methods());
             }
             default -> throw new UnsupportedOperationException("Organization type administration is unavailable.");
+        });
+    }
+
+    public ParticipantView participants(int id) {
+        return request("participants/"+id,null,ParticipantView.class);
+    }
+
+    public Directory.Links participantChoices(String text, boolean firms) {
+        return request("participants/choices",new ParticipantView.Lookup(text,firms),Links.class);
+    }
+
+    public int createParticipantContact(ContactDao.CreateContactRequest command) {
+        return save("participants/contact",command);
+    }
+
+    private ParticipantView.Definitions definitions() {
+        return request("participants/roles",null,ParticipantView.Definitions.class);
+    }
+
+    public CaseServicePort participantService() {
+        return (CaseServicePort) java.lang.reflect.Proxy.newProxyInstance(CaseServicePort.class.getClassLoader(),
+                new Class<?>[]{CaseServicePort.class}, (proxy,method,args) -> switch(method.getName()) {
+            case "partyCatalog" -> request("participants/catalog",null,PartyAssignments.Catalog.class);
+            case "listCaseTeamRolesForAdministration" -> definitions().roles();
+            case "configurePartyLookup" -> { save("participants/lookup",args[0]); yield null; }
+            case "createCaseTeamRole","updateCaseTeamRole" -> {
+                int id=save("participants/role",args[0]);
+                yield definitions().roles().stream().filter(r -> r.id()==id).findFirst().orElseThrow();
+            }
+            case "removeCaseTeamRole" -> { save("participants/role/REMOVE",args[0]); yield null; }
+            case "restoreCaseTeamRole" -> { save("participants/role/RESTORE",args[0]); yield null; }
+            case "resetCaseTeamRoleOverride" -> { save("participants/role/RESET",args[0]); yield null; }
+            case "changeParticipant" -> { save("participants/party",args[0]); yield null; }
+            case "changePrimary" -> { save("participants/primary",args[0]); yield null; }
+            case "restoreTeamMember" -> { save("participants/restore",args[0]); yield null; }
+            case "updateCaseTeam" -> participants(save("participants/team",args[0])).team();
+            default -> throw new UnsupportedOperationException("Not a participant operation.");
         });
     }
 

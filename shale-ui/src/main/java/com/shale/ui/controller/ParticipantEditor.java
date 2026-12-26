@@ -53,6 +53,7 @@ final class ParticipantEditor {
     private final Context ctx;
     private final CaseServicePort service;
     private final IntFunction<List<CaseDao.UserRow>> usersForTenant;
+    private final com.shale.data.dao.ParticipantView.Remote remote;
     private final ContactDao contacts;
     private final OrganizationDao organizations;
     private final OrganizationServicePort organizationService;
@@ -73,6 +74,14 @@ final class ParticipantEditor {
     ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseDao.UserRow>> usersForTenant,ContactDao contacts,
             OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
             CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh) {
+        this(owner,app,caseId,service,usersForTenant,contacts,organizations,organizationService,executor,
+                manager,existing,initial,refresh,null);
+    }
+
+    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseDao.UserRow>> usersForTenant,ContactDao contacts,
+            OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
+            CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh, com.shale.data.dao.ParticipantView.Remote remote) {
+        this.remote=remote;
         this.app=app;
         this.initial=initial;
         this.ctx=new Context(app.getShaleClientId(),app.getUserId(),caseId);
@@ -148,9 +157,14 @@ final class ParticipantEditor {
     }
 
     private void reload(Hit hit,long id) {
-        work(()->new Data(service.partyCatalog(ctx.tenant(),ctx.actor()),service.participants(ctx),
+        work(()->{
+            if(remote!=null) {
+                var view=remote.participants(Math.toIntExact(ctx.caseId()));
+                return new Data(view.catalog(),view.entries(),view.users(),view.team(),view.roles());
+            }
+            return new Data(service.partyCatalog(ctx.tenant(),ctx.actor()),service.participants(ctx),
                 usersForTenant.apply(ctx.tenant()),service.listCaseTeamMemberships(ctx.tenant(),ctx.actor(),ctx.caseId()),
-                service.listAssignableTeamRoles(ctx.tenant(),ctx.actor())),loaded->{
+                service.listAssignableTeamRoles(ctx.tenant(),ctx.actor()));},loaded->{
             data=loaded;
             if(hit==null) browse();
             else if(id!=0 && loaded.entries.stream().noneMatch(e->e.id()==id)) {
@@ -205,6 +219,15 @@ final class ParticipantEditor {
             if(mode==null || mode==Type.TEAM) users.stream().filter(u->u.displayName()!=null &&
                     u.displayName().toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))).limit(5)
                     .forEach(u->found.add(new Hit(Type.TEAM,u.id(),u.displayName(),null,null,u.color())));
+            if(remote!=null && !q.isBlank()) {
+                if(mode==null || mode==Type.CONTACT)
+                    for(var c:remote.participantChoices(q,false).entries())
+                        found.add(new Hit(Type.CONTACT,c.id(),c.name(),c.email(),c.phone(),null));
+                if(mode==null || mode==Type.ORGANIZATION)
+                    for(var o:remote.participantChoices(q,true).entries())
+                        found.add(new Hit(Type.ORGANIZATION,o.id(),o.name(),o.email(),o.phone(),null));
+                return found;
+            }
             if(!q.isBlank() && contacts!=null && (mode==null || mode==Type.CONTACT))
                 for(var c:contacts.searchContacts(ctx.tenant(),q,new SuggestionBounds(5)))
                     found.add(new Hit(Type.CONTACT,c.id(),c.displayName(),c.email(),c.phone(),null));
@@ -408,20 +431,20 @@ final class ParticipantEditor {
     }
 
     private void newContact() {
-        if(contacts==null){status.setText("Contact creation unavailable.");return;}
+        if(remote==null && contacts==null){status.setText("Contact creation unavailable.");return;}
         var dialog=new CreateContactDialog(stage);
         dialog.prefill(search.getText());
         dialog.showAndWait(ctx.tenant()).ifPresent(draft->{
             var request=new ContactDao.CreateContactRequest(ctx.tenant(),ctx.actor(),null,draft.firstName(),draft.lastName(),
                     draft.email(),draft.phone(),null,null,null,false,draft.client());
-            work(()->contacts.createContact(request),id->select(new Hit(Type.CONTACT,id,
+            work(()->remote!=null ? remote.createParticipantContact(request) : contacts.createContact(request),id->select(new Hit(Type.CONTACT,id,
                     (Objects.toString(draft.firstName(),"")+" "+Objects.toString(draft.lastName(),"")).strip(),
                     draft.email(),draft.phone(),null)));
         });
     }
 
     private void newOrganization() {
-        if(organizationService==null || organizations==null){status.setText("Organization creation unavailable.");return;}
+        if(organizationService==null || (remote==null && organizations==null)){status.setText("Organization creation unavailable.");return;}
         try {
             FXMLLoader loader=new FXMLLoader(getClass().getResource("/fxml/new-organization.fxml"));
             Parent content=loader.load();
@@ -431,7 +454,7 @@ final class ParticipantEditor {
             dialog.setTitle("New Organization");
             NewOrganizationController controller=loader.getController();
             controller.prefillName(search.getText());
-            controller.init(app,organizationService,dialog,id->work(()->organizations.findById(id),o->
+            controller.init(app,organizationService,dialog,id->work(()->remote!=null ? remote.findById(id) : organizations.findById(id),o->
                     select(new Hit(Type.ORGANIZATION,id,o.getName(),o.getEmail(),o.getPhone(),null))));
             Scene scene=new Scene(content);
             ThemeManager.application().register(scene);
