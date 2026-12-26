@@ -89,6 +89,19 @@ public final class TaskDetailDialog {
             Function<Long, List<TaskNoteEntry>> loadNoteEntries, AssignmentEditor assignmentEditor,
             NotesEditor notesEditor, Consumer<Integer> onOpenUser, Consumer<Integer> onOpenCase,
             TaskDueDatePolicy dueDatePolicy) {
+        return showAndWait(timingContext, clickReceivedAtNanos, owner, model, statuses, priorities, loadCoreTaskData, loadAssignableUsersForTask, loadAssignedTeamMembers, loadActivityEntries, loadNoteEntries, assignmentEditor, notesEditor, onOpenUser, onOpenCase, dueDatePolicy, null);
+    }
+
+    public static Optional<TaskDetailResult> showAndWait(
+            String timingContext, long clickReceivedAtNanos, Window owner, TaskDetailModel model,
+            List<TaskStatusOptionDto> statuses, List<TaskPriorityOptionDto> priorities,
+            Function<Long, CoreTaskHydration> loadCoreTaskData,
+            Function<Long, List<CaseTaskService.AssignableUserOption>> loadAssignableUsersForTask,
+            Function<Long, List<AssignedTeamMember>> loadAssignedTeamMembers,
+            Function<Long, List<TaskActivityEntry>> loadActivityEntries,
+            Function<Long, List<TaskNoteEntry>> loadNoteEntries, AssignmentEditor assignmentEditor,
+            NotesEditor notesEditor, Consumer<Integer> onOpenUser, Consumer<Integer> onOpenCase,
+            TaskDueDatePolicy dueDatePolicy, TaskCommit<TaskDetailResult> commit) {
         long dialogCreateStartedAt = PerfLog.start();
         Stage stage = AppDialogs.createModalStage(owner, "Task Details");
         Consumer<Integer> closeAndOpenUser = userId -> {
@@ -453,7 +466,8 @@ public final class TaskDetailDialog {
                 return;
             }
             result.value = TaskDetailResult.delete();
-            stage.close();
+            if (commit == null) stage.close();
+            else commit.submit(stage, result.value);
         });
 
         Button cancelButton = new Button("Cancel");
@@ -588,7 +602,8 @@ public final class TaskDetailDialog {
                     statusId,
                     priorityId,
                     completedState[0]));
-            stage.close();
+            if (commit == null) stage.close();
+            else commit.submit(stage, result.value);
         });
 
         Region spacer = new Region();

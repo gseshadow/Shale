@@ -37,16 +37,41 @@ public final class DashboardController {
         return rows;
     }
 
+    private DashboardSnapshot.Page page(boolean created, boolean descending, boolean completed, int offset, int size) {
+        var p = state.requirePrincipal();
+        int tenant = p.shaleClientId(), employee = p.userId();
+        int count = tasks.countBoardTasks(tenant, employee, created, completed);
+        if (count > 5000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        var sort = descending ? TaskDao.MyTaskSort.DUE_DATE_DESC : TaskDao.MyTaskSort.DUE_DATE_ASC;
+        var rows = created
+                ? tasks.listTasksCreatedByUserForBoard(tenant, employee, sort, completed, size, offset)
+                : tasks.listActiveTasksAssignedToUser(tenant, employee, sort, completed, size, offset);
+        if (rows.size() != Math.min(size, count - offset))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        var people = tasks.listAssignedUsersForTasks(rows.stream().map(CaseTaskListItemDto::id).toList(), tenant);
+        return new DashboardSnapshot.Page(tenant, employee, offset, count, rows, people,
+                offset == 0 ? Map.of() : summaries.resolveCardDates(rows.stream().map(CaseTaskListItemDto::caseId)
+                        .distinct().toList(), tenant, employee));
+    }
+
+    @GetMapping("/tasks")
+    public ResponseEntity<DashboardSnapshot.Page> more(@RequestParam("offset") int offset,
+            @RequestParam("created") boolean created, @RequestParam("descending") boolean descending,
+            @RequestParam("completed") boolean completed) {
+        if (offset <= 0 || offset >= 5000 || offset % 500 != 0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page(created, descending, completed, offset, 500));
+    }
+
     @GetMapping
     public ResponseEntity<DashboardSnapshot> dashboard(@RequestParam("today") LocalDate today,
+            @RequestParam(value = "paged", defaultValue = "false") boolean paged,
             @RequestParam("created") boolean created, @RequestParam("descending") boolean descending,
             @RequestParam("completed") boolean completed) {
         var principal = state.requirePrincipal();
         int tenant = principal.shaleClientId(), employee = principal.userId();
-        var sort = descending ? TaskDao.MyTaskSort.DUE_DATE_DESC : TaskDao.MyTaskSort.DUE_DATE_ASC;
-        var rows = bounded(created
-                ? tasks.listTasksCreatedByUserForBoard(tenant, employee, sort, completed, LIMIT + 1)
-                : tasks.listActiveTasksAssignedToUser(tenant, employee, sort, completed, LIMIT + 1));
+        var first = page(created, descending, completed, 0, paged ? 500 : LIMIT + 1);
+        var rows = bounded(first.tasks());
         var board = bounded(summaries.listActiveAssignedBoard(tenant, employee, LIMIT + 1));
         var ids = Stream.concat(rows.stream().map(CaseTaskListItemDto::caseId),
                 board.stream().map(r -> r.summary().caseId())).filter(id -> id > 0).distinct().toList();
@@ -55,12 +80,12 @@ public final class DashboardController {
                 .filter(e -> e.key().startsWith("EVENT:") && e.startsAt() != null)
                 .map(e -> new DashboardSnapshot.Event(e.title(), e.startsAt(), e.allDay())).toList();
         var snapshot = new DashboardSnapshot(tenant, employee, created, descending, completed, rows,
-                rows.isEmpty() ? List.of() : tasks.listAssignedUsersForTasks(rows.stream().map(CaseTaskListItemDto::id).toList(), tenant),
+                first.assignees(),
                 bounded(tasks.listActivePriorities(tenant)), bounded(tasks.listActiveTaskStatuses(tenant)),
                 board, bounded(cases.listStatusesForTenant(tenant)), summaries.resolveCardDates(ids, tenant, employee),
                 board.isEmpty() ? List.of() : cases.listRecentCaseUpdatesForAssignedCases(employee, tenant, 10),
                 lanes.listPinnedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"),
-                lanes.listCollapsedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"), events);
+                lanes.listCollapsedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"), events, first.total());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(snapshot);
     }
 

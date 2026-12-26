@@ -96,6 +96,8 @@ public final class CalendarFeedDao {
             return List.of();
         }
         String sql = buildCalendarFeedSql(caseId != null, userScheduleUserId != null);
+        // The dashboard consumes only events. Task overlays must not consume the event budget.
+        if (limit > 0) sql = sql.replace(") feed", ") feed WHERE KeyValue LIKE 'EVENT:%'");
         try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
             if (limit > 0) ps.setMaxRows(limit);
             int i = 1;
