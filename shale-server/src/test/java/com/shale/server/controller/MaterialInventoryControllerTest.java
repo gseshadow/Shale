@@ -10,6 +10,18 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaterialInventoryControllerTest {
+    @Test void conflictHandlersReturnRedactedStatusInsteadOfThrowingFromExceptionHandler(){
+        var items=new MaterialInventoryController(new ServerRuntimeSessionState(),null,()->{throw new AssertionError();});
+        for(var reason:java.util.List.of("Material item changed.","Material changed.","Material changed","Request changed")){
+            var result=items.conflict(new IllegalStateException(reason));
+            assertEquals(409,result.getStatusCode().value());
+            assertNull(result.getBody());
+        }
+        assertEquals(500,items.conflict(new IllegalStateException("unclassified")).getStatusCode().value());
+        var places=new MaterialLocationController(new ServerRuntimeSessionState(),()->{throw new AssertionError();});
+        assertEquals(409,places.conflict(new IllegalStateException("Location changed")).getStatusCode().value());
+    }
+
     @Test void anonymousHistoryCannotReachPersistence(){
         var api=new MaterialInventoryController(new ServerRuntimeSessionState(),null,
             ()->{throw new AssertionError("Anonymous history reached SQL");});

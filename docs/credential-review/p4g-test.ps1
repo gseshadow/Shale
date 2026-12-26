@@ -62,6 +62,14 @@ try{
   $null=Invoke-Material "$inv/$($res.id)" $null 2 @(403,404)
  }
  if((Read-Ids "select count(*) from dbo.MaterialItems where ShaleClientId=1 and CaseId=1 and MaterialRequestId=$id") -ne 2){throw 'duplicate'}
+ $material=[int]$res.id
+ $detail=Invoke-Material "$inv/$material" $null 1
+ $move=@{caseId=1;materialItemId=$material;storageLocation='P4G first';expectedRowVer=$detail.rowVer}
+ $null=Invoke-Material "$inv/changeMaterialItemLocation" $move 1
+ $move.storageLocation='P4G stale'
+ $null=Invoke-Material "$inv/changeMaterialItemLocation" $move 3 @(409)
+ if((Invoke-Material "$inv/$material" $null 1).storageLocation -ne 'P4G first'){throw 'unexpected move'}
+ 'PASS committed move, stale location conflict and authoritative reload'
  'PASS partial and complete fulfillment, duplicate suppression, cross-tenant denial and two associated items'
 }finally{
  $cn.Dispose()

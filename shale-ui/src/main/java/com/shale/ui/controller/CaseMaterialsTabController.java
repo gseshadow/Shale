@@ -258,6 +258,7 @@ final class CaseMaterialRequestsTabController {
     private static <T> ColorCodedComboBox<T> newLookupSelector(java.util.function.Function<T,String> name){ return newLookupSelector(name,item->null,null); }
     private static <T> ColorCodedComboBox<T> newLookupSelector(java.util.function.Function<T,String> name,java.util.function.Function<T,String> color,java.util.function.Function<T,String> secondaryText){ return new ColorCodedComboBox<>(name,color,secondaryText); }
     boolean confirmDiscardNewRequest(Window dialogOwner){ return AppDialogs.showDiscardConfirmation(dialogOwner,"Discard New Request?","Discard New Request?","Any information entered in this request will be lost."); }
+    void dispose(){ ex.shutdownNow(); }
     void resetCase(){
         deactivate();
         integrate(null);

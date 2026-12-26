@@ -938,6 +938,7 @@ public class CaseController {
         if (participantRemote == null) return;
         clearInventory();
         resetMaterialRequestsState();
+        caseMaterialRequestsTabController.dispose();
         participationLoad++;
         timelineGeneration++;
         resetCaseUpdatesWorkspace();
