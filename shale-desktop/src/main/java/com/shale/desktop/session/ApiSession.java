@@ -247,7 +247,16 @@ public final class ApiSession implements UiAuthService {
                 .header("Authorization", "Bearer " + bearer);
         if (post) builder.header("Content-Type", "application/json").POST(body == null
                 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(gson.toJson(body)));
-        var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        var outgoing = builder.build();
+        HttpResponse<String> response;
+        try {
+            response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException transport) {
+            // Only this contract has a durable server receipt. Resend the identical body once.
+            if (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null)
+                throw transport;
+            response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
+        }
         if (response.statusCode() == 401 && response.headers().firstValue("X-Shale-Session-State")
                 .filter("security-revoked"::equals).isPresent()) throw new Ended();
         if (response.statusCode() == 401 && !path.startsWith("/api/auth/")) throw new Denied();

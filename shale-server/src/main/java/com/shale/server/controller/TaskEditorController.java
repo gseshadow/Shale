@@ -113,7 +113,7 @@ public final class TaskEditorController {
                     SELECT c.Id FROM dbo.Cases c JOIN dbo.Users u ON u.ShaleClientId=c.ShaleClientId
                     WHERE c.ShaleClientId=? AND u.Id=? AND c.Id=? AND ISNULL(c.IsDeleted,0)=0
                       AND ISNULL(u.is_deleted,0)=0 AND ISNULL(u.IsRemoved,0)=0
-                      AND (u.is_admin=1 OR EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers a
+                      AND (u.is_admin=1 OR EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers a WITH (HOLDLOCK)
                         WHERE a.ShaleClientId=c.ShaleClientId AND a.CaseId=c.Id AND a.UserId=u.Id))
                     """ : """
                     SELECT t.CaseId FROM dbo.Tasks t WITH (UPDLOCK,HOLDLOCK)
@@ -122,9 +122,9 @@ public final class TaskEditorController {
                     WHERE t.ShaleClientId=? AND u.Id=? AND t.Id=? AND ISNULL(t.IsDeleted,0)=0
                       AND ISNULL(c.IsDeleted,0)=0 AND ISNULL(u.is_deleted,0)=0 AND ISNULL(u.IsRemoved,0)=0
                       AND (u.is_admin=1 OR t.CreatedByUserId=u.Id OR EXISTS (
-                        SELECT 1 FROM dbo.TaskAssignments a WHERE a.TaskId=t.Id
+                        SELECT 1 FROM dbo.TaskAssignments a WITH (UPDLOCK,HOLDLOCK) WHERE a.TaskId=t.Id
                           AND a.ShaleClientId=t.ShaleClientId AND a.UserId=u.Id)
-                        OR EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers a
+                        OR EXISTS (SELECT 1 FROM dbo.ActiveCaseUsers a WITH (HOLDLOCK)
                           WHERE a.ShaleClientId=c.ShaleClientId AND a.CaseId=c.Id AND a.UserId=u.Id))
                     """;
             try (var p = c.prepareStatement(sql)) {
@@ -138,14 +138,20 @@ public final class TaskEditorController {
             }
         }
 
-        // A missing replay key is a deployment error. Never perform an unprotected write.
-        private void requireReplayProtection() throws SQLException {
-            try (var q = c.prepareStatement("""
-                    SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.EntityActionAuditLog')
-                    AND name=N'UX_TaskRequest' AND is_unique=1 AND is_disabled=0
-                    AND has_filter=1 AND ignore_dup_key=0
-                    """); var r = q.executeQuery()) {
-                if (!r.next()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        // The signed-in caller has EXECUTE only. SQL verifies the catalog and locks this actor's request key.
+        private long requireReplayProtection(UUID requestId, byte[] digest) {
+            try (var q = c.prepareStatement("EXEC dbo.CheckTaskReplay @RequestId=?, @Digest=?")) {
+                q.setString(1, requestId.toString());
+                q.setBytes(2, digest);
+                try (var r = q.executeQuery()) {
+                    if (!r.next()) throw new SQLException();
+                    long prior = r.getLong("PriorTask");
+                    if (r.wasNull() || r.next()) throw new SQLException();
+                    if (prior < 0) throw stale();
+                    return prior;
+                }
+            } catch (SQLException unavailable) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             }
         }
 
@@ -192,6 +198,26 @@ public final class TaskEditorController {
         }
 
         Result run(long id, boolean creating, Command cmd) throws Exception {
+            byte[] digest = null;
+            if (cmd != null) {
+                // JDBC implicit transactions start on the first table access, not on EXEC.
+                // Lock the active actor before consulting receipts, even for a replay.
+                eligible(user);
+                digest = MessageDigest.getInstance("SHA-256")
+                        .digest(json.writeValueAsBytes(List.of("task-v1", tenant, user, creating, id, cmd)));
+                long prior = requireReplayProtection(cmd.requestId(), digest);
+                if (prior > 0) {
+                    // Return a receipt after deletion or access loss, never a stale privileged snapshot.
+                    if (cmd.operation() == Operation.DELETE || creating) return new Result(prior, null);
+                    try {
+                        long parent = authorize(prior, false);
+                        return new Result(prior, load(prior, parent));
+                    } catch (ResponseStatusException lost) {
+                        if (lost.getStatusCode().value() != 404) throw lost;
+                        return new Result(prior, null);
+                    }
+                }
+            }
             long caseId = authorize(id, creating);
             if (creating) id = 0;
             var editor = load(id, caseId);
@@ -200,7 +226,6 @@ public final class TaskEditorController {
                     reads.appendPhiWriteAudit(user, 5, id, screen + ".Read", 4, "action=READ;screen=" + screen, null);
                 return new Result(id, editor);
             }
-            requireReplayProtection();
             if (!creating && !editor.revision().equals(cmd.revision())) throw stale();
             if (cmd.operation() == Operation.SAVE || creating) {
                 if (cmd.title() == null || cmd.title().isBlank()
@@ -259,7 +284,7 @@ public final class TaskEditorController {
             try {
                 new EntityActionAuditDao().append(c, new EntityActionAuditEvent(0, tenant, user, EntityType.TASK,
                         id, action, Instant.now(), EntityType.CASE, caseId, cmd.requestId().toString(),
-                        "TASK_EDITOR", Map.of()));
+                        "TASK_EDITOR", Map.of()), digest);
             } catch (SQLException ex) {
                 if (ex.getErrorCode() == 2601 || ex.getErrorCode() == 2627) throw stale();
                 throw ex;

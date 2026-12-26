@@ -50,10 +50,6 @@ FROM (VALUES
  ('dbo.Users','SELECT','IsRemoved')
 ) AS requiredColumns(ObjectName,OperationName,ColumnName);
 
--- A metadata-restricted runtime may see NULL definitions. Have a schema reviewer verify the constraint.
-SELECT COUNT(*) AS ReplayGuardCount FROM sys.indexes
-WHERE object_id=OBJECT_ID(N'dbo.EntityActionAuditLog') AND name=N'UX_TaskRequest'
- AND is_unique=1 AND is_disabled=0 AND has_filter=1;
-SELECT COUNT(*) AS TaskAuditConstraintCount FROM sys.check_constraints
-WHERE parent_object_id=OBJECT_ID(N'dbo.EntityActionAuditLog') AND is_disabled=0
- AND name='CK_EntityActionAuditLog_EntityType' AND CHARINDEX('''TASK''',definition)>0;
+-- Same owner-scoped, read-only contract validator invoked by migration and every mutation.
+-- An error or any result other than a single VerifiedContract=1 blocks deployment.
+EXEC dbo.CheckTaskReplay;

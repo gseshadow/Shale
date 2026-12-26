@@ -42,6 +42,8 @@ public final class DashboardController {
         int tenant = p.shaleClientId(), employee = p.userId();
         int count = tasks.countBoardTasks(tenant, employee, created, completed);
         if (count > 5000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        String revision = count > size || offset > 0
+                ? tasks.boardRevision(tenant, employee, created, completed) : null;
         var sort = descending ? TaskDao.MyTaskSort.DUE_DATE_DESC : TaskDao.MyTaskSort.DUE_DATE_ASC;
         var rows = created
                 ? tasks.listTasksCreatedByUserForBoard(tenant, employee, sort, completed, size, offset)
@@ -49,9 +51,11 @@ public final class DashboardController {
         if (rows.size() != Math.min(size, count - offset))
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         var people = tasks.listAssignedUsersForTasks(rows.stream().map(CaseTaskListItemDto::id).toList(), tenant);
+        if (revision != null && !revision.equals(tasks.boardRevision(tenant, employee, created, completed)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         return new DashboardSnapshot.Page(tenant, employee, offset, count, rows, people,
                 offset == 0 ? Map.of() : summaries.resolveCardDates(rows.stream().map(CaseTaskListItemDto::caseId)
-                        .distinct().toList(), tenant, employee));
+                        .distinct().toList(), tenant, employee), revision);
     }
 
     @GetMapping("/tasks")
@@ -85,7 +89,7 @@ public final class DashboardController {
                 board, bounded(cases.listStatusesForTenant(tenant)), summaries.resolveCardDates(ids, tenant, employee),
                 board.isEmpty() ? List.of() : cases.listRecentCaseUpdatesForAssignedCases(employee, tenant, 10),
                 lanes.listPinnedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"),
-                lanes.listCollapsedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"), events, first.total());
+                lanes.listCollapsedLaneKeys(tenant, employee, "my_shale_tasks", "CASE"), events, first.total(), first.revision());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(snapshot);
     }
 

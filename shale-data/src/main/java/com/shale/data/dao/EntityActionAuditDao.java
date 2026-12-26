@@ -14,9 +14,20 @@ import java.util.Objects;
 
 public final class EntityActionAuditDao {
 	public void append(Connection con, EntityActionAuditEvent event) throws SQLException {
-		Objects.requireNonNull(con, "con");
+        append(con, event, null);
+    }
+
+    public void append(Connection con, EntityActionAuditEvent event, byte[] taskDigest) throws SQLException {
+        if (taskDigest != null && (taskDigest.length != 32 || event.entityType() != EntityActionAuditEvent.EntityType.TASK))
+            throw new IllegalArgumentException("Invalid task receipt");
+        Objects.requireNonNull(con, "con");
 		Objects.requireNonNull(event, "event");
-		String sql = """
+		String sql = taskDigest != null ? """
+            INSERT INTO dbo.EntityActionAuditLog (
+              ShaleClientId, ActorUserId, EntityType, EntityId, Action, OccurredAt,
+              ParentEntityType, ParentEntityId, CorrelationId, Source, Metadata, TaskRequestDigest
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """ : """
 			INSERT INTO dbo.EntityActionAuditLog (
 			  ShaleClientId, ActorUserId, EntityType, EntityId, Action, OccurredAt,
 			  ParentEntityType, ParentEntityId, CorrelationId, Source, Metadata
@@ -35,7 +46,8 @@ public final class EntityActionAuditDao {
 			ps.setString(9, event.correlationId());
 			ps.setString(10, event.source());
 			ps.setString(11, metadataJson(event.metadata()));
-			ps.executeUpdate();
+            if (taskDigest != null) ps.setBytes(12, taskDigest);
+            if (ps.executeUpdate() != 1 && taskDigest != null) throw new SQLException("Task audit insert failed");
 		}
 	}
 

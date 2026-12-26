@@ -512,6 +512,13 @@ final class ApiDesktop {
             return new Command(null, op, view.revision(), null, null, null, null, null, false, null, member, note, body);
         }
 
+        private boolean sameFields(com.shale.core.dto.TaskDetailDto a, com.shale.core.dto.TaskDetailDto b) {
+            return java.util.Objects.equals(a.title(), b.title()) && java.util.Objects.equals(a.description(), b.description())
+                    && java.util.Objects.equals(a.dueAt(), b.dueAt()) && java.util.Objects.equals(a.statusId(), b.statusId())
+                    && java.util.Objects.equals(a.priorityId(), b.priorityId())
+                    && java.util.Objects.equals(a.completedAt(), b.completedAt());
+        }
+
         private synchronized void apply(Command draft) {
             if (session != active || closed || updating) throw new IllegalStateException("Session ended.");
             if (pending == null) pending = new Command(java.util.UUID.randomUUID(), draft.operation(),
@@ -525,13 +532,21 @@ final class ApiDesktop {
                 var result = session.task(id, creating, pending);
                 if (active != session || closed) throw new ApiSession.Ended();
                 pending = null;
-                view = result.editor();
+                // Never advance the save revision under a draft if somebody edited its core fields
+                // while a note or assignment response was lost.
+                boolean changed = !creating && result.editor() != null
+                        && switch (draft.operation()) {
+                            case ASSIGN, REMOVE, NOTE, EDIT_NOTE -> !sameFields(view.detail(), result.editor().detail());
+                            default -> false;
+                        };
+                if (!changed) view = result.editor();
                 Platform.runLater(() -> {
                     if (active != session || updating || closed) return;
                     subscription.cancel(false);
                     if (view == null) dismissEditors();
                     schedule(session, 0);
                 });
+                if (changed) throw new ApiSession.Conflict();
             } catch (ApiSession.Ended e) {
                 Platform.runLater(() -> end(session));
                 throw new IllegalStateException("Session ended.");

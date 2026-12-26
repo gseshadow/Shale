@@ -713,6 +713,32 @@ public final class TaskDao {
         } catch (java.sql.SQLException ex) { throw new IllegalStateException("Task count unavailable", ex); }
     }
 
+    /** Same membership as countBoardTasks, including the stable sort keys and assignment touch time. */
+    public String boardRevision(int tenant, int employee, boolean created, boolean completed) {
+        String sql = """
+                SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (
+                SELECT TOP (5001) t.Id, t.CreatedAt, t.UpdatedAt, t.DueAt, t.CompletedAt,
+                    t.StatusId, t.PriorityId, t.CaseId, HASHBYTES('SHA2_256',t.Title) AS TitleDigest,
+                    HASHBYTES('SHA2_256',CONVERT(nvarchar(max),t.Description)) AS DescriptionDigest
+                FROM dbo.Tasks t
+                JOIN dbo.Cases c ON c.Id=t.CaseId AND c.ShaleClientId=t.ShaleClientId
+                WHERE t.ShaleClientId=? AND ISNULL(t.IsDeleted,0)=0
+                """ + (completed ? "" : " AND t.CompletedAt IS NULL ")
+                + (created ? " AND t.CreatedByUserId=?" : """
+                    AND EXISTS (SELECT 1 FROM dbo.TaskAssignments a
+                        WHERE a.ShaleClientId=t.ShaleClientId AND a.TaskId=t.Id AND a.UserId=?)
+                    """)
+                + " ORDER BY t.Id FOR JSON PATH)), 2)";
+        try (var c = db.requireConnection(); var q = c.prepareStatement(sql)) {
+            q.setInt(1, tenant);
+            q.setInt(2, employee);
+            try (var r = q.executeQuery()) {
+                if (!r.next() || r.getString(1) == null) throw new IllegalStateException();
+                return r.getString(1);
+            }
+        } catch (java.sql.SQLException ex) { throw new IllegalStateException("Board revision unavailable", ex); }
+    }
+
     public List<AssignedUserTaskRow> listActiveTasksForAssigneeInTenant(int shaleClientId, int assignedUserId) {
         if (shaleClientId <= 0) {
             throw new IllegalArgumentException("shaleClientId must be > 0");

@@ -39,12 +39,13 @@ class TaskEditorControllerTest {
 
     @Test void partialPagesCannotCrossOwnersOrChangeTotals() {
         var board = new DashboardSnapshot(1,2,false,false,false,List.of(),List.of(),List.of(),
-                List.of(),List.of(),List.of(),Map.of(),List.of(),Set.of(),Set.of(),List.of(),501);
-        for (var page : List.of(new DashboardSnapshot.Page(2,2,0,501,null,null,null),
-                new DashboardSnapshot.Page(1,3,0,501,null,null,null),
-                new DashboardSnapshot.Page(1,2,500,501,null,null,null),
-                new DashboardSnapshot.Page(1,2,0,500,null,null,null),
-                new DashboardSnapshot.Page(1,2,0,501,List.of(),List.of(),Map.of())))
+                List.of(),List.of(),List.of(),Map.of(),List.of(),Set.of(),Set.of(),List.of(),501,"initial");
+        for (var page : List.of(new DashboardSnapshot.Page(2,2,0,501,null,null,null,"initial"),
+                new DashboardSnapshot.Page(1,3,0,501,null,null,null,"initial"),
+                new DashboardSnapshot.Page(1,2,500,501,null,null,null,"initial"),
+                new DashboardSnapshot.Page(1,2,0,500,null,null,null,"initial"),
+                new DashboardSnapshot.Page(1,2,0,501,List.of(),List.of(),Map.of(),"initial"),
+                new DashboardSnapshot.Page(1,2,0,501,null,null,null,"changed")))
             assertThrows(IllegalArgumentException.class, () -> board.append(page));
     }
 }
