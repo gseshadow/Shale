@@ -1,5 +1,9 @@
 Shale is a multi-tenant law firm case management platform.
 
+## P4B authenticated task editor (draft)
+
+[Task management](../docs/credential-review/p4b.md) reuses TaskWorkflow in the server and legacy adapter. The editor obtains an authenticated task snapshot and submits a typed command with a revision and request ID. The server owns the transaction, PHI field and view audit, durable notifications and case-scoped entity action. The TASK audit constraint and unique request index require a reviewed schema change. No task body or title belongs in entity-action metadata. Case-profile navigation remains a separate migration.
+
 ## P4A workspace boundary (draft)
 
 [Workspace bootstrap](../docs/credential-review/p3-workspace.md) loads the existing JavaFX main.fxml after API authentication and a current policy check. ApiDesktop drives MainController independently of the legacy SceneRouter factories. The application instance, current employee, organization, role flags, allowlisted preferences and personal notifications are server-backed. [My Shale](../docs/credential-review/p4a.md) uses the original FXML controller with an authenticated board snapshot. Current-session registration binds one active instance and the API checks ownership on heartbeat and shutdown. Business detail screens and mutations still require separate migrations. The unpackaged legacy mode remains SQL-dependent. The API shell cannot yet replace the employee workspace.
