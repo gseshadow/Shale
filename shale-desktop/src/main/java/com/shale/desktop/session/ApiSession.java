@@ -333,6 +333,7 @@ public final class ApiSession implements UiAuthService {
         verifyOwner();
         var raw = send("/api/workspace/cases/" + id + "/sections?section=" + part + "&offset=" + offset, false, null);
         var result = gson.fromJson(raw, CaseProfile.Section.class);
+        verifyOwner();
         if (result.id() != id || result.part() != part || result.offset() != offset) throw new Denied();
         return result;
     }
@@ -347,6 +348,7 @@ public final class ApiSession implements UiAuthService {
         var raw = send("/api/workspace/cases/" + id + "/tasks?sort=" + sort
                 + "&offset=" + offset + "&completed=" + completed, false, null);
         var page = gson.fromJson(raw, CaseProfile.TaskPage.class);
+        verifyOwner();
         if (page.id() != id) throw new Denied();
         return page;
     }
@@ -355,6 +357,8 @@ public final class ApiSession implements UiAuthService {
         verifyOwner();
         var raw = send("/api/workspace/cases/" + id, false, null);
         var value = gson.fromJson(raw, CaseProfile.class);
+        // A previous request may have crossed a revocation while waiting for the case lock.
+        verifyOwner();
         if (value.id() != id || value.overview().getCaseId() != id) throw new Denied();
         return value;
     }
