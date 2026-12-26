@@ -6,6 +6,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaterialInventoryClientTest {
+    @Test void closedDocumentCannotSend() {
+        var session=new ApiSession(java.net.URI.create("http://127.0.0.1:8080"),java.util.UUID.randomUUID());
+        var closed=new MaterialInventoryClient(session,()->false,()->{});
+        var failure=assertThrows(IllegalStateException.class,()->closed.selections(31,7,4,0));
+        org.junit.jupiter.api.Assertions.assertEquals("Document closed.",failure.getMessage());
+    }
+
     @Test void activeLocationsUseCaseScopedBearerSession() throws Exception {
         var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
         var session=new DesktopServerSession();

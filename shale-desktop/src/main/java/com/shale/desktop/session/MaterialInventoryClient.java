@@ -52,6 +52,8 @@ public final class MaterialInventoryClient implements MaterialItemServicePort {
                 var value=workspace.inventory(path,body,type);
                 if(!current.getAsBoolean()) throw new IllegalStateException("Document closed.");
                 return value;
+            } catch(ApiSession.Conflict stale) {
+                throw new IllegalStateException("Material operation failed (409)");
             } catch(ApiSession.Ended revoked) {
                 javafx.application.Platform.runLater(ended);
                 throw new SecurityException("Session ended.");

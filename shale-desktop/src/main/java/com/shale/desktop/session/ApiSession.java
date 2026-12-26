@@ -279,9 +279,16 @@ public final class ApiSession implements UiAuthService {
         return gson.fromJson(result,com.shale.data.dao.SuggestionDao.Result.class);
     }
 
+    private static boolean materialPath(String path) {
+        return (path.startsWith("/api/cases/") && path.contains("/materials/"))
+                || path.startsWith("/api/admin/material-locations");
+    }
+
     synchronized <T> T inventory(String path,Object body,Class<T> type) throws Exception {
         var raw=send("/api/"+path,body!=null,body);
-        return type==Void.class ? null : gson.fromJson(raw.get("result"),type);
+        if(type==Void.class) return null;
+        if(!raw.has("result") && type!=com.shale.core.dto.MaterialItemDetailDto.class) throw new IOException();
+        return gson.fromJson(raw.get("result"),type);
     }
 
     private JsonObject send(String path, boolean post, Object body) throws Exception {
@@ -337,6 +344,10 @@ public final class ApiSession implements UiAuthService {
             }
             throw new IOException();
         }
+        if (materialPath(path)) {
+            if(response.statusCode()==409) throw new Conflict();
+            if(response.statusCode()==404 && !post) return new JsonObject();
+        }
         if (path.endsWith("/heartbeat") && (response.statusCode() == 404 || response.statusCode() == 409)) {
             instance = 0;
             throw new IOException();
@@ -375,7 +386,7 @@ public final class ApiSession implements UiAuthService {
             long hint = response.headers().firstValueAsLong("Shale-Notification-Poll-Seconds").orElse(10);
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
         }
-        if(path.startsWith("/api/cases/") && path.contains("/materials/") || path.startsWith("/api/admin/material-locations")) {
+        if(materialPath(path)) {
             var wrapped=new JsonObject();
             wrapped.add("result",com.google.gson.JsonParser.parseString(response.body()));
             return wrapped;
