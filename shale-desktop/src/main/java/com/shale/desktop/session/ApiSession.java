@@ -1,5 +1,6 @@
 package com.shale.desktop.session;
 
+import com.shale.data.dao.CaseProfile;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.shale.core.platform.AppPaths;
@@ -27,6 +28,10 @@ public final class ApiSession implements UiAuthService {
                     (value, type, context) -> java.time.LocalDate.parse(value.getAsString()))
             .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonDeserializer<java.time.LocalDateTime>)
                     (value, type, context) -> java.time.LocalDateTime.parse(value.getAsString()))
+            .registerTypeAdapter(java.time.Instant.class, (com.google.gson.JsonDeserializer<java.time.Instant>)
+                    (value, type, context) -> java.time.Instant.parse(value.getAsString()))
+            .registerTypeAdapter(byte[].class, (com.google.gson.JsonDeserializer<byte[]>)
+                    (value, type, context) -> java.util.Base64.getDecoder().decode(value.getAsString()))
             .create();
     private boolean remembered;
     private boolean closed;
@@ -281,6 +286,10 @@ public final class ApiSession implements UiAuthService {
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/task-editor/") && response.statusCode() == 409) throw new Conflict();
+        if (path.startsWith("/api/workspace/cases/")) {
+            if (response.statusCode() == 404) throw new Denied();
+            if (response.statusCode() == 409) throw new Conflict();
+        }
         if (response.statusCode() == 413) throw new BoardTooLarge();
         if (response.statusCode() == 403) throw new Denied();
         if (response.statusCode() == 401) {
@@ -295,6 +304,19 @@ public final class ApiSession implements UiAuthService {
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
         }
         return gson.fromJson(response.body(), JsonObject.class);
+    }
+
+    public synchronized CaseProfile caseProfile(int id, boolean tasks, String sort) throws Exception {
+        verifyOwner();
+        var raw = send("/api/workspace/cases/" + id + "?tasks=" + tasks + "&sort=" + sort, false, null);
+        var value = gson.fromJson(raw, CaseProfile.class);
+        if (value.id() != id || value.overview().getCaseId() != id) throw new Denied();
+        return value;
+    }
+
+    public synchronized void editCase(int id, CaseProfile.Edit edit) throws Exception {
+        verifyOwner();
+        send("/api/workspace/cases/" + id + "/overview", true, edit);
     }
 
     public static final class Conflict extends IOException {}

@@ -231,6 +231,7 @@ public final class MyShaleController {
     private DashboardActions api;
 
     public interface DashboardActions extends com.shale.ui.services.DashboardPreferences {
+        void openCase(Integer id);
         void request(boolean created, boolean descending, boolean completed);
         void lane(long id, boolean pinned, boolean collapsed);
         void unavailable(String feature);
@@ -242,7 +243,7 @@ public final class MyShaleController {
     public void initDashboard(AppState state, DashboardActions actions, NotificationCenterService notifications,
                               Runnable center, Consumer<Integer> employee) {
         init(state, null, null, null, null, null, null, notifications, center,
-                id -> actions.unavailable("Case details"), employee, null);
+                actions::openCase, employee, null);
         api = actions;
         userPreferencesService = actions;
         onOpenTask = id -> actions.task(id, null);

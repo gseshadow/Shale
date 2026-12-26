@@ -81,6 +81,7 @@ import com.shale.data.dao.CalendarEventDao;
 import com.shale.data.dao.CalendarEventTypeDao;
 import com.shale.data.dao.CalendarFeedDao;
 import com.shale.data.dao.CaseDao;
+import com.shale.data.dao.CaseProfile;
 import com.shale.data.dao.CaseSummaryDao;
 import com.shale.data.dao.ContactDao;
 import com.shale.data.dao.OrganizationDao;
@@ -896,7 +897,79 @@ public class CaseController {
 		READ_ONLY_MINI
 	}
 
-	public void init(Integer caseId) {
+    public interface ProfileActions {
+        void task(long id, Boolean completed);
+        void create();
+        void refresh();
+        void save(CaseProfile.Edit edit);
+        void unavailable(String feature);
+    }
+
+    private ProfileActions api;
+    private CaseProfile profile;
+    private String editingVersion;
+    private int taskOffset;
+
+    public void initProfile(CaseProfile value, AppState state, ProfileActions actions) {
+        init(value.id());
+        appState = state;
+        api = actions;
+        setOnOpenUser(id -> api.unavailable("Employee"));
+        setOnOpenStatus(id -> api.unavailable("Status details"));
+        setOnOpenContact(id -> api.unavailable("Contact"));
+        setOnOpenCase(id -> api.refresh());
+        setOnOpenTask(id -> api.task(id, null));
+        setOnOpenOrganization(id -> api.unavailable("Organization"));
+        setOnOpenPracticeArea(id -> api.unavailable("Practice area details"));
+        for (String id : List.of("editButton","editOverviewButton","generateSummaryMenuButton","deleteCaseButton",
+                "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton",
+                "changeResponsibleAttorneyButton","changePrimaryLegalAssistantButton","editPartiesButton","btnEditTeam",
+                "viewAllCaseUpdatesButton","submitCaseUpdateButton")) {
+            if (caseRootPane.lookup("#" + id) instanceof javafx.scene.control.ButtonBase button) {
+                button.setDisable(true);
+                button.setTooltip(new javafx.scene.control.Tooltip("Unavailable in API-only mode"));
+            }
+        }
+        acceptProfile(value);
+    }
+
+    public boolean wantsTasks() { return "Tasks".equals(activeSectionName); }
+    public String taskOrder() { return selectedCaseTaskSort().name(); }
+
+    public void acceptProfile(CaseProfile value) {
+        profile = value;
+        caseParties = value.parties();
+        partiesLoadedOnce = true;
+        overviewDateConfiguration = value.configuration();
+        overviewSelectedOccurrences = value.selected();
+        overviewConfiguredDateValues = value.dates();
+        caseDateConfirmations = value.confirmations().stream().collect(java.util.stream.Collectors.toMap(c -> c.caseDate().id(), c -> c));
+        applyOverviewEditSafe(applyCallerFromCaseParties(value.overview(), caseParties));
+        renderConfiguredOverviewDates();
+        refreshIntakeTakenBy(value.intakeId(), value.intakeName());
+        renderNonEngagementState(value.nonEngagement());
+        applyLastUpdatedLabel(value.updatedAt());
+        renderStatusTimeline(value.history());
+        renderAuthoritativeTeam(value.team());
+        overviewPrimaryLink = Optional.ofNullable(value.primaryLink());
+        overviewPrimaryLinkLoadedOnce = true;
+        overviewPrimaryLinkStale = false;
+        renderOverviewPrimaryLinkState();
+        renderCaseUpdates(value.updates());
+        renderCaseTaskActivity(value.activity());
+        if (value.tasksLoaded()) {
+            caseTasks = value.tasks();
+            caseTaskAssignedUsers = value.assignees().stream().collect(java.util.stream.Collectors.groupingBy(
+                    com.shale.data.dao.TaskDao.TaskAssignedTaskUserRow::taskId, java.util.stream.Collectors.mapping(
+                    row -> new TaskCardFactory.AssignedUserModel(row.userId(), row.displayName(), row.color()), java.util.stream.Collectors.toList())));
+            caseTaskCardDates = value.cardDates();
+            caseTasksLoadedOnce = true;
+            caseTasksStale = false;
+            renderTasksSection();
+        }
+    }
+
+    public void init(Integer caseId) {
 		documentGeneration++;
 		synchronized (receivedDateRefreshEventIds) { receivedDateRefreshEventIds.clear(); }
 		remoteCaseDatesRefreshDeferred = false;
@@ -1657,6 +1730,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
+        if (api != null) { if (!List.of("Overview", "Tasks").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -3296,6 +3370,7 @@ public class CaseController {
 		setPaneVisible(tasksPanel, true);
 		if (contentTitleLabel != null)
 			contentTitleLabel.setText("Overview");
+        if (api != null) return;
 		loadCaseUpdatesAsync();
 		loadOverviewOnce();
 		loadOverviewPrimaryLinkIfNeeded();
@@ -3314,7 +3389,8 @@ public class CaseController {
 		setPaneVisible(caseLinksTabPane, false);
 		setPaneVisible(genericPane, false);
 		setPaneVisible(tasksPanel, false);
-		if (shouldReloadTasksForTabOpen()) {
+		if (api != null) { api.refresh(); return; }
+        if (shouldReloadTasksForTabOpen()) {
 			loadCaseTasksAsync();
 		}
 		renderTasksSection();
@@ -3791,6 +3867,7 @@ public class CaseController {
 	}
 
 	private List<CaseDao.StatusRow> statusesForTenantCached(int tenantId) {
+        if (api != null) { return profile.statuses(); }
 		if (tenantId <= 0 || caseDao == null) {
 			return List.of();
 		}
@@ -3802,6 +3879,7 @@ public class CaseController {
 	}
 
 	private List<CaseDao.PracticeAreaRow> practiceAreasForTenantCached(int tenantId) {
+        if (api != null) { return profile.practices(); }
 		if (tenantId <= 0 || caseDao == null) {
 			return List.of();
 		}
@@ -3935,6 +4013,7 @@ public class CaseController {
 	}
 
 	private void loadCaseTasksAsync() {
+        if (api != null) { api.refresh(); return; }
 		if (caseTaskService == null || appState == null || caseId == null) {
 			return;
 		}
@@ -4046,7 +4125,20 @@ public class CaseController {
 				? taskCardFactory
 				: buildTaskCardFactory(this::openTask);
 
-		for (CaseTaskListItemDto task : visibleTasks) {
+		if (api != null && visibleTasks.size() > 32) {
+            taskOffset = Math.min(taskOffset, (visibleTasks.size() - 1) / 32 * 32);
+            int end = Math.min(taskOffset + 32, visibleTasks.size());
+            Button previous = new Button("Previous");
+            previous.setDisable(taskOffset == 0);
+            previous.setOnAction(e -> { taskOffset -= 32; renderTasksSection(); });
+            Button next = new Button("Next");
+            next.setDisable(end == visibleTasks.size());
+            next.setOnAction(e -> { taskOffset += 32; renderTasksSection(); });
+            tasksTabFlow.getChildren().add(new javafx.scene.layout.HBox(8, previous,
+                    new Label((taskOffset+1) + "–" + end + " of " + visibleTasks.size()), next));
+            visibleTasks = visibleTasks.subList(taskOffset, end);
+        }
+        for (CaseTaskListItemDto task : visibleTasks) {
 			TaskCardFactory.TaskCardModel model = new TaskCardFactory.TaskCardModel(
 					task.id(),
 					task.caseId(),
@@ -4107,6 +4199,7 @@ public class CaseController {
 	}
 
 	private void onAddTask() {
+        if (api != null) { api.create(); return; }
 		if (caseTaskService == null || caseId == null || appState == null) {
 			return;
 		}
@@ -4174,6 +4267,7 @@ public class CaseController {
 	}
 
 	private void onToggleTaskComplete(Long taskId) {
+        if (api != null) { findCaseTaskById(taskId).ifPresent(t -> api.task(taskId, t.completedAt() == null)); return; }
 		if (taskId == null || taskId <= 0 || caseTaskService == null || appState == null) {
 			return;
 		}
@@ -4412,6 +4506,7 @@ public class CaseController {
 	}
 
 	private void refreshCaseTasks() {
+        if (api != null) { api.refresh(); return; }
 		caseTasksStale = true;
 		loadCaseTasksAsync();
 		loadCaseTaskActivityAsync();
@@ -4475,6 +4570,7 @@ public class CaseController {
 	}
 
 	private void openTask(Long taskId) {
+        if (api != null) { api.task(taskId, null); return; }
 		showTaskDetailPopup(taskId);
 	}
 
@@ -5379,16 +5475,19 @@ public class CaseController {
 	// ----------------------------
 
 	private void onEditCaseNameField() {
+        if (api != null) { editingVersion = profile.version(); }
 		showTextFieldDialog("Edit Case Name", "Case name", currentOverview == null ? "" : currentOverview.getCaseName(), true,
 				value -> saveCoreOverviewField("name", value));
 	}
 
 	private void onEditCaseNumberField() {
+        if (api != null) { editingVersion = profile.version(); }
 		showTextFieldDialog("Edit Case Number", "Case number", currentOverview == null ? "" : currentOverview.getCaseNumber(), false, value -> saveCoreOverviewField("caseNumber",
 				value));
 	}
 
 	private void onEditDescriptionField() {
+        if (api != null) { editingVersion = profile.version(); }
 		showTextAreaDialog("Edit Description", "Description / summary notes", currentOverview == null ? "" : currentOverview.getDescription(), value -> saveCoreOverviewField(
 				"description", value));
 	}
@@ -5659,6 +5758,16 @@ public class CaseController {
 	}
 
 	private void saveCoreOverviewField(String field, String textValue) {
+        if (api != null) {
+            var key = switch(field) {
+                case "caseNumber" -> CaseProfile.Field.NUMBER;
+                case "description" -> CaseProfile.Field.DESCRIPTION;
+                case "name" -> CaseProfile.Field.NAME;
+                default -> throw new IllegalArgumentException();
+            };
+            api.save(new CaseProfile.Edit(editingVersion, key, textValue, null));
+            return;
+        }
 		if (caseDao == null || caseId == null || current == null) {
 			showError("Case is still loading. Please try again.");
 			return;
@@ -5714,6 +5823,7 @@ public class CaseController {
 	}
 
 	private void onEditStatusField() {
+        if (api != null) { editingVersion = profile.version(); }
 		if (!ensureTenantAndCaseForFieldDialog("status")) return;
         final int tenantId = appState.getShaleClientId();
 		List<CaseDao.StatusRow> options = statusesForTenantCached(appState.getShaleClientId());
@@ -5732,6 +5842,7 @@ public class CaseController {
 	}
 
 	private void onEditPracticeAreaField() {
+        if (api != null) { editingVersion = profile.version(); }
 		if (!ensureTenantAndCaseForFieldDialog("practice area")) return;
         final int tenantId = appState.getShaleClientId();
 		List<CaseDao.PracticeAreaRow> options = practiceAreasForTenantCached(appState.getShaleClientId());
@@ -5910,6 +6021,7 @@ public class CaseController {
 	}
 
 	private boolean ensureTenantAndCaseForFieldDialog(String fieldLabel) {
+        if (api != null) { return true; }
 		if (caseDao == null || caseId == null || appState == null || appState.getShaleClientId() == null || appState.getShaleClientId() <= 0) {
 			showError("Unable to edit " + fieldLabel + " without an active tenant/case context.");
 			return false;
@@ -5918,6 +6030,7 @@ public class CaseController {
 	}
 
 	private void saveStatusField(int statusId) {
+        if (api != null) { api.save(new CaseProfile.Edit(editingVersion, CaseProfile.Field.STATUS, null, statusId)); return; }
 		long activeCaseId = caseId.longValue();
 		setBusy(true);
 		new Thread(() ->
@@ -5947,6 +6060,7 @@ public class CaseController {
 	}
 
 	private void savePracticeAreaField(int practiceAreaId) {
+        if (api != null) { api.save(new CaseProfile.Edit(editingVersion, CaseProfile.Field.PRACTICE, null, practiceAreaId)); return; }
 		long activeCaseId = caseId.longValue();
 		int tenantId = appState.getShaleClientId();
 		setBusy(true);

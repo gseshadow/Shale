@@ -174,6 +174,10 @@ public final class TaskDao {
     }
 
     public List<CaseTaskListItemDto> listActiveTasksForCase(long caseId, int shaleClientId, CaseTaskSort sort) {
+        return listActiveTasksForCase(caseId, shaleClientId, sort, 0);
+    }
+
+    public List<CaseTaskListItemDto> listActiveTasksForCase(long caseId, int shaleClientId, CaseTaskSort sort, int maxRows) {
         if (caseId <= 0) {
             throw new IllegalArgumentException("caseId must be > 0");
         }
@@ -332,6 +336,7 @@ public final class TaskDao {
 
         try (Connection con = db.requireConnection();
              PreparedStatement ps = con.prepareStatement(sql)) {
+            if (maxRows > 0) ps.setMaxRows(maxRows);
             ps.setInt(1, ROLE_RESPONSIBLE_ATTORNEY);
             ps.setLong(2, caseId);
             ps.setInt(3, shaleClientId);
