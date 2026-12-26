@@ -1,5 +1,7 @@
 # P4C case profile
 
+[Current acceptance and authorization review](p4c-review.md) supersedes the initial measurements and acceptance gaps below. Keep in draft.
+
 ## Pre-implementation trace at 4365ef81
 
 SceneManager opens case.fxml with CaseController and the original section bar, header, right pane, overview and task cards. FXML initialization installs listeners and placeholders before dependency injection. Legacy init wires CaseDao, CaseDetailService, CaseServicePort, contact and organization access, calendar, documents, PHI reads and runtime subscriptions. Section activation schedules independent worker loads with case ID and generation checks. The API path must keep these legacy objects out of the controller.
@@ -133,7 +135,7 @@ Source references below are pinned to the base commit. See inventory.csv for tra
 - runtimeBridge.unsubscribeConnectivity - 8715
 - runtimeBridge.unsubscribeEntityUpdated - 8714
 
-## Implementation boundary
+## Initial implementation at f4a3d378 (historical)
 
 GET /api/workspace/cases/{id} returns a no-store document. The API locks the tenant case and checks active membership or administrator access under the session identity. Task assignment alone does not grant a profile. The access rule is deliberately narrower than legacy tenant search. Confirm any other firm-wide policy before widening it. The projection and PHI read audit share a connection. POST /api/workspace/cases/{id}/overview takes the version displayed when editing began. The server rechecks access, compares the case row version and uses the existing DAO and transactional audit. Refresh after uncertain commits before retrying. There is no overview request receipt.
 
@@ -143,7 +145,7 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
-All entries require operator verification. This is neither a migration nor authorization to change a deployment.
+For the paged revision, verify SELECT for the six collection count sources, the Tasks aggregate and bounded assignee queries, and successful Case.Tasks.Read audit appends under the restricted API account. Verify the tenant predicate on Cases and the active membership projection. No new DDL is required for this revision. All entries require operator verification. This is neither a migration nor authorization to change a deployment.
 
 | Area | Required evidence before release |
 |---|---|
@@ -154,7 +156,7 @@ All entries require operator verification. This is neither a migration nor autho
 | Overview | No new tables. Verify restricted reads of team, status, dates, updates, party, primary link and task projections. Verify versioned case edits, status and practice history, timeline, PHI read and CASE entity audit writes inside disposable rollback tests. Fail release on missing rights. |
 | Remaining tabs | Keep Materials, custody, requests, Parties, calendar, updates and date confirmation schema changes in their own reviewed migration order. Check dependencies against the actual target schema before scheduling. These flows have no P4C deployment sign-off. |
 
-## Evidence and next phase
+## Initial evidence and next phase (historical)
 
 The regenerated trace retains 290 legacy desktop entry signatures, 69 roots, 16 HTTP bindings and now 103 server routes. Nine unresolved compiler diagnostics remain. No legacy DAO was removed. See the [functional tracker](p4a.md).
 
@@ -164,7 +166,7 @@ Restricted API tests returned 200 for assigned, 404 for unassigned and 404 acros
 
 Next migrate Case Dates and the coupled Details editor with typed occurrences, effective definitions, role-specific confirmation and draft recovery. Then tackle Parties and Team, followed by Updates, calendar, links, Materials and requests. The legacy implementations remain intact.
 
-## JavaFX evidence and regression notes
+## Initial JavaFX evidence and regression notes (historical)
 
 The administrator switched between two case routes, returned to the cached Tasks tab in 212 ms, then issued back-to-back navigation requests. The first case remained selected with Tasks visible. This was reuse in one window. The restricted employee created a dated synthetic task through New Task. SQL confirmed exactly one matching row on the active case. A subsequent sign-in as a different tenant showed the dashboard without the previous case.
 
