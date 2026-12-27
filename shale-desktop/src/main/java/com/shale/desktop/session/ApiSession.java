@@ -207,6 +207,16 @@ public final class ApiSession implements UiAuthService {
         };
     }
 
+    synchronized <T> T announcement(String path, Object body, Class<T> type) {
+        try {
+            verifyOwner();
+            var result = send(path, body != null, body);
+            return gson.fromJson(type.isArray() ? result.get("result") : result, type);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Release information unavailable.", failure);
+        }
+    }
+
     private Result verifyOwner() throws Exception {
         if (closed || owner == null) throw new Ended();
         var old = tokens.current().orElseThrow(Ended::new);
@@ -455,7 +465,7 @@ public final class ApiSession implements UiAuthService {
             long hint = response.headers().firstValueAsLong("Shale-Notification-Poll-Seconds").orElse(10);
             pollSeconds = (int) Math.max(5, Math.min(30, hint));
         }
-        if(materialPath(path)) {
+        if(materialPath(path) || path.startsWith("/api/application-releases?")) {
             var wrapped=new JsonObject();
             wrapped.add("result",com.google.gson.JsonParser.parseString(response.body()));
             return wrapped;

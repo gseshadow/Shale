@@ -124,6 +124,7 @@ final class ApiDesktop {
     private javafx.scene.Parent suspendedDirectory;
 
     private void gate(ApiSession session, String message) {
+        stopAnnouncements();
         suspendedDirectory=null;
         clearDirectory();
         disposeCases();
@@ -194,7 +195,30 @@ final class ApiDesktop {
         }));
     }
 
+    private com.shale.ui.whatsnew.WhatsNewCoordinator announcements;
+    private javafx.stage.Stage announcementWindow;
+
+    private void startAnnouncements(ApiSession session) {
+        if (announcements != null) return;
+        var releases = new com.shale.desktop.session.ReleaseAnnouncements(session);
+        announcements = new com.shale.ui.whatsnew.WhatsNewCoordinator(releases, releases,
+                com.shale.ui.services.AppVersionProvider::currentVersion, Platform::runLater,
+                (presentation, dismissed) -> {
+                    if (active == session && data != null && shell != null)
+                        announcementWindow = com.shale.ui.whatsnew.WhatsNewDialog.show(stage, presentation, dismissed);
+                });
+        announcements.start(data.context().tenant(), data.context().employee());
+    }
+
+    private void stopAnnouncements() {
+        if (announcements != null) announcements.close();
+        announcements = null;
+        if (announcementWindow != null) announcementWindow.hide();
+        announcementWindow = null;
+    }
+
     private void stopLifecycle() {
+        stopAnnouncements();
         activity.stop();
         if (automatic != null) automatic.close();
         automatic = null;
@@ -280,6 +304,7 @@ final class ApiDesktop {
                 employeeCalendar.refreshWorkspaceAccess();
             render();
         }
+        startAnnouncements(session);
     }
 
     private final java.util.Map<String, Document> documents = new java.util.LinkedHashMap<>();
