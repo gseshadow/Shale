@@ -37,6 +37,7 @@ com.shale.server.controller.AuthController,shale-server/src/main/java/com/shale/
 com.shale.server.controller.CalendarWorkspaceController,shale-server/src/main/java/com/shale/server/controller/CalendarWorkspaceController.java
 com.shale.server.controller.CalendarWorkspaceController$Flag,shale-server/src/main/java/com/shale/server/controller/CalendarWorkspaceController.java
 com.shale.server.controller.CaseActivityController,shale-server/src/main/java/com/shale/server/controller/CaseActivityController.java
+com.shale.server.controller.CaseManagementController,shale-server/src/main/java/com/shale/server/controller/CaseManagementController.java
 com.shale.server.controller.CaseProfileController,shale-server/src/main/java/com/shale/server/controller/CaseProfileController.java
 com.shale.server.controller.CaseSectionReader,shale-server/src/main/java/com/shale/server/controller/CaseSectionReader.java
 com.shale.server.controller.ContactValueValidationController,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
