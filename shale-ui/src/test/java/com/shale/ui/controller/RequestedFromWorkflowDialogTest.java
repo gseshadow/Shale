@@ -36,7 +36,7 @@ final class RequestedFromWorkflowDialogTest {
 
     @Test void requestedFromLoadsCompleteTenantDirectoryAndKeepsAddPartyFilteringSeparate() throws Exception {
         String c = read("src/main/java/com/shale/ui/controller/CaseMaterialsTabController.java");
-        String d = read("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java");
+        String d = read("../shale-data/src/main/java/com/shale/data/dao/CaseRecords.java");
         assertTrue(c.contains("caseDao.findSelectableContactsForTenant()"));
         assertTrue(c.contains("caseDao.findSelectableOrganizationsForTenant()"));
         assertFalse(c.contains("findLinkableContacts(cid())"));

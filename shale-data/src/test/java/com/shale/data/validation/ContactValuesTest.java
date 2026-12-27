@@ -1,5 +1,7 @@
 package com.shale.data.validation;
 
+import com.shale.contracts.ContactValues;
+
 import static org.junit.jupiter.api.Assertions.*;
 import com.shale.core.validation.FieldValidationException;
 import org.junit.jupiter.api.Test;

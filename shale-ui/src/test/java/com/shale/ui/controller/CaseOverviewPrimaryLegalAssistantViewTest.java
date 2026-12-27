@@ -47,7 +47,7 @@ final class CaseOverviewPrimaryLegalAssistantViewTest {
         assertTrue(source.contains("setVisibleManaged(changePrimaryLegalAssistantButton, true)"));
         assertTrue(source.contains("changePrimaryLegalAssistantButton.setDisable(busy)"));
 
-        String editor = method(source, "private void onEditPrimaryLegalAssistantField", "private Optional<CaseDao.UserRow> showUserCardChoice");
+        String editor = method(source, "private void onEditPrimaryLegalAssistantField", "private Optional<CaseRecords.UserRow> showUserCardChoice");
         assertTrue(editor.contains("caseDao.listUsersForTenant(appState.getShaleClientId())"));
         assertTrue(editor.contains("\"Edit Primary Legal Assistant\""));
         assertTrue(editor.contains("currentOverview.getPrimaryLegalAssistant()"));
@@ -91,13 +91,13 @@ final class CaseOverviewPrimaryLegalAssistantViewTest {
     @Test
     void practiceTeamDisplayDeduplicatesByStableUserIdButLeavesTeamEditorAssignmentsUntouched() throws Exception {
         String source = caseControllerSource();
-        String deduper = method(source, "private List<CaseDao.CaseUserTeamRow> deduplicatePracticeTeamRowsForDisplay", "private String roleLabel");
-        assertTrue(deduper.contains("java.util.LinkedHashMap<Integer, CaseDao.CaseUserTeamRow> byUserId"));
+        String deduper = method(source, "private List<CaseRecords.CaseUserTeamRow> deduplicatePracticeTeamRowsForDisplay", "private String roleLabel");
+        assertTrue(deduper.contains("java.util.LinkedHashMap<Integer, CaseRecords.CaseUserTeamRow> byUserId"));
         assertTrue(deduper.contains("byUserId.putIfAbsent(row.userId(), row)"), "Display dedupe should key by Users.Id, not display name");
         assertTrue(deduper.contains("isPrimaryResponsibleAttorney"));
         assertTrue(deduper.contains("isPrimaryLegalAssistant"));
-        assertTrue(deduper.contains("thenComparingInt(CaseDao.CaseUserTeamRow::roleId)"));
-        assertTrue(deduper.contains("thenComparingInt(CaseDao.CaseUserTeamRow::userId)"));
+        assertTrue(deduper.contains("thenComparingInt(CaseRecords.CaseUserTeamRow::roleId)"));
+        assertTrue(deduper.contains("thenComparingInt(CaseRecords.CaseUserTeamRow::userId)"));
         assertTrue(source.contains("renderTeamCardsFromTeamRows(rows)"), "Draft/team editor path should still pass all underlying assignments before display-only consolidation");
         String teamEditor = method(source, "private void onEditTeamInternal", "private void renderTeamFromDraft");
         assertTrue(teamEditor.contains("baseline = caseService.listCaseTeamMemberships(tId, actorId, activeCaseId)"),

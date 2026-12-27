@@ -1,14 +1,16 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.Organization;
-import static com.shale.data.dao.DirectoryRanking.*;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.OrganizationDao;
-import com.shale.data.dao.UserDao;
-import com.shale.data.dao.TaskDao;
-import com.shale.data.dao.CalendarEventDao;
+import static com.shale.contracts.DirectoryRanking.*;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.OrganizationRows;
+import com.shale.contracts.UserRecords;
+import com.shale.contracts.TaskRecords;
+import com.shale.contracts.CalendarEventRecords;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,16 +27,16 @@ public final class SearchService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(SearchService.class);
 
-	private final CaseDao caseDao;
-	private final CaseSummaryDao caseSummaryDao;
-	private final ContactDao contactDao;
-	private final OrganizationDao organizationDao;
-	private final UserDao userDao;
-	private final TaskDao taskDao;
-	private final CalendarEventDao calendarEventDao;
-	private final com.shale.data.dao.SuggestionDao suggestionDao;
+	private final CaseRecords caseDao;
+	private final CaseSummaryRecords caseSummaryDao;
+	private final ContactRecords contactDao;
+	private final OrganizationRows organizationDao;
+	private final UserRecords userDao;
+	private final TaskRecords taskDao;
+	private final CalendarEventRecords calendarEventDao;
+	private final com.shale.contracts.SuggestionRecords suggestionDao;
 
-	public SearchService(CaseDao caseDao, CaseSummaryDao caseSummaryDao, ContactDao contactDao, OrganizationDao organizationDao, UserDao userDao, TaskDao taskDao, CalendarEventDao calendarEventDao, com.shale.data.dao.SuggestionDao suggestionDao) {
+	public SearchService(CaseRecords caseDao, CaseSummaryRecords caseSummaryDao, ContactRecords contactDao, OrganizationRows organizationDao, UserRecords userDao, TaskRecords taskDao, CalendarEventRecords calendarEventDao, com.shale.contracts.SuggestionRecords suggestionDao) {
 		this.caseDao = Objects.requireNonNull(caseDao, "caseDao");
 		this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
 		this.contactDao = Objects.requireNonNull(contactDao, "contactDao");
@@ -52,18 +54,18 @@ public final class SearchService {
 		}
 		LOG.info("Global search start userId={} shaleClientId={} providers={}", currentUserId, shaleClientId, "cases,deletedCases,contacts,organizations,users,tasks,calendarEvents");
 		List<ProviderFailure> failures = new java.util.ArrayList<>();
-		List<CaseSummaryDao.SearchCaseRow> cases = provider("cases", failures, () -> sortResults(caseSummaryDao.searchActiveByName(shaleClientId, searchQuery.rawQuery()), row -> scoreCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId())));
-		List<CaseSummaryDao.DeletedCaseRow> deletedCases = includeDeletedCases ? provider("deletedCases", failures, () -> sortResults(caseSummaryDao.searchDeletedByName(shaleClientId, searchQuery.rawQuery()), row -> scoreDeletedCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId()))) : List.of();
-		List<ContactDao.DirectoryContactRow> contacts = provider("contacts", failures, () -> sortResults(contactDao.searchContacts(shaleClientId, searchQuery.rawQuery()).stream().map(SearchService::credentialAware).toList(), row -> scoreContact(row, searchQuery), ContactDao.DirectoryContactRow::displayName, row -> Integer.toString(row.id())));
+		List<CaseSummaryRecords.SearchCaseRow> cases = provider("cases", failures, () -> sortResults(caseSummaryDao.searchActiveByName(shaleClientId, searchQuery.rawQuery()), row -> scoreCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId())));
+		List<CaseSummaryRecords.DeletedCaseRow> deletedCases = includeDeletedCases ? provider("deletedCases", failures, () -> sortResults(caseSummaryDao.searchDeletedByName(shaleClientId, searchQuery.rawQuery()), row -> scoreDeletedCase(row, searchQuery), row -> row.summary().caseName(), row -> Long.toString(row.summary().caseId()))) : List.of();
+		List<ContactRecords.DirectoryContactRow> contacts = provider("contacts", failures, () -> sortResults(contactDao.searchContacts(shaleClientId, searchQuery.rawQuery()).stream().map(SearchService::credentialAware).toList(), row -> scoreContact(row, searchQuery), ContactRecords.DirectoryContactRow::displayName, row -> Integer.toString(row.id())));
 		List<Organization> organizations = provider("organizations", failures, () -> sortResults(organizationDao.searchOrganizations(searchQuery.rawQuery()), row -> scoreOrganization(row, searchQuery), Organization::getName, row -> Integer.toString(Objects.requireNonNullElse(row.getId(), 0))));
-		List<UserDao.DirectoryUserRow> users = provider("users", failures, () -> sortResults(userDao.searchUsers(shaleClientId, searchQuery.rawQuery()), row -> scoreUser(row, searchQuery), UserDao.DirectoryUserRow::displayName, row -> Integer.toString(row.id())));
-		List<TaskDao.GlobalSearchTaskRow> tasks = provider("tasks", failures, () -> sortResults(taskDao.searchTasks(shaleClientId, searchQuery.rawQuery()), row -> weightedTextScore(searchQuery, row.title(), CASE_NAME_WEIGHT), TaskDao.GlobalSearchTaskRow::title, row -> Long.toString(row.taskId())));
+		List<UserRecords.DirectoryUserRow> users = provider("users", failures, () -> sortResults(userDao.searchUsers(shaleClientId, searchQuery.rawQuery()), row -> scoreUser(row, searchQuery), UserRecords.DirectoryUserRow::displayName, row -> Integer.toString(row.id())));
+		List<TaskRecords.GlobalSearchTaskRow> tasks = provider("tasks", failures, () -> sortResults(taskDao.searchTasks(shaleClientId, searchQuery.rawQuery()), row -> weightedTextScore(searchQuery, row.title(), CASE_NAME_WEIGHT), TaskRecords.GlobalSearchTaskRow::title, row -> Long.toString(row.taskId())));
 		List<Long> cardCaseIds = java.util.stream.Stream.of(cases.stream().map(row -> row.summary().caseId()),
-				deletedCases.stream().map(row -> row.summary().caseId()), tasks.stream().map(TaskDao.GlobalSearchTaskRow::caseId).filter(id -> id > 0))
+				deletedCases.stream().map(row -> row.summary().caseId()), tasks.stream().map(TaskRecords.GlobalSearchTaskRow::caseId).filter(id -> id > 0))
 				.flatMap(java.util.function.Function.identity()).distinct().toList();
 		Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> caseCardDates = providerMap("caseCardDates", failures,
 				() -> caseSummaryDao.resolveCardDates(cardCaseIds, shaleClientId, Objects.requireNonNull(currentUserId)));
-		List<CalendarEventDao.GlobalSearchCalendarEventRow> calendarEvents = provider("calendarEvents", failures, () -> sortResults(calendarEventDao.searchCalendarEvents(shaleClientId, searchQuery.rawQuery()), row -> weightedTextScore(searchQuery, row.title(), CASE_NAME_WEIGHT), CalendarEventDao.GlobalSearchCalendarEventRow::title, row -> Integer.toString(row.calendarEventId())));
+		List<CalendarEventRecords.GlobalSearchCalendarEventRow> calendarEvents = provider("calendarEvents", failures, () -> sortResults(calendarEventDao.searchCalendarEvents(shaleClientId, searchQuery.rawQuery()), row -> weightedTextScore(searchQuery, row.title(), CASE_NAME_WEIGHT), CalendarEventRecords.GlobalSearchCalendarEventRow::title, row -> Integer.toString(row.calendarEventId())));
 		return new SearchResults(searchQuery.rawQuery(), cases, deletedCases, caseCardDates, contacts, organizations, users, tasks, calendarEvents, failures);
 	}
 
@@ -95,7 +97,7 @@ public final class SearchService {
                 null, null, current, cancellation);
         var rows = orderSuggestions(result.rows().stream().map(SearchService::suggestionRow).toList(),
                 SUGGESTIONS_PER_CATEGORY, SUGGESTIONS_TOTAL);
-        com.shale.data.dao.SearchPerformance.log(LOG, "suggestions_total", 0, "all", rows.size(),
+        com.shale.contracts.SearchPerformance.log(LOG, "suggestions_total", 0, "all", rows.size(),
                 com.shale.core.util.PerformanceLogging.elapsedMs(started));
         return new Suggestions(rows, result.failed());
     }
@@ -104,11 +106,11 @@ public final class SearchService {
     public boolean suggestionAvailable(int tenant, String query, Suggestion row, boolean includeDeleted) {
         if (row.type() == SuggestionType.DELETED_CASE && !includeDeleted) return false;
         return !suggestionDao.search(tenant, query, includeDeleted, 1, 1,
-                com.shale.data.dao.SuggestionDao.Category.valueOf(row.type().name()), row.id(),
+                com.shale.contracts.SuggestionRecords.Category.valueOf(row.type().name()), row.id(),
                 () -> true, ignored -> { }).rows().isEmpty();
     }
 
-    public static Suggestion suggestionRow(com.shale.data.dao.SuggestionDao.Row row) {
+    public static Suggestion suggestionRow(com.shale.contracts.SuggestionRecords.Row row) {
         return new Suggestion(SuggestionType.valueOf(row.category().name()), row.id(), safeText(row.name()),
                 details(row.detail(), "#" + row.id()), row.rank());
     }
@@ -131,8 +133,8 @@ public final class SearchService {
 		catch (RuntimeException ex) { failures.add(new ProviderFailure(provider, ex.getClass().getName(), ex.getMessage())); return Map.of(); }
 	}
 
-    public static ContactDao.DirectoryContactRow credentialAware(ContactDao.DirectoryContactRow row) {
-        return com.shale.data.dao.DirectoryRanking.credentialAware(row);
+    public static ContactRecords.DirectoryContactRow credentialAware(ContactRecords.DirectoryContactRow row) {
+        return com.shale.contracts.DirectoryRanking.credentialAware(row);
     }
 
 	private static <T> List<T> provider(String provider, List<ProviderFailure> failures, java.util.function.Supplier<List<T>> loader) {
@@ -150,14 +152,14 @@ public final class SearchService {
 
 	public record SearchResults(
 			String query,
-			List<CaseSummaryDao.SearchCaseRow> cases,
-			List<CaseSummaryDao.DeletedCaseRow> deletedCases,
+			List<CaseSummaryRecords.SearchCaseRow> cases,
+			List<CaseSummaryRecords.DeletedCaseRow> deletedCases,
 			Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> caseCardDates,
-			List<ContactDao.DirectoryContactRow> contacts,
+			List<ContactRecords.DirectoryContactRow> contacts,
 			List<Organization> organizations,
-			List<UserDao.DirectoryUserRow> users,
-			List<TaskDao.GlobalSearchTaskRow> tasks,
-			List<CalendarEventDao.GlobalSearchCalendarEventRow> calendarEvents,
+			List<UserRecords.DirectoryUserRow> users,
+			List<TaskRecords.GlobalSearchTaskRow> tasks,
+			List<CalendarEventRecords.GlobalSearchCalendarEventRow> calendarEvents,
 			List<ProviderFailure> failures) {
 		public SearchResults {
 			query = query == null ? "" : query;

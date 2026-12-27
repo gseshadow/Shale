@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import com.shale.ui.controller.support.CaseListUiSupport.StatusFilterOption;
-import com.shale.data.dao.CaseSummaryDao.GridStatusMode;
+import com.shale.contracts.CaseSummaryRecords.GridStatusMode;
 import org.junit.jupiter.api.Test;
 
 final class CasesMigratedDateCutoverContractTest {
@@ -42,7 +44,7 @@ final class CasesMigratedDateCutoverContractTest {
 
     @Test void exportUsesOneBatchBoundaryAndRetainsFormattingGuards() throws Exception {
         String service = read("src/main/java/com/shale/ui/services/CaseExportService.java");
-		String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryDao.java");
+		String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryRecords.java");
         String exporter = read("src/main/java/com/shale/ui/export/CaseXlsxExporter.java");
 		assertTrue(service.contains("caseSummaryDao.listActiveGridForExport"));
 		assertFalse(service.contains("projectMigratedCaseDates"));

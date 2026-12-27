@@ -1,7 +1,7 @@
 package com.shale.server.controller;
 
-import com.shale.data.dao.DirectoryRanking;
-import com.shale.data.dao.SuggestionBounds;
+import com.shale.contracts.DirectoryRanking;
+import com.shale.contracts.SuggestionBounds;
 import java.util.*;
 import java.util.function.*;
 import java.time.Duration;

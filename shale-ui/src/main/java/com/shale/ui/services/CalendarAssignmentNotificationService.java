@@ -1,7 +1,9 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarEvent;
-import com.shale.data.dao.NotificationDao;
+import com.shale.contracts.NotificationRecords;
 import com.shale.ui.services.UiRuntimeBridge;
 
 import java.util.Locale;
@@ -18,7 +20,7 @@ final class CalendarAssignmentNotificationService {
     private final NotificationPublisher notificationPublisher;
     private final UiRuntimeBridge runtimeBridge;
 
-    CalendarAssignmentNotificationService(NotificationDao notificationDao, UiRuntimeBridge runtimeBridge) {
+    CalendarAssignmentNotificationService(NotificationRecords notificationDao, UiRuntimeBridge runtimeBridge) {
         Objects.requireNonNull(notificationDao, "notificationDao");
         this.runtimeBridge = Objects.requireNonNull(runtimeBridge, "runtimeBridge");
         this.notificationPublisher = (event, assignee, actorUserId, eventKey) ->

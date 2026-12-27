@@ -1,11 +1,13 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.model.*;
 import com.shale.core.service.CaseServicePort.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.CalendarWorkspace.*;
-import com.shale.data.dao.Directory.Receipt;
+import com.shale.contracts.CalendarWorkspace.*;
+import com.shale.contracts.Directory.Receipt;
 import com.shale.data.service.adapter.CaseServiceAdapter;
 import com.shale.server.controller.DirectoryController.Unit;
 import java.sql.SQLException;

@@ -79,14 +79,14 @@ class TaskCardSharedUsageRegressionTest {
 
     @Test
     void calendarMiniTaskCardsHydrateDescriptionWithoutHoverQueries() throws Exception {
-        String calendarDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CalendarFeedDao.java"));
+        String calendarDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CalendarFeedRecords.java"));
         String calendarController = Files.readString(Path.of("src/main/java/com/shale/ui/controller/CalendarController.java"));
         String taskCard = Files.readString(Path.of("src/main/java/com/shale/ui/component/TaskCard.java"));
 
         assertTrue(calendarDao.contains("t.Description"));
         assertTrue(calendarDao.contains("rs.getString(\"Description\")"));
         assertTrue(calendarController.contains("row.title(), row.description(), row.createdByDisplayName()"));
-        assertFalse(taskCard.contains("TaskDao"));
+        assertFalse(taskCard.contains("TaskRecords"));
         assertFalse(taskCard.contains("Service"));
     }
 }

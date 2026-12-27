@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.annotation.Primary;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.server.auth.CurrentUserProfileService;
 import com.shale.server.auth.UserDaoCurrentUserProfileService;
 import com.shale.core.service.AuthServicePort;
@@ -242,7 +242,7 @@ public class ShaleServerServiceConfiguration {
     }
 
     @Bean
-    CaseServicePort caseServicePort(DbSessionProvider serverDbSessionProvider) {
+    com.shale.data.service.JdbcCaseServicePort caseServicePort(DbSessionProvider serverDbSessionProvider) {
         return new CaseServiceAdapter(new CaseDao(serverDbSessionProvider));
     }
 

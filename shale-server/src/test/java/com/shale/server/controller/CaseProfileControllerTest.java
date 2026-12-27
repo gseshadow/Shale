@@ -1,6 +1,6 @@
 package com.shale.server.controller;
 
-import com.shale.data.dao.CaseProfile;
+import com.shale.contracts.CaseProfile;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;

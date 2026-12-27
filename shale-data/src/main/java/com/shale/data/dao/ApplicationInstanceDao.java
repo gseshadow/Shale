@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.shale.core.dto.ApplicationInstanceView;
 import com.shale.core.model.ClientType;
 import com.shale.core.model.SemanticVersion;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.EndedApplicationInstanceException;
 
 /** Current-principal-only persistence for application process enrollments. */

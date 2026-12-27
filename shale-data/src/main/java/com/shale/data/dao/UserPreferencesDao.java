@@ -1,6 +1,8 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -13,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-public final class UserPreferencesDao {
+public final class UserPreferencesDao implements UserPreferencesRecords {
 	private static final String APPEARANCE_THEME_KEY = "appearance.theme";
 	private final DbSessionProvider db;
 
@@ -149,15 +151,7 @@ public final class UserPreferencesDao {
 		return timestamp == null ? Instant.now() : timestamp.toInstant();
 	}
 
-	public record PreferenceValue(String value, String valueType) {
-	}
+	
 
-	public record UserPreferenceRow(
-			long id,
-			String preferenceKey,
-			String preferenceValue,
-			String valueType,
-			Instant updatedAt,
-			Integer updatedByUserId) {
-	}
+	
 }

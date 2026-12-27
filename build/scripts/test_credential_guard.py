@@ -33,6 +33,23 @@ def payload(*entries):
 
 
 class CredentialTest(unittest.TestCase):
+    def test_database_dependencies(self):
+        for entry, body in (
+            ("lib/shale-data-1.jar", archive(("x", b""))),
+            ("lib/HikariCP.jar", archive(("x", b""))),
+            ("lib/mssql-jdbc.jar", archive(("x", b""))),
+            ("META-INF/services/java.sql.Driver", b"x"),
+            ("com/shale/data/X.class", b"x"),
+            ("com/zaxxer/hikari/X.class", b"x"),
+            ("com/microsoft/sqlserver/X.class", b"x"),
+            ("com/shale/ui/X.class", b"java/sql/Connection"),
+            ("com/shale/contracts/X.class", b"javax/sql/DataSource"),
+            ("config/application.properties.example", b""),
+        ):
+            with self.subTest(entry=entry), self.assertRaises(gate.Block):
+                gate.Guard().content("release.zip", archive(("inner.jar", archive((entry, body)))))
+        gate.Guard().content("shale-desktop-test.jar", archive(("desktop-production.properties", ORIGIN)))
+
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)

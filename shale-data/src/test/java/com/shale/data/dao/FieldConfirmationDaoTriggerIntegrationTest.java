@@ -4,7 +4,7 @@ import static com.shale.core.service.CaseServicePort.SetFieldConfirmationPolicyC
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.shale.core.dto.FieldConfirmationPolicyDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.lang.reflect.Proxy;
 import java.sql.*;
 import java.util.*;

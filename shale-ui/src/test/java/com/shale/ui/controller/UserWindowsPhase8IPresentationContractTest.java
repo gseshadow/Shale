@@ -39,7 +39,7 @@ final class UserWindowsPhase8IPresentationContractTest {
     void migrationPreservesAuthoritativeIdentityTenantRolesAndSecurityBoundaries() throws Exception {
         String pane = production("java/com/shale/ui/controller/UserManagementPane.java");
 
-        assertTrue(pane.contains("new UserDao.UserUpdateRequest(row.id(), row.rowVer()"),
+        assertTrue(pane.contains("new UserRecords.UserUpdateRequest(row.id(), row.rowVer()"),
                 "Administrator edits must retain the stable User ID and RowVer.");
         assertTrue(pane.contains("RoleSemantics.ROLE_ADMIN"));
         assertTrue(pane.contains("RoleSemantics.ROLE_ATTORNEY"));

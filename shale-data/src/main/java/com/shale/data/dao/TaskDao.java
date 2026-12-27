@@ -1,5 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -19,7 +23,7 @@ import com.shale.core.dto.CaseTaskListItemDto;
 import com.shale.core.dto.TaskDetailDto;
 import com.shale.core.dto.TaskPriorityOptionDto;
 import com.shale.core.dto.TaskStatusOptionDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.model.TaskDueDatePolicy;
 import com.shale.core.service.TaskDueDateRequiredException;
 import com.shale.core.semantics.RoleSemantics;
@@ -27,7 +31,7 @@ import com.shale.core.semantics.RoleSemantics;
 /**
  * DAO for task reads used by case task sections.
  */
-public final class TaskDao {
+public final class TaskDao implements TaskRecords {
     private static final Logger LOG = LoggerFactory.getLogger(TaskDao.class);
     private static final int ROLE_RESPONSIBLE_ATTORNEY = RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY;
     private static final String PRIORITIES_TABLE = "dbo.Priorities";
@@ -35,50 +39,11 @@ public final class TaskDao {
     private static final String PRIORITY_SYSTEM_KEY_NORMAL = "normal";
     private static final String TASK_STATUS_SYSTEM_KEY_OPEN = "open";
     private static final String TASK_STATUS_SYSTEM_KEY_COMPLETED = "completed";
-    public static final class TaskTimelineEventTypes {
-        public static final String TASK_CREATED = "TASK_CREATED";
-        public static final String TASK_COMPLETED = "TASK_COMPLETED";
-        public static final String TASK_REOPENED = "TASK_REOPENED";
-        public static final String TASK_TITLE_CHANGED = "TASK_TITLE_CHANGED";
-        public static final String TASK_DESCRIPTION_CHANGED = "TASK_DESCRIPTION_CHANGED";
-        public static final String TASK_DUE_DATE_CHANGED = "TASK_DUE_DATE_CHANGED";
-        public static final String TASK_PRIORITY_CHANGED = "TASK_PRIORITY_CHANGED";
-        public static final String TASK_STATUS_CHANGED = "TASK_STATUS_CHANGED";
-        public static final String TASK_ASSIGNMENT_ADDED = "TASK_ASSIGNMENT_ADDED";
-        public static final String TASK_ASSIGNMENT_REMOVED = "TASK_ASSIGNMENT_REMOVED";
-        public static final String TASK_DELETED = "TASK_DELETED";
+    
 
-        private static final Set<String> ALLOWED = Set.of(
-                TASK_CREATED,
-                TASK_COMPLETED,
-                TASK_REOPENED,
-                TASK_TITLE_CHANGED,
-                TASK_DESCRIPTION_CHANGED,
-                TASK_DUE_DATE_CHANGED,
-                TASK_PRIORITY_CHANGED,
-                TASK_STATUS_CHANGED,
-                TASK_ASSIGNMENT_ADDED,
-                TASK_ASSIGNMENT_REMOVED,
-                TASK_DELETED
-        );
+    
 
-        private TaskTimelineEventTypes() {
-        }
-    }
-
-    public enum MyTaskSort {
-        DEFAULT,
-        DUE_DATE_ASC,
-        DUE_DATE_DESC
-    }
-
-    public enum CaseTaskSort {
-        DEFAULT,
-        DUE_DATE_ASC,
-        DUE_DATE_DESC,
-        PRIORITY_ASC,
-        PRIORITY_DESC
-    }
+    
     /**
      * Temporary default tinyint role used for primary task assignee rows.
      * <p>
@@ -91,79 +56,15 @@ public final class TaskDao {
     }
     private record TaskStatusLookupRow(int id, String name, Integer sortOrder, String systemKey, String colorHex) {
     }
-    public record TaskAssignedUserRow(int userId, String displayName, String color) {
-    }
-    public record TaskAssignedTaskUserRow(long taskId, int userId, String displayName, String color) {
-    }
-    public record AssignedUserTaskRow(
-            long taskId,
-            int shaleClientId,
-            long caseId,
-            String caseName,
-            String caseResponsibleAttorney,
-            String caseResponsibleAttorneyColor,
-            Boolean caseNonEngagementLetterSent,
-            String title,
-            String description,
-            String taskStatusName,
-            String taskStatusColorHex,
-            String priorityColorHex,
-            String priorityName,
-            Integer prioritySortOrder,
-            LocalDateTime dueAt,
-            LocalDateTime completedAt,
-            Integer assignedUserId,
-            String assignedUserDisplayName,
-            String assignedUserColor,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt) {
-    }
-    public record TaskAssignableUserRow(int id, String displayName, String color) {
-    }
+    
+    
+    
+    
 
-    public record GlobalSearchTaskRow(
-            long taskId,
-            int shaleClientId,
-            long caseId,
-            String caseName,
-            String title,
-            String description,
-            String statusName,
-            String statusColorHex,
-            String priorityColorHex,
-            LocalDateTime dueAt,
-            LocalDateTime completedAt,
-            Integer assignedUserId,
-            String assignedUserDisplayName) {
-    }
+    
 
-    public record TaskTimelineEventRow(
-            long id,
-            long taskId,
-            int caseId,
-            int shaleClientId,
-            String taskTitle,
-            String eventType,
-            Integer actorUserId,
-            String actorDisplayName,
-            String title,
-            String body,
-            LocalDateTime occurredAt,
-            boolean isDeleted) {
-    }
-    public record TaskUpdateRow(
-            long id,
-            long taskId,
-            int caseId,
-            int shaleClientId,
-            int userId,
-            String userDisplayName,
-            String userColor,
-            String body,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt,
-            boolean isDeleted) {
-    }
+    
+    
 
     private final DbSessionProvider db;
     private final PhiAuditService phiAuditService;
@@ -919,11 +820,11 @@ public final class TaskDao {
                   AND (t.Title LIKE ? OR t.Description LIKE ?)
                 ORDER BY CASE WHEN t.CompletedAt IS NULL THEN 0 ELSE 1 END, t.DueAt ASC, t.UpdatedAt DESC, t.Id DESC;
                 """;
-        try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(bounds == null ? sql : bounds.sql(sql, "Title", "Id", List.of("Title", "Description"), List.of()))) {
+        try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(bounds == null ? sql : SuggestionSql.from(bounds).sql(sql, "Title", "Id", List.of("Title", "Description"), List.of()))) {
             ps.setInt(1, shaleClientId);
             ps.setString(2, like);
             ps.setString(3, like);
-            if (bounds != null) bounds.bind(ps, 4, query, List.of("Title", "Description"), List.of());
+            if (bounds != null) SuggestionSql.from(bounds).bind(ps, 4, query, List.of("Title", "Description"), List.of());
             try (ResultSet rs = ps.executeQuery()) {
                 List<GlobalSearchTaskRow> out = new ArrayList<>();
                 while (rs.next()) {
@@ -2976,15 +2877,5 @@ public final class TaskDao {
         return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 
-    public record TaskDueNotificationCandidate(
-            long taskId,
-            int shaleClientId,
-            long caseId,
-            String caseName,
-            String title,
-            LocalDateTime dueAt,
-            LocalDateTime completedAt,
-            boolean deleted,
-            Integer assignedUserId) {
-    }
+    
 }

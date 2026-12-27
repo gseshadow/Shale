@@ -4,7 +4,7 @@ import static com.shale.core.service.OrganizationServicePort.*;
 
 import java.sql.*;
 import java.util.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.OrganizationServicePort;
 
 /** Transaction owner for Organizations Phase 1C type definitions and assignments. */

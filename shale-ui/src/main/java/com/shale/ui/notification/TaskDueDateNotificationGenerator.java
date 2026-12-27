@@ -1,11 +1,13 @@
 package com.shale.ui.notification;
 
-import com.shale.data.dao.NotificationDao;
-import com.shale.data.dao.MaterialRequestDao;
-import com.shale.data.dao.MaterialRequestDao.MaterialRequestDueNotificationCandidate;
-import com.shale.data.dao.MaterialRequestDao.MaterialRequestFollowUpNotificationCandidate;
-import com.shale.data.dao.TaskDao;
-import com.shale.data.dao.TaskDao.TaskDueNotificationCandidate;
+import com.shale.contracts.*;
+
+import com.shale.contracts.NotificationRecords;
+import com.shale.contracts.MaterialRequestRecords;
+import com.shale.contracts.MaterialRequestRecords.MaterialRequestDueNotificationCandidate;
+import com.shale.contracts.MaterialRequestRecords.MaterialRequestFollowUpNotificationCandidate;
+import com.shale.contracts.TaskRecords;
+import com.shale.contracts.TaskRecords.TaskDueNotificationCandidate;
 import com.shale.ui.state.AppState;
 
 import java.time.Clock;
@@ -26,9 +28,9 @@ public final class TaskDueDateNotificationGenerator {
 	private static final Logger log = LoggerFactory.getLogger(TaskDueDateNotificationGenerator.class);
 	private static final long CADENCE_MINUTES = 30;
 
-	private final TaskDao taskDao;
-	private final MaterialRequestDao materialRequestDao;
-	private final NotificationDao notificationDao;
+	private final TaskRecords taskDao;
+	private final MaterialRequestRecords materialRequestDao;
+	private final NotificationRecords notificationDao;
 	private final AppState appState;
 	private final NotificationPreferencesService notificationPreferencesService;
 	private final TaskDueNotificationRecipientResolver recipientResolver;
@@ -42,9 +44,9 @@ public final class TaskDueDateNotificationGenerator {
 	private record Session(int tenantId, int userId, long generation) {}
 
 	public TaskDueDateNotificationGenerator(
-			TaskDao taskDao,
-			MaterialRequestDao materialRequestDao,
-			NotificationDao notificationDao,
+			TaskRecords taskDao,
+			MaterialRequestRecords materialRequestDao,
+			NotificationRecords notificationDao,
 			AppState appState,
 			NotificationPreferencesService notificationPreferencesService,
 			TaskDueNotificationRecipientResolver recipientResolver) {
@@ -52,9 +54,9 @@ public final class TaskDueDateNotificationGenerator {
 	}
 
 	TaskDueDateNotificationGenerator(
-			TaskDao taskDao,
-			MaterialRequestDao materialRequestDao,
-			NotificationDao notificationDao,
+			TaskRecords taskDao,
+			MaterialRequestRecords materialRequestDao,
+			NotificationRecords notificationDao,
 			AppState appState,
 			NotificationPreferencesService notificationPreferencesService,
 			TaskDueNotificationRecipientResolver recipientResolver,

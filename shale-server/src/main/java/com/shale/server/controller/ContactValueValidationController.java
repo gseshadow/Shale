@@ -1,6 +1,6 @@
 package com.shale.server.controller;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import com.shale.server.runtime.ServerRuntimeSessionState;
 import org.springframework.web.bind.annotation.*;
 

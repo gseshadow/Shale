@@ -1,5 +1,5 @@
 import java.sql.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.dao.*;
 
 public final class DevSmoke {

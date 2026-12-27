@@ -22,7 +22,7 @@
         <!-- Internal modules -->
         <dependency>
             <groupId>com.shale</groupId>
-            <artifactId>shale-data</artifactId>
+            <artifactId>shale-contracts</artifactId>
         </dependency>
 
         <dependency>

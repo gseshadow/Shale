@@ -1,11 +1,13 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.lang.reflect.Field;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.component.CaseStatusSelector;
 import com.shale.ui.state.AppState;
 import com.shale.ui.testutil.JavaFxTestSupport;
@@ -19,9 +21,9 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 class NewIntakeCaseStatusSelectionTest {
-    private static final CaseDao.StatusRow CLOSED = status(1, "Closed", "closed");
-    private static final CaseDao.StatusRow DEFAULT = status(2, "Duplicate", "intake");
-    private static final CaseDao.StatusRow NEXT = status(3, "Duplicate", "accepted");
+    private static final CaseRecords.StatusRow CLOSED = status(1, "Closed", "closed");
+    private static final CaseRecords.StatusRow DEFAULT = status(2, "Duplicate", "intake");
+    private static final CaseRecords.StatusRow NEXT = status(3, "Duplicate", "accepted");
     @BeforeAll static void startToolkit() { JavaFxTestSupport.ensureToolkitStarted(); }
 
     @Test void defaultRemainsFirstNonterminalAndDoesNotOverwriteAnExistingChoice() {
@@ -43,7 +45,7 @@ class NewIntakeCaseStatusSelectionTest {
             controller.applyDefaultStatusIfAvailable(List.of(CLOSED));
             assertNull(field(controller, "selectedStatus").get(controller));
             assertTrue(requiredErrors(controller).contains("Status is required."));
-            field(controller, "caseDao").set(controller, new CaseDao(() -> { throw new RuntimeException("unavailable"); }));
+            field(controller, "caseDao").set(controller, (CaseRecords) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{CaseRecords.class}, (proxy, method, args) -> { throw new RuntimeException("unavailable"); }));
             invoke(controller, "preselectDefaultStatusIfAvailable");
             assertNull(field(controller, "selectedStatus").get(controller));
         });
@@ -83,8 +85,8 @@ class NewIntakeCaseStatusSelectionTest {
         field(controller, "appState").set(controller, state);
         return controller;
     }
-    private static CaseDao.StatusRow status(int id, String name, String lifecycle) {
-        return new CaseDao.StatusRow(id, name, id, "#123456", lifecycle, lifecycle, true, false);
+    private static CaseRecords.StatusRow status(int id, String name, String lifecycle) {
+        return new CaseRecords.StatusRow(id, name, id, "#123456", lifecycle, lifecycle, true, false);
     }
     private static Field field(Object target, String name) throws Exception {
         Field field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field;

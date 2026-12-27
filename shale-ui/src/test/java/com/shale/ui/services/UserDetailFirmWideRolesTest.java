@@ -1,11 +1,13 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import com.shale.core.service.UserServicePort.FirmWideRoleAssignment;
 import com.shale.core.service.UserServicePort.FirmWideRoleDefinition;
-import com.shale.data.dao.UserDao.UserDetailRow;
+import com.shale.contracts.UserRecords.UserDetailRow;
 
 final class UserDetailFirmWideRolesTest {
     private static final byte[] VERSION = {1};

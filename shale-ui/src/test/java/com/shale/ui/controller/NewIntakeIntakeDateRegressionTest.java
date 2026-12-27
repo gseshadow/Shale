@@ -23,7 +23,7 @@ final class NewIntakeIntakeDateRegressionTest {
         String source = Files.readString(ROOT.resolve("shale-ui/src/main/java/com/shale/ui/controller/NewIntakeController.java"));
         assertTrue(source.contains("resolveEffectiveCaseDateTypeId(tenant, actor, CaseDateSemanticRole.INTAKE)"));
         assertFalse(source.contains("dateOfIntakePicker"));
-        assertTrue(source.contains("configuredDateInputs.values().stream().map(input -> new CaseDao.ConfiguredDateValue("));
+        assertTrue(source.contains("configuredDateInputs.values().stream().map(input -> new CaseRecords.ConfiguredDateValue("));
         assertTrue(source.contains("filter(input -> input.caseDateTypeId() == intakeCaseDateTypeId.intValue())"));
         assertTrue(source.contains("intakeInput == null ? null : intakeInput.value()"));
     }

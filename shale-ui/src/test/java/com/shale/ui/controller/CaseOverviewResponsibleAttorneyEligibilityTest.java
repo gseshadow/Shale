@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Files;
@@ -8,7 +10,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 
 class CaseOverviewResponsibleAttorneyEligibilityTest {
 	@Test
@@ -35,8 +37,8 @@ class CaseOverviewResponsibleAttorneyEligibilityTest {
 
 	@Test
 	void editorInitializationPreservesNullAndAssignedResponsibleAttorneyIds() {
-		CaseDao.UserRow assigned = new CaseDao.UserRow(42, "Assigned Attorney", "#123456");
-		List<CaseDao.UserRow> eligible = List.of(assigned);
+		CaseRecords.UserRow assigned = new CaseRecords.UserRow(42, "Assigned Attorney", "#123456");
+		List<CaseRecords.UserRow> eligible = List.of(assigned);
 
 		assertNull(CaseController.resolveResponsibleAttorneySelection(null, null, null, eligible),
 				"an unassigned case must initialize the existing selector without a selection");

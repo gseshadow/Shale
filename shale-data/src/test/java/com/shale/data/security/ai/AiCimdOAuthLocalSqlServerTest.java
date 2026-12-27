@@ -97,7 +97,7 @@ class AiCimdOAuthLocalSqlServerTest extends AiCimdProofLocalSqlServerTest {
         var rotated=issuer(7,72).refresh(ta.refreshToken(),EXTERNAL,null,null,null,null);read(7,72,rotated.accessToken(),100);
         assertThrows(RuntimeException.class,()->redeem(fa),"Code must remain single-use across fresh connections.");
         assertThrows(RuntimeException.class,()->authenticate(ta.accessToken()),"Legacy Case proof cannot authenticate CIMD credentials.");
-        com.shale.core.runtime.DbSessionProvider legacyBootstrap=()->{try{return connection("bootstrap",null,null);}catch(SQLException failure){throw new IllegalStateException(failure);}};
+        com.shale.data.runtime.DbSessionProvider legacyBootstrap=()->{try{return connection("bootstrap",null,null);}catch(SQLException failure){throw new IllegalStateException(failure);}};
         assertTrue(new AiOAuthExchangeStore(legacyBootstrap,ISSUER,RESOURCE).resolve(fa.code(),EXTERNAL).isEmpty());
         assertTrue(new AiOAuthCredentialStore(legacyBootstrap,ISSUER,RESOURCE).resolveRefresh(ta.refreshToken(),EXTERNAL).isEmpty());
         try(Connection c=owner(db)){assertEquals(0,count(c,"SELECT COUNT(*) FROM dbo.AiDelegatedSession s JOIN dbo.AiCimdFamilyV1 f ON f.ShaleClientId=s.ShaleClientId AND f.SessionId=s.SessionId WHERE s.TransactionId IS NOT NULL"));}

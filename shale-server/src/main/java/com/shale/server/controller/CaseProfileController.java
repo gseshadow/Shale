@@ -1,8 +1,10 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.model.CaseDatePresentationPurpose;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.dao.*;
 import com.shale.data.dao.EntityActionAuditEvent.*;
 import com.shale.data.service.adapter.CaseServiceAdapter;

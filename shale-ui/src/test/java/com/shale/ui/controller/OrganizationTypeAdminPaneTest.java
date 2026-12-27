@@ -115,7 +115,7 @@ final class OrganizationTypeAdminPaneTest {
         for (String operation : List.of("createOrganizationType", "updateOrganizationType", "setOrganizationTypeActive", "removeOrganizationType", "restoreOrganizationType")) assertTrue(pane.contains(operation), operation);
         assertTrue(pane.contains("existing.rowVer()"), "edit must delegate the authoritative RowVer");
         assertTrue(pane.contains("r.rowVer()"), "lifecycle actions must delegate the authoritative RowVer");
-        assertFalse(pane.contains("OrganizationDao"));
+        assertFalse(pane.contains("OrganizationRows"));
         assertFalse(pane.contains("OrganizationOrganizationTypes"), "Settings must not introduce Organization assignment controls");
     }
 

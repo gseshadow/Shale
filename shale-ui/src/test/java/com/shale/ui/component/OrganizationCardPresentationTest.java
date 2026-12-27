@@ -1,5 +1,7 @@
 package com.shale.ui.component;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -12,8 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.shale.data.dao.OrganizationDao.OrganizationCardPresentation;
-import com.shale.data.dao.OrganizationDao.OrganizationCardType;
+import com.shale.contracts.OrganizationRows.OrganizationCardPresentation;
+import com.shale.contracts.OrganizationRows.OrganizationCardType;
 import com.shale.ui.component.factory.OrganizationCardFactory;
 import com.shale.ui.component.factory.OrganizationCardFactory.OrganizationCardModel;
 import com.shale.ui.testutil.JavaFxTestSupport;

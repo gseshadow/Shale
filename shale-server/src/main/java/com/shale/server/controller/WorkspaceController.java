@@ -1,6 +1,6 @@
 package com.shale.server.controller;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.NotificationServicePort;
 import com.shale.data.dao.UserPreferencesDao;
 import com.shale.data.dao.WorkspaceIdentityDao;

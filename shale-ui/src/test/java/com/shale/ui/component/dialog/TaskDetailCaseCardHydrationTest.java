@@ -60,7 +60,7 @@ final class TaskDetailCaseCardHydrationTest {
 
     @Test
     void calendarTaskDetailHydrationQueriesRealCaseCardVisualMetadata() throws Exception {
-        String taskDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskDao.java"));
+        String taskDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskRecords.java"));
         String sceneManager = Files.readString(Path.of("src/main/java/com/shale/ui/navigation/SceneManager.java"));
         String dialog = Files.readString(Path.of("src/main/java/com/shale/ui/component/dialog/TaskDetailDialog.java"));
 

@@ -1,6 +1,6 @@
 package com.shale.server.mcp;
 
-import com.shale.core.service.CaseServicePort;
+import com.shale.data.service.JdbcCaseServicePort;
 import com.shale.data.service.adapter.CaseServiceAdapter;
 import com.shale.data.dao.CaseDao;
 import io.modelcontextprotocol.modern.server.transport.HttpServletMcpTransport;
@@ -23,7 +23,7 @@ public final class McpSearchClientFixture {
         var poolConfig=new com.zaxxer.hikari.HikariConfig();poolConfig.setDataSource(runtime);poolConfig.setMinimumIdle(0);
         poolConfig.setMaximumPoolSize(5);poolConfig.setInitializationFailTimeout(-1);
         var real=new CaseServiceAdapter(new CaseDao(()->{throw new AssertionError("No independent Case lease or hydration");}));
-        var port=mock(CaseServicePort.class,org.mockito.AdditionalAnswers.delegatesTo(real));
+        var port=mock(JdbcCaseServicePort.class,org.mockito.AdditionalAnswers.delegatesTo(real));
         var reads=new java.util.concurrent.atomic.AtomicInteger();
         doAnswer(call->{reads.incrementAndGet();return real.searchMinimizedCases(call.getArgument(0),call.getArgument(1),call.getArgument(2),call.getArgument(3),call.getArgument(4),call.getArgument(5));})
                 .when(port).searchMinimizedCases(any(java.sql.Connection.class),anyString(),anyInt(),anyInt(),anyInt(),eq(10));
@@ -37,7 +37,7 @@ public final class McpSearchClientFixture {
                     "shale.ai.oauth.bootstrap.jdbc-url",jdbcUrl,"shale.ai.oauth.bootstrap.username",bootstrapUser,
                     "shale.ai.oauth.bootstrap.password",bootstrapPassword)));
             var sources=mock(com.shale.data.config.DataSources.class);when(sources.runtime()).thenReturn(pool);
-            context.registerBean(com.shale.data.config.DataSources.class,()->sources);context.registerBean(CaseServicePort.class,()->port);
+            context.registerBean(com.shale.data.config.DataSources.class,()->sources);context.registerBean(JdbcCaseServicePort.class,()->port);
             new org.springframework.context.annotation.AnnotatedBeanDefinitionReader(context).register(com.shale.server.oauth.McpOAuthSecurityConfiguration.class,McpTransportConfiguration.class);
             context.refresh();assertTrue(context.containsBean("mcpAccessAuthenticator"));assertTrue(context.containsBean("mcpSearchHandler"));
             var servlet=(HttpServletMcpTransport)context.getBean("mcpServlet",org.springframework.boot.web.servlet.ServletRegistrationBean.class).getServlet();

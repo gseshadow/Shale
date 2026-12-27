@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

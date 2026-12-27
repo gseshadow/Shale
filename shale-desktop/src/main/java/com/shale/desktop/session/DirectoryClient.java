@@ -7,19 +7,19 @@ import com.shale.core.model.CaseDateAggregateCommand;
 import com.shale.core.model.CalendarEventType;
 import com.shale.core.model.CalendarFeedItem;
 import com.shale.core.service.CaseServicePort.*;
-import com.shale.data.dao.CaseProfile;
+import com.shale.contracts.CaseProfile;
 import com.shale.core.model.Organization;
 import com.shale.core.service.*;
 import com.shale.core.service.ContactServicePort.*;
 import com.shale.core.service.OrganizationServicePort.*;
-import com.shale.data.dao.*;
+import com.shale.contracts.*;
 import com.shale.core.service.TaskPolicyConfigurationServicePort.*;
 import com.shale.core.service.UserDictionaryServicePort.UserDictionaryWord;
 
-import com.shale.data.dao.ConfigurationWorkspace.*;
-import com.shale.data.dao.Directory.Contacts;
-import com.shale.data.dao.Directory.Organizations;
-import com.shale.data.dao.Directory.*;
+import com.shale.contracts.ConfigurationWorkspace.*;
+import com.shale.contracts.Directory.Contacts;
+import com.shale.contracts.Directory.Organizations;
+import com.shale.contracts.Directory.*;
 import com.shale.ui.component.UniversalSearchPopup;
 import com.shale.ui.services.ContactDetailService;
 import com.shale.ui.services.SearchService;
@@ -28,7 +28,7 @@ import java.util.*;
 import java.util.function.*;
 
 /** Per-document bridge. Only the fixed REST contracts below can cross the network. */
-public final class DirectoryClient implements com.shale.data.dao.Reporting, CaseActivity.Remote, ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
+public final class DirectoryClient implements com.shale.contracts.Reporting, CaseActivity.Remote, ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
     private final ApiSession session;
     private final Runnable ended;
     private final BooleanSupplier current;
@@ -152,8 +152,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
             case EmployeeWorkspace.Version v -> v.userId();
             case EmployeeWorkspace.Reset r -> r.target().userId();
             case EmployeeWorkspace.Edit e -> e.profile().userId();
-            case UserDao.UserUpdateRequest u -> u.userId();
-            case UserDao.UserProfileUpdateRequest u -> u.userId();
+            case UserRecords.UserUpdateRequest u -> u.userId();
+            case UserRecords.UserProfileUpdateRequest u -> u.userId();
             case UserServicePort.FirmWideRoleLifecycleCommand r -> r.definitionId();
             case UserServicePort.RenameFirmWideRoleCommand r -> r.definitionId();
             case UserServicePort.FirmWideRoleAssignmentCommand a -> a.userId();
@@ -197,17 +197,17 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
 
     private record StringRows(List<String> items) {}
     private record LinkTypeDtoRows(List<LinkTypeDto> items) {}
-    private record IntakeDuplicateCaseRows(List<CaseDao.IntakeDuplicateCase> items) {}
-    private record SelectableContactRowRows(List<CaseDao.SelectableContactRow> items) {}
+    private record IntakeDuplicateCaseRows(List<CaseRecords.IntakeDuplicateCase> items) {}
+    private record SelectableContactRowRows(List<CaseRecords.SelectableContactRow> items) {}
     private record CaseLinkDtoRows(List<CaseLinkDto> items) {}
-    private record SelectableOrganizationRowRows(List<CaseDao.SelectableOrganizationRow> items) {}
-    private record StatusRowRows(List<CaseDao.StatusRow> items) {}
-    private record CaseGridRowRows(List<CaseSummaryDao.CaseGridRow> items) {}
+    private record SelectableOrganizationRowRows(List<CaseRecords.SelectableOrganizationRow> items) {}
+    private record StatusRowRows(List<CaseRecords.StatusRow> items) {}
+    private record CaseGridRowRows(List<CaseSummaryRecords.CaseGridRow> items) {}
     private record CaseLinkContactOptionDtoRows(List<CaseLinkContactOptionDto> items) {}
     public CaseManagement management() {
         return new CaseManagement() {
-            public List<CaseDao.UserRow> intakeUsers(long id) {
-                record Users(List<CaseDao.UserRow> items) {}
+            public List<CaseRecords.UserRow> intakeUsers(long id) {
+                record Users(List<CaseRecords.UserRow> items) {}
                 return request("management/intake-users/"+id,null,Users.class).items();
             }
             public boolean restore(Delete q) { return saveAndRead("management/restore",q,id->id==q.id()); }
@@ -216,27 +216,27 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
             public Detail detail(long id) { return request("management/detail/"+id,null,Detail.class); }
             public Detail edit(Edit q) { return saveAndRead("management/edit",q,this::detail); }
             public void delete(Delete q) { saveAndRead("management/delete",q,id->null); }
-            public CaseSummaryDao.GridPage grid(Query q) {
-                return request("management/grid",q,CaseSummaryDao.GridPage.class);
+            public CaseSummaryRecords.GridPage grid(Query q) {
+                return request("management/grid",q,CaseSummaryRecords.GridPage.class);
             }
             public long count(Query q) { return request("management/count",q,CaseManagement.Total.class).value(); }
-            public List<CaseSummaryDao.CaseGridRow> export(Query q) {
+            public List<CaseSummaryRecords.CaseGridRow> export(Query q) {
                 return request("management/export",q,CaseGridRowRows.class).items();
             }
             public Dates dates(Cards q) { return request("management/dates",q,Dates.class); }
             public String number(long id) { return request("management/number/"+id,null,CaseManagement.Number.class).value(); }
             public void note(Note q) { saveAndRead("management/note",q,id->null); }
-            public List<CaseDao.StatusRow> statuses() {
+            public List<CaseRecords.StatusRow> statuses() {
                 return request("management/statuses",null,StatusRowRows.class).items();
             }
             public Defaults defaults() { return request("management/defaults",null,Defaults.class); }
-            public List<CaseDao.SelectableContactRow> contacts() {
+            public List<CaseRecords.SelectableContactRow> contacts() {
                 return request("management/contacts",null,SelectableContactRowRows.class).items();
             }
-            public List<CaseDao.SelectableOrganizationRow> organizations() {
+            public List<CaseRecords.SelectableOrganizationRow> organizations() {
                 return request("management/organizations",null,SelectableOrganizationRowRows.class).items();
             }
-            public List<CaseDao.IntakeDuplicateCase> duplicates(String name) {
+            public List<CaseRecords.IntakeDuplicateCase> duplicates(String name) {
                 return request("management/duplicates",new Match(name),IntakeDuplicateCaseRows.class).items();
             }
             public long submit(Submit q) { return saveAndRead("management/submit",q,id->id); }
@@ -266,8 +266,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
             public void remove(int id) {
                 save("calendar/remove",new Delete(id,versions.get(id)));
             }
-            public CaseSummaryDao.CalendarCaseRow caseRow(long id) {
-                return request("calendar/case/"+id,null,CaseSummaryDao.CalendarCaseRow.class);
+            public CaseSummaryRecords.CalendarCaseRow caseRow(long id) {
+                return request("calendar/case/"+id,null,CaseSummaryRecords.CalendarCaseRow.class);
             }
 
             public List<CalendarFeedItem> feed(Range range) {
@@ -275,13 +275,13 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
                 return request("calendar/"+"feed",range,Page.class).items();
             }
 
-            public List<TaskWorkflow.AssignableUserOption> employees() {
-                record Page(List<TaskWorkflow.AssignableUserOption> items) {}
+            public List<TaskOperations.AssignableUserOption> employees() {
+                record Page(List<TaskOperations.AssignableUserOption> items) {}
                 return request("calendar/"+"employees",null,Page.class).items();
             }
 
-            public List<CalendarFeedDao.CalendarTaskCardRow> tasks(int id) {
-                record Page(List<CalendarFeedDao.CalendarTaskCardRow> items) {}
+            public List<CalendarFeedRecords.CalendarTaskCardRow> tasks(int id) {
+                record Page(List<CalendarFeedRecords.CalendarTaskCardRow> items) {}
                 return request("calendar/"+"task/"+id,null,Page.class).items();
             }
 
@@ -290,8 +290,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
                 return request("calendar/"+"types",null,Page.class).items();
             }
 
-            public List<CaseSummaryDao.CalendarCaseRow> cases() {
-                record Page(List<CaseSummaryDao.CalendarCaseRow> items) {}
+            public List<CaseSummaryRecords.CalendarCaseRow> cases() {
+                record Page(List<CaseSummaryRecords.CalendarCaseRow> items) {}
                 return request("calendar/"+"cases",null,Page.class).items();
             }
 
@@ -565,8 +565,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
                 return listMaterialRequests(id,tenant,false);
             }
 
-            public List<TaskWorkflow.AssignableUserOption> employees(long id) {
-                record Page(List<TaskWorkflow.AssignableUserOption> rows) {}
+            public List<TaskOperations.AssignableUserOption> employees(long id) {
+                record Page(List<TaskOperations.AssignableUserOption> rows) {}
                 return request(path(id)+"employees",null,Page.class).rows();
             }
 
@@ -739,10 +739,10 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
     public EmployeeWorkspace employees() {
         return new EmployeeWorkspace() {
             private final byte[] nonce=new java.security.SecureRandom().generateSeed(32);
-            public List<UserDao.DirectoryUserRow> team(){ return request("employees/team",null,Team.class).items(); }
-            public UserDao.UserDetailRow detail(int id){ return request("employees/detail/"+id,null,UserDao.UserDetailRow.class); }
+            public List<UserRecords.DirectoryUserRow> team(){ return request("employees/team",null,Team.class).items(); }
+            public UserRecords.UserDetailRow detail(int id){ return request("employees/detail/"+id,null,UserRecords.UserDetailRow.class); }
             public Managed managed(boolean inactive){ return request("employees/management/"+inactive,null,Managed.class); }
-            public List<CaseSummaryDao.CaseGridRow> cases(int id){ return request("employees/cases/"+id,null,Cases.class).items(); }
+            public List<CaseSummaryRecords.CaseGridRow> cases(int id){ return request("employees/cases/"+id,null,Cases.class).items(); }
             public Tasks tasks(int id){ return request("employees/tasks/"+id,null,Tasks.class); }
             public CaseManagement.Dates dates(List<Long> ids){
                 var result=new java.util.LinkedHashMap<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>>();
@@ -750,10 +750,10 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
                     result.putAll(request("management/dates",new CaseManagement.Cards(ids.subList(i,Math.min(i+100,ids.size()))),CaseManagement.Dates.class).entries());
                 return new CaseManagement.Dates(result);
             }
-            public void create(UserDao.UserCreateRequest q){ saveAndRead("employees/create",new Creation(q,nonce),id->null); }
-            public void profile(UserDao.UserProfileUpdateRequest q){ saveAndRead("employees/profile",q,id->null); }
+            public void create(UserRecords.UserCreateRequest q){ saveAndRead("employees/create",new Creation(q,nonce),id->null); }
+            public void profile(UserRecords.UserProfileUpdateRequest q){ saveAndRead("employees/profile",q,id->null); }
             public void edit(Edit q){ saveAndRead("employees/edit",q,id->null); }
-            public void flags(UserDao.UserUpdateRequest q){ saveAndRead("employees/flags",q,id->null); }
+            public void flags(UserRecords.UserUpdateRequest q){ saveAndRead("employees/flags",q,id->null); }
             public void reset(Version q,String password){ saveAndRead("employees/reset",new Reset(q,password,nonce),id->null); }
             public void deactivate(Version q){ saveAndRead("employees/deactivate",q,id->null); }
             public void reactivate(Version q){ saveAndRead("employees/reactivate",q,id->null); }
@@ -856,8 +856,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
             return new Links(people.items().stream().map(r->new Entry(r.id(),r.displayName())).toList(),
                     (index+1)*20L<people.total());
         }
-        var query=new OrganizationDao.OrganizationSearchCriteria(session.directoryTenant(),text,List.of(),OrganizationDao.DirectorySort.NAME,
-                OrganizationDao.SortDirection.ASC,index*20,20);
+        var query=new OrganizationRows.OrganizationSearchCriteria(session.directoryTenant(),text,List.of(),OrganizationRows.DirectorySort.NAME,
+                OrganizationRows.SortDirection.ASC,index*20,20);
         var page=request("organizations",query,Organizations.class,choiceCursor,index).page();
         return new Links(page.items().stream().map(r->new Entry(r.id(),r.name(),r.phone(),r.email())).toList(),(index+1)*20L<page.total());
     }
@@ -897,17 +897,17 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
         confirmed("organizations/restore",id);
         return new RestoreOrganizationResult(id,firm.detail().getShaleClientId(),firm.detail().getName(),firm.version());
     }
-    @Override public List<OrganizationDao.OrganizationTypeDefinitionRow> listEffectiveOrganizationTypeDefinitions(int tenant) {
+    @Override public List<OrganizationRows.OrganizationTypeDefinitionRow> listEffectiveOrganizationTypeDefinitions(int tenant) {
         return request("organization-types",null,Directory.Types.class).items();
     }
-    @Override public OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(OrganizationDao.OrganizationSearchCriteria q) {
+    @Override public OrganizationRows.PagedResult<OrganizationRows.DirectoryOrganizationRow> findDirectoryPage(OrganizationRows.OrganizationSearchCriteria q) {
         organizations=request("organizations",q,Organizations.class,listCursor,q.offset());
         return organizations.page();
     }
-    @Override public OrganizationDao.PagedResult<OrganizationDao.DirectoryOrganizationRow> findDirectoryPage(int page,int size,String text) {
+    @Override public OrganizationRows.PagedResult<OrganizationRows.DirectoryOrganizationRow> findDirectoryPage(int page,int size,String text) {
         throw new IllegalStateException("Authenticated organization criteria required.");
     }
-    @Override public Map<Integer,OrganizationDao.OrganizationCardPresentation> findCardPresentations(int tenant,List<Integer> ids) {
+    @Override public Map<Integer,OrganizationRows.OrganizationCardPresentation> findCardPresentations(int tenant,List<Integer> ids) {
         return organizations.cards();
     }
 
@@ -1008,7 +1008,7 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
         return request("participants/choices",new ParticipantView.Lookup(text,firms),Links.class);
     }
 
-    public int createParticipantContact(ContactDao.CreateContactRequest command) {
+    public int createParticipantContact(ContactRecords.CreateContactRequest command) {
         return save("participants/contact",command);
     }
 
@@ -1063,8 +1063,8 @@ public final class DirectoryClient implements com.shale.data.dao.Reporting, Case
     }
 
     @Override public boolean available(int tenant,String query,Suggestion row,boolean deleted) {
-        var q=new Query(query,0,SuggestionDao.Category.valueOf(row.type().name()),row.id());
-        var result=request("suggestions",q,SuggestionDao.Result.class);
+        var q=new Query(query,0,SuggestionRecords.Category.valueOf(row.type().name()),row.id());
+        var result=request("suggestions",q,SuggestionRecords.Result.class);
         return !result.failed() && result.rows().stream().anyMatch(r->r.id()==row.id() && r.category()==q.category());
     }
 }

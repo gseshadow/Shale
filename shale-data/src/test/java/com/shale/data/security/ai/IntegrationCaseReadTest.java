@@ -207,7 +207,7 @@ class IntegrationCaseReadTest {
         synchronized int nextLease() { return ++leases; }
         IntegrationCaseReadService service(IntegrationCaseReadService.Encoder encoder) {
             DataSource ds=proxy(DataSource.class,(p,m,a)->m.getName().equals("getConnection")?connection(nextLease()):zero(m));
-            CaseServicePort port=proxy(CaseServicePort.class,(p,m,a)->{
+            com.shale.data.service.JdbcCaseServicePort port=proxy(com.shale.data.service.JdbcCaseServicePort.class,(p,m,a)->{
                 assertTrue(a[0] instanceof Connection,"Integration must use the explicit transaction overload");
                 Connection c=(Connection)a[0]; Lease state=(Lease)Proxy.getInvocationHandler(c);
                 assertEquals(state.tenant,a[2]);assertEquals(state.user,a[3]);

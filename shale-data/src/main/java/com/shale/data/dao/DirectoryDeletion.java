@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashSet;
@@ -7,26 +9,10 @@ import java.util.List;
 import java.util.Map;
 import static com.shale.data.dao.EntityActionAuditEvent.*;
 
-public final class DirectoryDeletion {
+public final class DirectoryDeletion implements DirectoryConflict {
     private DirectoryDeletion() {}
 
-    public static final class Linked extends IllegalStateException {
-        private final List<Integer> cases;
-        private final int tenant;
-        private final int actor;
-
-        private Linked(int tenant, int actor, List<Integer> cases) {
-            super("This entry still has active case associations. Review them in Parties before deleting it.");
-            this.tenant = tenant;
-            this.actor = actor;
-            this.cases = cases;
-        }
-
-        public List<Integer> visibleCases(Integer currentTenant, Integer currentActor) {
-            return Integer.valueOf(tenant).equals(currentTenant) && Integer.valueOf(actor).equals(currentActor)
-                    ? cases : List.of();
-        }
-    }
+    
 
     // PartyAssignmentDao.requireEntity holds a shared lock through every add/restore.
     // Take the incompatible lock first, then inspect even unmanaged associations.

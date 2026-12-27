@@ -1,10 +1,12 @@
 package com.shale.server.controller;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.ContactServicePort.*;
 import com.shale.core.service.OrganizationServicePort.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.Directory.*;
+import com.shale.contracts.Directory.*;
 import com.shale.data.service.adapter.*;
 import com.shale.server.runtime.*;
 import java.sql.*;
@@ -14,7 +16,7 @@ import java.security.MessageDigest;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import static com.shale.data.dao.DirectoryRanking.*;
+import static com.shale.contracts.DirectoryRanking.*;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController

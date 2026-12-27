@@ -1,8 +1,10 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.util.ContactFieldFeedback;
 import com.shale.core.validation.FieldValidationException;
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -19,9 +21,9 @@ import com.shale.core.dto.ContactSharedCaseLinkDto;
 import com.shale.core.dto.CaseLinkDto;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.ContactServicePort;
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.ContactDao.ContactDetailRow;
-import com.shale.data.dao.CaseSummaryDao.RelatedCaseRow;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.ContactRecords.ContactDetailRow;
+import com.shale.contracts.CaseSummaryRecords.RelatedCaseRow;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.EnhancedTextArea;
 import com.shale.ui.component.ContactClassificationChipGroup;
@@ -566,7 +568,7 @@ public final class ContactViewController {
             } catch (RuntimeException ex) {
                 Platform.runLater(() -> {
                     setBusy(false);
-                    if (ex instanceof com.shale.data.dao.DirectoryDeletion.Linked linked) {
+                    if (ex instanceof com.shale.contracts.DirectoryConflict.Linked linked) {
                         DirectoryDeletionDialog.show(dialogOwner(deleteContactButton), linked,
                                 appState.getShaleClientId(), appState.getUserId(), onOpenCase);
                         return;
@@ -622,7 +624,7 @@ public final class ContactViewController {
         if (contactTitleLabel != null) contactTitleLabel.setText(fallback(effectiveDisplayName, "Contact"));
         if (contactAvatarLabel != null) contactAvatarLabel.setText(initials(effectiveDisplayName));
         if (contactSubtitleLabel != null) contactSubtitleLabel.setText("Contact #" + currentContact.id());
-        if (lastUpdatedLabel != null) lastUpdatedLabel.setText("Last updated: " + ContactDao.formatTimestamp(currentContact.updatedAt()));
+        if (lastUpdatedLabel != null) lastUpdatedLabel.setText("Last updated: " + ContactRecords.formatTimestamp(currentContact.updatedAt()));
         setVisibleManaged(removedStateLabel, currentContact.deleted());
 
         String fullName = profile == null ? structuredPreview(currentContact.firstName(), currentContact.lastName())
@@ -716,7 +718,7 @@ public final class ContactViewController {
                         LOG.info(() -> "operation=contacts.sharedLinks.failureStale tenantId=" + tenantId + " contactId=" + requestedContactId + " generation=" + generation);
                         return;
                     }
-                    if(ex instanceof com.shale.data.dao.Directory.Changed && requestedPage>0) {
+                    if(ex instanceof com.shale.contracts.Directory.Changed && requestedPage>0) {
                         sharedPage=0;
                         loadSharedLinks();
                         return;

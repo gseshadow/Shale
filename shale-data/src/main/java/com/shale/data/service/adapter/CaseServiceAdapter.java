@@ -53,7 +53,7 @@ import com.shale.core.model.CaseDateSemanticRole;
 /**
  * Thin CaseServicePort adapter over existing CaseDao read operations.
  */
-public final class CaseServiceAdapter implements CaseServicePort {
+public final class CaseServiceAdapter implements com.shale.data.service.JdbcCaseServicePort {
 
 	private final CaseGateway caseGateway;
 	private final CaseTeamRoleDefinitionDao caseTeamRoleDao;

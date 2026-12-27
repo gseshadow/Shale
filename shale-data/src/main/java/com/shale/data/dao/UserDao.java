@@ -1,8 +1,12 @@
 package com.shale.data.dao;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import com.shale.core.semantics.RoleSemantics;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.runtime.RuntimeSessionService;
 import com.shale.core.service.UserServicePort.*;
 
@@ -23,78 +27,21 @@ import java.util.Objects;
 
 import org.mindrot.jbcrypt.BCrypt;
 
-public final class UserDao {
+public final class UserDao implements UserRecords {
 	private final EntityActionAuditDao entityActionAuditDao = new EntityActionAuditDao();
-	public record DirectoryUserRow(
-			int id,
-			String firstName,
-			String lastName,
-			String displayName,
-			String email,
-			String phone,
-			String color,
-			String initials) {
-	}
+	
 
-	public record UserDetailRow(
-			int id,
-			int shaleClientId,
-			String firstName,
-			String lastName,
-			String displayName,
-			String email,
-			String phone,
-			String color,
-			String initials,
-			boolean admin,
-			boolean attorney,
-			boolean deleted,
-			byte[] rowVer) {
-	}
+	
 
-	public record UserProfileUpdateRequest(
-			int userId,
-			int shaleClientId,
-			String firstName,
-			String lastName,
-			String email,
-			String phone,
-			String initials,
-			String color, byte[] expectedRowVer) {
-        public UserProfileUpdateRequest(
-			int userId,
-			int shaleClientId,
-			String firstName,
-			String lastName,
-			String email,
-			String phone,
-			String initials,
-			String color){this(userId,shaleClientId,firstName,lastName,email,phone,initials,color,null);}
-        public UserProfileUpdateRequest {expectedRowVer=expectedRowVer==null?null:expectedRowVer.clone();}
-        @Override public byte[] expectedRowVer(){return expectedRowVer==null?null:expectedRowVer.clone();}
-	}
+	
 
-	public record UserRoleRow(int roleId, String roleName) {
-	}
+	
 
-	public record UserCreateRequest(
-			String firstName,
-			String lastName,
-			String email,
-			String temporaryPassword,
-			String color,
-			String initials,
-			boolean attorney,
-			boolean admin) {
-	}
+	
 
-	public record UserManagementRow(
-			int id, String firstName, String lastName, String name, String email, String phone, String color, String initials,
-			boolean attorney, boolean admin, boolean deleted, boolean removed, byte[] rowVer) {
-	}
+	
 
-	public record ExistingEmailRow(int id, boolean deleted) {
-	}
+	
 
 	private final DbSessionProvider db;
 
@@ -176,7 +123,7 @@ public final class UserDao {
 					ORDER BY DisplayName ASC, u.Id ASC;
 					""");
 
-			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql.toString() : bounds.sql(sql.toString(), "DisplayName", "Id", List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone")))) {
+			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql.toString() : SuggestionSql.from(bounds).sql(sql.toString(), "DisplayName", "Id", List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone")))) {
 				String likeValue = containsPattern(normalizedQuery);
 				String phoneLikeValue = containsPattern(phoneDigits);
 				ps.setInt(1, shaleClientId);
@@ -186,7 +133,7 @@ public final class UserDao {
 				ps.setString(5, likeValue);
 				ps.setString(6, phoneDigits);
 				ps.setString(7, phoneLikeValue);
-				if (bounds != null) bounds.bind(ps, 8, query, List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone"));
+				if (bounds != null) SuggestionSql.from(bounds).bind(ps, 8, query, List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone"));
 				try (ResultSet rs = ps.executeQuery()) {
 					List<DirectoryUserRow> out = new ArrayList<>();
 					while (rs.next()) {
@@ -496,12 +443,8 @@ public final class UserDao {
 		} catch(SQLException e){ throw new RuntimeException("Failed to list users for management",e); }
 	}
 
-	public record UserUpdateRequest(int userId, byte[] expectedRowVer, String firstName, String lastName,
-			String email, String phone, String initials, String color, Set<Integer> roleIds) {
-		public UserUpdateRequest { expectedRowVer=expectedRowVer==null?null:expectedRowVer.clone(); roleIds=roleIds==null?Set.of():Set.copyOf(roleIds); }
-		@Override public byte[] expectedRowVer(){ return expectedRowVer==null?null:expectedRowVer.clone(); }
-	}
-	public record UserUpdateResult(UserManagementRow user, boolean changed) {}
+	
+	
 
 	/** Atomic administrative profile/role update. Lifecycle and credentials are deliberately excluded. */
 	public UserUpdateResult updateManagedUser(UserUpdateRequest request) {

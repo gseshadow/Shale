@@ -8,14 +8,14 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import com.shale.core.dto.MinimizedCaseOverview;
 import com.shale.core.service.CaseReadException;
-import com.shale.core.service.CaseServicePort;
+import com.shale.data.service.JdbcCaseServicePort;
 import com.shale.data.dao.CaseDao;
 
 /** Synthetic JDBC execution of the public production adapter/gateway/DAO, not live SQL/RLS proof. */
 class MinimizedCaseReadJdbcTest {
     private enum Read {
         SEARCH, BLANK_SEARCH, ASSIGNED, OVERVIEW;
-        Object invoke(CaseServicePort service) {
+        Object invoke(JdbcCaseServicePort service) {
             return switch (this) {
                 case SEARCH -> service.searchMinimizedCases("match", 41, 31, 0, 25);
                 case BLANK_SEARCH -> service.searchMinimizedCases("", 41, 31, 0, 25);
@@ -259,7 +259,7 @@ class MinimizedCaseReadJdbcTest {
         boolean deleted,removed,failAudit,failCommit,timeout,failBegin,failRead,lostCommitAck;
         int connections,audits,returnedRows,pendingAudits,durableAudits,auditUpdateCount=1;
         String sql;Map<Integer,Object> bindings,auditBindings;
-        CaseServicePort adapter(){return new CaseServiceAdapter(new CaseDao(this::connection));}
+        JdbcCaseServicePort adapter(){return new CaseServiceAdapter(new CaseDao(this::connection));}
         Connection connection() {
             boolean[] auto={true};
             connections++;return proxy(Connection.class,(p,m,a)->switch(m.getName()){

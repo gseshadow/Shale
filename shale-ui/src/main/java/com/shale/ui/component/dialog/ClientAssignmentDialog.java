@@ -1,5 +1,7 @@
 package com.shale.ui.component.dialog;
 
+import com.shale.contracts.*;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.shale.core.dto.CaseOverviewDto;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -32,7 +34,7 @@ public final class ClientAssignmentDialog {
 
 	@FunctionalInterface
 	public interface ClientCreateHandler {
-		CaseDao.ContactRow create(String firstName, String lastName) throws Exception;
+		CaseRecords.ContactRow create(String firstName, String lastName) throws Exception;
 	}
 
 	public record Result(List<CaseOverviewDto.ContactSummary> assignedClients) {}
@@ -42,17 +44,17 @@ public final class ClientAssignmentDialog {
 	private final ClientCreateHandler clientCreateHandler;
 
 	private final TextField searchField = new TextField();
-	private final ListView<CaseDao.ContactRow> availableList = new ListView<>();
-	private final ListView<CaseDao.ContactRow> assignedList = new ListView<>();
+	private final ListView<CaseRecords.ContactRow> availableList = new ListView<>();
+	private final ListView<CaseRecords.ContactRow> assignedList = new ListView<>();
 	private final Label errorLabel = new Label();
 
-	private final ObservableList<CaseDao.ContactRow> availableMaster = FXCollections.observableArrayList();
-	private final ObservableList<CaseDao.ContactRow> availableFiltered = FXCollections.observableArrayList();
-	private final ObservableList<CaseDao.ContactRow> assignedItems = FXCollections.observableArrayList();
+	private final ObservableList<CaseRecords.ContactRow> availableMaster = FXCollections.observableArrayList();
+	private final ObservableList<CaseRecords.ContactRow> availableFiltered = FXCollections.observableArrayList();
+	private final ObservableList<CaseRecords.ContactRow> assignedItems = FXCollections.observableArrayList();
 
 	public ClientAssignmentDialog(
 			Window owner,
-			List<CaseDao.ContactRow> allClients,
+			List<CaseRecords.ContactRow> allClients,
 			List<CaseOverviewDto.ContactSummary> assignedClients,
 			ClientCreateHandler clientCreateHandler) {
 		this.clientCreateHandler = Objects.requireNonNull(clientCreateHandler, "clientCreateHandler");
@@ -63,18 +65,18 @@ public final class ClientAssignmentDialog {
 		stage.initModality(Modality.APPLICATION_MODAL);
 		stage.setTitle("Manage Clients");
 
-		Map<Integer, CaseDao.ContactRow> allById = new LinkedHashMap<>();
-		for (CaseDao.ContactRow row : (allClients == null ? List.<CaseDao.ContactRow>of() : allClients)) {
+		Map<Integer, CaseRecords.ContactRow> allById = new LinkedHashMap<>();
+		for (CaseRecords.ContactRow row : (allClients == null ? List.<CaseRecords.ContactRow>of() : allClients)) {
 			if (row == null || row.id() <= 0 || safeText(row.displayName()).isBlank())
 				continue;
 			allById.putIfAbsent(row.id(), row);
 		}
 
-		Map<Integer, CaseDao.ContactRow> assignedById = new LinkedHashMap<>();
+		Map<Integer, CaseRecords.ContactRow> assignedById = new LinkedHashMap<>();
 		for (CaseOverviewDto.ContactSummary assigned : (assignedClients == null ? List.<CaseOverviewDto.ContactSummary>of() : assignedClients)) {
 			if (assigned == null || assigned.contactId() == null || assigned.contactId() <= 0)
 				continue;
-			CaseDao.ContactRow existing = allById.get(assigned.contactId());
+			CaseRecords.ContactRow existing = allById.get(assigned.contactId());
 			if (existing != null) {
 				assignedById.putIfAbsent(existing.id(), existing);
 				continue;
@@ -82,10 +84,10 @@ public final class ClientAssignmentDialog {
 			String fallbackName = safeText(assigned.displayName()).isBlank()
 					? "Contact #" + assigned.contactId()
 					: assigned.displayName();
-			assignedById.putIfAbsent(assigned.contactId(), new CaseDao.ContactRow(assigned.contactId(), fallbackName));
+			assignedById.putIfAbsent(assigned.contactId(), new CaseRecords.ContactRow(assigned.contactId(), fallbackName));
 		}
 
-		for (CaseDao.ContactRow row : allById.values()) {
+		for (CaseRecords.ContactRow row : allById.values()) {
 			if (!assignedById.containsKey(row.id()))
 				availableMaster.add(row);
 		}
@@ -173,7 +175,7 @@ public final class ClientAssignmentDialog {
 		if (created.isEmpty())
 			return;
 		try {
-			CaseDao.ContactRow createdRow = clientCreateHandler.create(created.get().firstName(), created.get().lastName());
+			CaseRecords.ContactRow createdRow = clientCreateHandler.create(created.get().firstName(), created.get().lastName());
 			if (createdRow == null || createdRow.id() <= 0)
 				throw new IllegalStateException("Contact creation did not return a valid contact.");
 			moveToAssigned(createdRow);
@@ -185,7 +187,7 @@ public final class ClientAssignmentDialog {
 		}
 	}
 
-	private void moveToAssigned(CaseDao.ContactRow row) {
+	private void moveToAssigned(CaseRecords.ContactRow row) {
 		if (row == null)
 			return;
 		if (assignedItems.stream().anyMatch(c -> c.id() == row.id()))
@@ -196,7 +198,7 @@ public final class ClientAssignmentDialog {
 		applyAvailableFilter(searchField.getText());
 	}
 
-	private void moveToAvailable(CaseDao.ContactRow row) {
+	private void moveToAvailable(CaseRecords.ContactRow row) {
 		if (row == null)
 			return;
 		assignedItems.removeIf(c -> c.id() == row.id());
@@ -212,8 +214,8 @@ public final class ClientAssignmentDialog {
 			availableFiltered.setAll(availableMaster);
 			return;
 		}
-		List<CaseDao.ContactRow> filtered = new ArrayList<>();
-		for (CaseDao.ContactRow row : availableMaster) {
+		List<CaseRecords.ContactRow> filtered = new ArrayList<>();
+		for (CaseRecords.ContactRow row : availableMaster) {
 			String display = safeText(row.displayName()).toLowerCase();
 			if (display.contains(q) || String.valueOf(row.id()).contains(q))
 				filtered.add(row);
@@ -221,17 +223,17 @@ public final class ClientAssignmentDialog {
 		availableFiltered.setAll(filtered);
 	}
 
-	private ListCell<CaseDao.ContactRow> contactCell() {
+	private ListCell<CaseRecords.ContactRow> contactCell() {
 		return new ListCell<>() {
 			@Override
-			protected void updateItem(CaseDao.ContactRow item, boolean empty) {
+			protected void updateItem(CaseRecords.ContactRow item, boolean empty) {
 				super.updateItem(item, empty);
 				setText(empty || item == null ? null : safeText(item.displayName()) + "  (#" + item.id() + ")");
 			}
 		};
 	}
 
-	private void sortContacts(ObservableList<CaseDao.ContactRow> rows) {
+	private void sortContacts(ObservableList<CaseRecords.ContactRow> rows) {
 		FXCollections.sort(rows, (a, b) -> safeText(a.displayName()).compareToIgnoreCase(safeText(b.displayName())));
 	}
 

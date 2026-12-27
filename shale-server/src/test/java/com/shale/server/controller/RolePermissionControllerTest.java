@@ -1,6 +1,6 @@
 package com.shale.server.controller;
 
-import com.shale.data.dao.RolePermission;
+import com.shale.contracts.RolePermission;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;

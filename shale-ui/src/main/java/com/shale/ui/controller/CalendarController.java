@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarCaseFilterOptions;
 import com.shale.core.model.CalendarFeedCategory;
 import com.shale.core.model.CalendarFeedClickTarget;
@@ -7,8 +9,8 @@ import com.shale.core.model.CalendarFeedFilters;
 import com.shale.core.model.CalendarFeedItem;
 import com.shale.core.model.CalendarFeedSourceFilter;
 import com.shale.core.model.CalendarOverlaySelection;
-import com.shale.data.dao.CalendarFeedDao;
-import com.shale.data.dao.CaseSummaryDao;
+import com.shale.contracts.CalendarFeedRecords;
+import com.shale.contracts.CaseSummaryRecords;
 import com.shale.ui.component.dialog.NewCalendarEventDialog;
 import com.shale.ui.component.dialog.NewEventWizard;
 import com.shale.core.service.CaseServicePort;
@@ -102,11 +104,11 @@ public final class CalendarController {
     @FXML private CheckBox caseDatesLayerCheckBox;
 
     private AppState appState;
-    private com.shale.data.dao.CalendarWorkspace remote;
+    private com.shale.contracts.CalendarWorkspace remote;
     private Consumer<Boolean> saveLayer;
     private boolean initialLayer;
 
-    public void initWorkspace(AppState state,com.shale.data.dao.CalendarWorkspace remote,
+    public void initWorkspace(AppState state,com.shale.contracts.CalendarWorkspace remote,
                               Consumer<Integer> openCase,Consumer<Long> openTask,boolean layer,Consumer<Boolean> saveLayer) {
         this.remote=remote;
         this.initialLayer=layer;
@@ -120,11 +122,11 @@ public final class CalendarController {
     }
 
     private CalendarService calendarService;
-    private CalendarFeedDao calendarFeedDao;
+    private CalendarFeedRecords calendarFeedDao;
     private Consumer<Integer> onOpenCase;
     private Consumer<Long> onOpenTask;
     private CaseTaskService caseTaskService;
-    private CaseSummaryDao caseSummaryDao;
+    private CaseSummaryRecords caseSummaryDao;
     private CaseServicePort caseService;
     private UiRuntimeBridge runtimeBridge;
     private UserPreferencesService userPreferencesService;
@@ -158,7 +160,7 @@ public final class CalendarController {
     private TaskCardFactory taskCardFactory = new TaskCardFactory(id -> {}, id -> {}, id -> {}, id -> {});
     private final ExecutorService dbExec = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "calendar-feed-loader"); t.setDaemon(true); return t; });
 
-    public void init(AppState appState, CalendarService calendarService, CalendarFeedDao calendarFeedDao, CaseTaskService caseTaskService, CaseSummaryDao caseSummaryDao, CaseServicePort caseService, UiRuntimeBridge runtimeBridge, UserPreferencesService userPreferencesService, Consumer<Integer> onOpenCase, BiConsumer<Integer, Long> onOpenCaseDates, Consumer<Long> onOpenTask) {
+    public void init(AppState appState, CalendarService calendarService, CalendarFeedRecords calendarFeedDao, CaseTaskService caseTaskService, CaseSummaryRecords caseSummaryDao, CaseServicePort caseService, UiRuntimeBridge runtimeBridge, UserPreferencesService userPreferencesService, Consumer<Integer> onOpenCase, BiConsumer<Integer, Long> onOpenCaseDates, Consumer<Long> onOpenTask) {
         this.appState = appState; this.calendarService = calendarService; this.calendarFeedDao = calendarFeedDao;
         this.caseTaskService = caseTaskService;
         this.caseSummaryDao = caseSummaryDao;
@@ -1196,8 +1198,8 @@ public final class CalendarController {
                     return;
                 }
                 var initial = new NewCalendarEventDialog.CreateCalendarEventInput(event.title(), event.calendarEventTypeId(), event.startsAt().toLocalDate(), event.allDay(), event.allDay() ? null : event.startsAt().toLocalTime(), resolveDurationMinutes(event), event.description(), event.caseId(), event.assignedToUserId());
-                CaseSummaryDao.CalendarCaseRow caseRow = loadCaseRowForEvent(event, tenantId);
-                CalendarFeedDao.CalendarTaskCardRow taskRow = loadTaskRowForEvent(event, tenantId);
+                CaseSummaryRecords.CalendarCaseRow caseRow = loadCaseRowForEvent(event, tenantId);
+                CalendarFeedRecords.CalendarTaskCardRow taskRow = loadTaskRowForEvent(event, tenantId);
                 var eventTypes = calendarService.listEffectiveEventTypes(tenantId);
                 PerfLog.logDone("DAO", "calendar edit-event hydrate eventId=" + eventId, loadStart);
                 Platform.runLater(() -> {
@@ -1226,16 +1228,16 @@ public final class CalendarController {
         }
         openEditEventDialog((int) eventId);
     }
-    private CaseSummaryDao.CalendarCaseRow loadCaseRowForEvent(com.shale.core.model.CalendarEvent event, int tenantId) { return event == null || event.caseId() == null ? null : remote!=null ? remote.caseRow(event.caseId()) : caseSummaryDao == null ? null : caseSummaryDao.findActiveForCalendar(tenantId, event.caseId()); }
-    private CalendarFeedDao.CalendarTaskCardRow loadTaskRowForEvent(com.shale.core.model.CalendarEvent event, int tenantId) { if (event == null || event.taskId() == null) return null; List<CalendarFeedDao.CalendarTaskCardRow> rows = remote!=null ? remote.tasks(event.taskId()) : calendarFeedDao.listTaskCardRows(tenantId, List.of(event.taskId())); return rows.isEmpty() ? null : rows.getFirst(); }
-    private Node createRelatedCaseNode(CaseSummaryDao.CalendarCaseRow row) { if (row == null) return null; var summary = row.summary(); return caseCardFactory.create(new CaseCardFactory.CaseCardModel(Math.toIntExact(summary.caseId()), summary.caseName(), summary.responsibleAttorneyName(), summary.responsibleAttorneyColor(), row.nonEngagementLetterSent(), "", "", "", List.of()), CaseCardFactory.Variant.MINI); }
-    private Node createRelatedTaskNode(CalendarFeedDao.CalendarTaskCardRow row) { if (row == null) return null; return taskCardFactory.create(new TaskCardFactory.TaskCardModel(row.taskId(), row.caseId() == null ? null : row.caseId().longValue(), row.caseName(), null, null, null, row.caseResponsibleAttorney(), row.caseResponsibleAttorneyColor(), row.caseNonEngagementLetterSent(), row.title(), row.description(), row.createdByDisplayName(), null, null, row.priorityColorHex(), row.dueAt(), row.completedAt(), List.of(), List.of()), TaskCardFactory.Variant.MINI); }
+    private CaseSummaryRecords.CalendarCaseRow loadCaseRowForEvent(com.shale.core.model.CalendarEvent event, int tenantId) { return event == null || event.caseId() == null ? null : remote!=null ? remote.caseRow(event.caseId()) : caseSummaryDao == null ? null : caseSummaryDao.findActiveForCalendar(tenantId, event.caseId()); }
+    private CalendarFeedRecords.CalendarTaskCardRow loadTaskRowForEvent(com.shale.core.model.CalendarEvent event, int tenantId) { if (event == null || event.taskId() == null) return null; List<CalendarFeedRecords.CalendarTaskCardRow> rows = remote!=null ? remote.tasks(event.taskId()) : calendarFeedDao.listTaskCardRows(tenantId, List.of(event.taskId())); return rows.isEmpty() ? null : rows.getFirst(); }
+    private Node createRelatedCaseNode(CaseSummaryRecords.CalendarCaseRow row) { if (row == null) return null; var summary = row.summary(); return caseCardFactory.create(new CaseCardFactory.CaseCardModel(Math.toIntExact(summary.caseId()), summary.caseName(), summary.responsibleAttorneyName(), summary.responsibleAttorneyColor(), row.nonEngagementLetterSent(), "", "", "", List.of()), CaseCardFactory.Variant.MINI); }
+    private Node createRelatedTaskNode(CalendarFeedRecords.CalendarTaskCardRow row) { if (row == null) return null; return taskCardFactory.create(new TaskCardFactory.TaskCardModel(row.taskId(), row.caseId() == null ? null : row.caseId().longValue(), row.caseName(), null, null, null, row.caseResponsibleAttorney(), row.caseResponsibleAttorneyColor(), row.caseNonEngagementLetterSent(), row.title(), row.description(), row.createdByDisplayName(), null, null, row.priorityColorHex(), row.dueAt(), row.completedAt(), List.of(), List.of()), TaskCardFactory.Variant.MINI); }
     private String saveEditedEvent(com.shale.core.model.CalendarEvent existing, NewCalendarEventDialog.CreateCalendarEventInput input) { LocalDateTime startsAt = input.allDay() ? input.date().atStartOfDay() : input.date().atTime(input.startTime()); LocalDateTime endsAt = input.allDay() ? null : startsAt.plusMinutes(input.durationMinutes()); try { calendarService.updateEvent(new com.shale.core.model.CalendarEvent(existing.calendarEventId(), existing.shaleClientId(), input.calendarEventTypeId(), input.caseId(), existing.taskId(), input.title(), input.description(), startsAt, endsAt, input.allDay(), existing.sourceType(), existing.sourceField(), existing.sourceId(), input.assignedToUserId(), existing.completed(), existing.cancelled(), appState == null ? null : appState.getUserId(), existing.createdAt(), existing.updatedAt())); showError(null); loadCurrentRange(); return null; } catch (RuntimeException ex) { return "Could not save event. Please check values and try again."; } }
     private List<NewCalendarEventDialog.CaseOption> caseOptionsForPicker(Integer selectedCaseId) {
         if (Platform.isFxApplicationThread()) throw new IllegalStateException("Calendar case options must load off the JavaFX Application Thread");
         long started = PerfLog.start();
         int tenantId = appState == null || appState.getShaleClientId() == null ? 0 : appState.getShaleClientId();
-        List<NewCalendarEventDialog.CaseOption> options = (remote!=null ? remote.cases() : caseSummaryDao == null ? List.<CaseSummaryDao.CalendarCaseRow>of()
+        List<NewCalendarEventDialog.CaseOption> options = (remote!=null ? remote.cases() : caseSummaryDao == null ? List.<CaseSummaryRecords.CalendarCaseRow>of()
                 : caseSummaryDao.listActiveForCalendar(tenantId)).stream()
                 .map(row -> new NewCalendarEventDialog.CaseOption(Math.toIntExact(row.summary().caseId()), safe(row.summary().caseName()),
                         row.summary().responsibleAttorneyName(), row.summary().responsibleAttorneyColor(), row.nonEngagementLetterSent()))

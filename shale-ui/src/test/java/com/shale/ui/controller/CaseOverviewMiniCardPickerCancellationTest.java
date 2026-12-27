@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -9,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.testutil.JavaFxTestSupport;
 
 import javafx.application.Platform;
@@ -28,17 +30,17 @@ class CaseOverviewMiniCardPickerCancellationTest {
     @Test
     void cancelButtonReturnsEmptyForEveryOverviewOptionTypeAndCanReopenRepeatedly() {
         JavaFxTestSupport.runAndWait(() -> {
-            assertRepeatedCancel(new CaseDao.PracticeAreaRow(1, "Area", "#123456", "area"));
-            assertRepeatedCancel(new CaseDao.StatusRow(2, "Open", 1, "#654321", "open", "open", true, false));
-            assertRepeatedCancel(new CaseDao.UserRow(3, "Same Name", "#abcdef"));
-            assertRepeatedCancel(new CaseDao.UserRow(4, "Same Name", "#fedcba"));
+            assertRepeatedCancel(new CaseRecords.PracticeAreaRow(1, "Area", "#123456", "area"));
+            assertRepeatedCancel(new CaseRecords.StatusRow(2, "Open", 1, "#654321", "open", "open", true, false));
+            assertRepeatedCancel(new CaseRecords.UserRow(3, "Same Name", "#abcdef"));
+            assertRepeatedCancel(new CaseRecords.UserRow(4, "Same Name", "#fedcba"));
         });
     }
 
     @Test
     void windowCloseAndEscapeEquivalentDismissalReturnEmpty() {
         JavaFxTestSupport.runAndWait(() -> {
-            CaseDao.PracticeAreaRow item = new CaseDao.PracticeAreaRow(1, "Area", null, null);
+            CaseRecords.PracticeAreaRow item = new CaseRecords.PracticeAreaRow(1, "Area", null, null);
             scheduleDialogDismissal(false);
             assertTrue(open(List.of(item)).isEmpty());
             scheduleDialogDismissal(true);
@@ -49,10 +51,10 @@ class CaseOverviewMiniCardPickerCancellationTest {
     @Test
     void rowActivationReturnsExactTypedItemAndDuplicateNamesRemainDistinct() {
         JavaFxTestSupport.runAndWait(() -> {
-            CaseDao.UserRow first = new CaseDao.UserRow(10, "Duplicate", null);
-            CaseDao.UserRow second = new CaseDao.UserRow(11, "Duplicate", null);
+            CaseRecords.UserRow first = new CaseRecords.UserRow(10, "Duplicate", null);
+            CaseRecords.UserRow second = new CaseRecords.UserRow(11, "Duplicate", null);
             Platform.runLater(() -> pickerRows().get(1).fire());
-            Optional<CaseDao.UserRow> result = open(List.of(first, second));
+            Optional<CaseRecords.UserRow> result = open(List.of(first, second));
             assertSame(second, result.orElseThrow());
             assertEquals(11, result.orElseThrow().id());
         });

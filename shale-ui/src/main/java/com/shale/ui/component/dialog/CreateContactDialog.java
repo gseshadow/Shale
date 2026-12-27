@@ -1,10 +1,12 @@
 package com.shale.ui.component.dialog;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.shale.data.dao.ContactDao;
+import com.shale.contracts.ContactRecords;
 import com.shale.ui.util.ControlStyles;
 
 import javafx.geometry.Insets;
@@ -32,7 +34,7 @@ public final class CreateContactDialog {
     private final TextField extensionField = new TextField();
     private final CheckBox clientCheckBox = new CheckBox("Mark as client");
     private final Label errorLabel = new Label();
-    private ContactDao.CreateContactRequest result;
+    private ContactRecords.CreateContactRequest result;
 
     public CreateContactDialog(Window owner) {
         stage = AppDialogs.createModalStage(owner, "New Contact");
@@ -120,7 +122,7 @@ public final class CreateContactDialog {
         if(parts.length>1) lastNameField.setText(parts[1]);
     }
 
-    public Optional<ContactDao.CreateContactRequest> showAndWait(int shaleClientId) {
+    public Optional<ContactRecords.CreateContactRequest> showAndWait(int shaleClientId) {
         result = null;
         hideError();
         firstNameField.requestFocus();
@@ -128,7 +130,7 @@ public final class CreateContactDialog {
         if (result == null) {
             return Optional.empty();
         }
-        return Optional.of(new ContactDao.CreateContactRequest(
+        return Optional.of(new ContactRecords.CreateContactRequest(
                 shaleClientId,
                 null,
                 null,
@@ -160,7 +162,7 @@ public final class CreateContactDialog {
             showError("Enter at least a first name or last name.");
             return;
         }
-        result = new ContactDao.CreateContactRequest(
+        result = new ContactRecords.CreateContactRequest(
                 0,
                 null,
                 null,

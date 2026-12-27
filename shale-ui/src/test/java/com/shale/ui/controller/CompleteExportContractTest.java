@@ -36,7 +36,7 @@ final class CompleteExportContractTest {
     }
 
     @Test void daoExportWalksPastFirstHundredWithoutChangingUiPage() {
-        String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryDao.java");
+        String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryRecords.java");
         String method = dao.substring(dao.indexOf("listActiveGridForExport"), dao.indexOf("/**", dao.indexOf("listActiveGridForExport") + 10));
         assertTrue(method.contains("EXPORT_BATCH_SIZE"));
         assertTrue(method.contains("rows.size() < total"));

@@ -1,10 +1,12 @@
 package com.shale.ui.controller;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import java.util.*; import java.util.concurrent.Executor; import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger; import org.slf4j.LoggerFactory;
-import com.shale.data.dao.EmployeeWorkspace;
-import com.shale.data.dao.UserDao; import com.shale.data.service.adapter.UserServiceAdapter; import com.shale.core.service.UserServicePort; import com.shale.ui.component.*; import com.shale.ui.component.dialog.AppDialogs; import com.shale.ui.component.factory.UserCardFactory; import com.shale.ui.component.factory.UserCardFactory.UserCardModel; import com.shale.ui.util.ControlStyles;
+import com.shale.contracts.EmployeeWorkspace;
+import com.shale.contracts.UserRecords;  import com.shale.core.service.UserServicePort; import com.shale.ui.component.*; import com.shale.ui.component.dialog.AppDialogs; import com.shale.ui.component.factory.UserCardFactory; import com.shale.ui.component.factory.UserCardFactory.UserCardModel; import com.shale.ui.util.ControlStyles;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -23,31 +25,28 @@ public final class UserManagementPane {
     private EmployeeWorkspace remote;
  private static final Logger LOG=LoggerFactory.getLogger(UserManagementPane.class); private static final Color DEFAULT_STATUS_COLOR=Color.rgb(108,117,125);
  private static final double TABLE_CELL_HORIZONTAL_INSETS=20;
- private final UserDao userDao; private final UserServicePort userService; private final Executor settingsLoadExecutor; private final CommittedChangeTracker changes; private final int tenantId,actorUserId; private final AtomicBoolean disposed=new AtomicBoolean();
+ private final UserServicePort userService; private final Executor settingsLoadExecutor; private final CommittedChangeTracker changes; private final int tenantId,actorUserId; private final AtomicBoolean disposed=new AtomicBoolean();
  private final BorderPane root=new BorderPane(); private final TableView<UserManagementViewRow> userManagementTable=new TableView<>();
  private final TableColumn<UserManagementViewRow,UserManagementViewRow> userNameColumn=new TableColumn<>("Name"); private final TableColumn<UserManagementViewRow,String> userEmailColumn=new TableColumn<>("Email / login"),userInitialsColumn=new TableColumn<>("Initials"),userRolesColumn=new TableColumn<>("Roles"),userStatusColumn=new TableColumn<>("Status");
  private final CheckBox showInactiveUsersCheck=new CheckBox("Show inactive users"); private final TextField userSearchField=ControlStyles.formControl(new TextField());
  private final Button addUserButton=new Button("Add User"),editUserButton=new Button("Edit User"),refreshUsersButton=new Button("Refresh"),removeUserButton=new Button("Remove from Tenant"),deactivateUserButton=new Button("Deactivate User"),reactivateUserButton=new Button("Reactivate User"),resetPasswordButton=new Button("Reset Password"); private final Label userManagementStatusLabel=new Label(); private final FlowPane actionToolbar=new FlowPane(8,8);
  private int userManagementLoadGeneration; private final List<UserManagementViewRow> managedUserRows=new ArrayList<>(); private final UserCardFactory userManagementCardFactory=new UserCardFactory(null); private boolean userMutationRunning;
  private final FirmWideRoleDefinitionRefresh.Subscription roleRefreshSubscription; private volatile List<UserServicePort.FirmWideRoleDefinition> firmWideRoles=List.of(); private final Map<Integer,List<UserServicePort.FirmWideRoleAssignment>> assignmentsByUser=new HashMap<>();
- UserManagementPane(UserDao dao,Executor executor,CommittedChangeTracker changes,int tenantId,int actorUserId){
-    this(dao,executor,changes,tenantId,actorUserId,null);
- }
- UserManagementPane(UserDao dao,Executor executor,CommittedChangeTracker changes,int tenantId,int actorUserId,EmployeeWorkspace remote){
+ UserManagementPane(EmployeeWorkspace remote,Executor executor,CommittedChangeTracker changes,int tenantId,int actorUserId){
     this.remote=remote;
-    this.userDao=remote==null?Objects.requireNonNull(dao):null;
-    this.userService=remote==null?new UserServiceAdapter(dao):remote.roles();
+    
+    this.userService=Objects.requireNonNull(remote).roles();
     this.settingsLoadExecutor=Objects.requireNonNull(executor);this.changes=Objects.requireNonNull(changes);if(tenantId<=0||actorUserId<=0)throw new IllegalArgumentException("Tenant and actor context are required.");this.tenantId=tenantId;this.actorUserId=actorUserId;this.roleRefreshSubscription=FirmWideRoleDefinitionRefresh.subscribe(changedTenant->{if(changedTenant==tenantId&&!disposed.get())loadManagedUsersAsync("Firm-wide role choices refreshed.");});userSearchField.setPromptText("Search name, email, initials, or role");HBox.setHgrow(userSearchField,Priority.ALWAYS);HBox filters=new HBox(10,userSearchField,showInactiveUsersCheck);filters.setAlignment(Pos.CENTER_LEFT);HBox createActions=new HBox(8,addUserButton);VBox header=new VBox(10,filters,createActions);header.getStyleClass().add("user-window-section");userManagementTable.getColumns().setAll(userNameColumn,userEmailColumn,userInitialsColumn,userRolesColumn,userStatusColumn);userManagementTable.setFixedCellSize(36);userManagementTable.setMinHeight(120);userManagementTable.setPrefHeight(430);userManagementTable.setMaxHeight(Double.MAX_VALUE);userManagementTable.getStyleClass().add("shale-table");actionToolbar.getChildren().setAll(editUserButton,deactivateUserButton,reactivateUserButton,resetPasswordButton,refreshUsersButton,removeUserButton);actionToolbar.setAlignment(Pos.CENTER_LEFT);VBox footer=new VBox(8,actionToolbar,userManagementStatusLabel);footer.getStyleClass().add("user-window-footer");userManagementStatusLabel.getStyleClass().add("user-window-metadata");root.setTop(header);root.setCenter(userManagementTable);root.setBottom(footer);BorderPane.setMargin(userManagementTable,new javafx.geometry.Insets(10,0,10,0));root.getStyleClass().addAll("strong-panel","user-window-root","user-management-window");addUserButton.setOnAction(e->onAddUser());editUserButton.setOnAction(e->onEditUser());refreshUsersButton.setOnAction(e->onRefreshUsers());removeUserButton.setOnAction(e->onRemoveUserFromTenant());deactivateUserButton.setOnAction(e->onDeactivateUser());reactivateUserButton.setOnAction(e->onReactivateUser());resetPasswordButton.setOnAction(e->onResetUserPassword());showInactiveUsersCheck.setOnAction(e->onToggleInactiveUsers());configureSemanticButtons();configureUserManagementTable();updateUserActionButtons(null);}
  Node node(){return root;} boolean mutationInFlight(){return userMutationRunning;} void open(){loadManagedUsersAsync(null);} void dispose(){pendingCreate=null;failedEditDrafts.clear();disposed.set(true);userManagementLoadGeneration++;roleRefreshSubscription.close();} int tenantId(){return tenantId;} int actorUserId(){return actorUserId;}
  private void configureSemanticButtons(){ControlStyles.apply(addUserButton,ControlStyles.Purpose.PRIMARY);ControlStyles.apply(editUserButton,ControlStyles.Purpose.SECONDARY);ControlStyles.apply(deactivateUserButton,ControlStyles.Purpose.DANGER);ControlStyles.apply(reactivateUserButton,ControlStyles.Purpose.SECONDARY);ControlStyles.apply(resetPasswordButton,ControlStyles.Purpose.SECONDARY);ControlStyles.apply(refreshUsersButton,ControlStyles.Purpose.GHOST);ControlStyles.apply(removeUserButton,ControlStyles.Purpose.DANGER);}
  private static String fxColorToDb(Color c){Color x=c==null?DEFAULT_STATUS_COLOR:c;return String.format("#%02X%02X%02X",byteOf(x.getRed()),byteOf(x.getGreen()),byteOf(x.getBlue()));} private static int byteOf(double v){return Math.max(0,Math.min(255,(int)Math.round(v*255)));} private static Color dbColorToFx(String v){try{return v!=null&&v.matches("(?i)^#[0-9a-f]{6}$")?Color.web(v):DEFAULT_STATUS_COLOR;}catch(RuntimeException e){return DEFAULT_STATUS_COLOR;}} private static String rootMessage(Throwable ex){return ex instanceof com.shale.core.validation.FieldValidationException invalid?invalid.getMessage():"User management operation could not be completed. Reopen the form to review your retained draft.";}
 
-    private void onAddUser() { showAddUserDialog().ifPresent(request -> {pendingCreate=request;mutate("Adding user…", "User added.", () -> {if(remote!=null)remote.create(request);else userDao.createUser(request);Platform.runLater(()->pendingCreate=null);});}); }
+    private void onAddUser() { showAddUserDialog().ifPresent(request -> {pendingCreate=request;mutate("Adding user…", "User added.", () -> {remote.create(request);Platform.runLater(()->pendingCreate=null);});}); }
 
 
 
-    private Optional<UserDao.UserCreateRequest> showAddUserDialog() {
-		Dialog<UserDao.UserCreateRequest> dialog = new Dialog<>();
+    private Optional<UserRecords.UserCreateRequest> showAddUserDialog() {
+		Dialog<UserRecords.UserCreateRequest> dialog = new Dialog<>();
 		dialog.setTitle("Add User");
 		AppDialogs.applySecondaryDialogShell(dialog, "Add User");
 		dialog.getDialogPane().getStyleClass().addAll("user-window", "user-create-window");
@@ -104,7 +103,7 @@ public final class UserManagementPane {
 			String duplicateMessage = validateAddUserEmail(email, emailValidation);
 			if (!duplicateMessage.isBlank())
 				throw new IllegalArgumentException(duplicateMessage);
-			return new UserDao.UserCreateRequest(
+			return new UserRecords.UserCreateRequest(
 					trim(firstName.getText()),
 					trim(lastName.getText()),
 					trim(email.getText()),
@@ -139,13 +138,13 @@ public final class UserManagementPane {
 		loadManagedUsersAsync(null);
 	}
 
-    private void onRemoveUserFromTenant() { UserManagementViewRow selected=selectedManagedUser();if(selected==null||userMutationRunning)return;if(AppDialogs.showConfirmation(null,"Remove from Tenant","Remove "+selected.name()+" from this tenant?","They will no longer be able to sign in. Historical records will be preserved.","Remove from Tenant",AppDialogs.DialogActionKind.DANGER))mutate("Removing user from tenant…","User removed from tenant.",()->{if(remote==null) userDao.removeUserFromTenant(selected.id(),selected.rowVer()); else remote.remove(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
+    private void onRemoveUserFromTenant() { UserManagementViewRow selected=selectedManagedUser();if(selected==null||userMutationRunning)return;if(AppDialogs.showConfirmation(null,"Remove from Tenant","Remove "+selected.name()+" from this tenant?","They will no longer be able to sign in. Historical records will be preserved.","Remove from Tenant",AppDialogs.DialogActionKind.DANGER))mutate("Removing user from tenant…","User removed from tenant.",()->{remote.remove(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
 
     private final Map<Integer,UserEdit> failedEditDrafts=new java.util.HashMap<>();
-    private UserDao.UserCreateRequest pendingCreate;
-    private record UserEdit(UserDao.UserUpdateRequest profile,Set<Integer> customRoleIds){}
-    private void onEditUser() { UserManagementViewRow selected=selectedManagedUser();if(selected==null||userMutationRunning)return;var baseline=List.copyOf(assignmentsByUser.getOrDefault(selected.id(),List.of()));showEditUserDialog(selected).ifPresent(request->{failedEditDrafts.put(selected.id(),request);mutate("Saving changes…","User updated.",()->{if(remote!=null) remote.edit(new EmployeeWorkspace.Edit(request.profile(),request.customRoleIds(),baseline));
-        else {userDao.updateManagedUser(request.profile());reconcileCustomRoles(selected.id(),request.customRoleIds());}Platform.runLater(()->failedEditDrafts.remove(selected.id()));});});}
+    private UserRecords.UserCreateRequest pendingCreate;
+    private record UserEdit(UserRecords.UserUpdateRequest profile,Set<Integer> customRoleIds){}
+    private void onEditUser() { UserManagementViewRow selected=selectedManagedUser();if(selected==null||userMutationRunning)return;var baseline=List.copyOf(assignmentsByUser.getOrDefault(selected.id(),List.of()));showEditUserDialog(selected).ifPresent(request->{failedEditDrafts.put(selected.id(),request);mutate("Saving changes…","User updated.",()->{ remote.edit(new EmployeeWorkspace.Edit(request.profile(),request.customRoleIds(),baseline));
+        Platform.runLater(()->failedEditDrafts.remove(selected.id()));});});}
 
     private Optional<UserEdit> showEditUserDialog(UserManagementViewRow row) {
 		Dialog<UserEdit> d = new Dialog<>();
@@ -221,7 +220,7 @@ public final class UserManagementPane {
 				roles.add(com.shale.core.semantics.RoleSemantics.ROLE_ADMIN);
 			if (attorney.isSelected())
 				roles.add(com.shale.core.semantics.RoleSemantics.ROLE_ATTORNEY);
-			return new UserEdit(new UserDao.UserUpdateRequest(row.id(), row.rowVer(), first.getText(), last.getText(), email.getText(), phoneCandidate.get(), initials.getText(), fxColorToDb(color
+			return new UserEdit(new UserRecords.UserUpdateRequest(row.id(), row.rowVer(), first.getText(), last.getText(), email.getText(), phoneCandidate.get(), initials.getText(), fxColorToDb(color
 					.getValue()), roles),Set.copyOf(selectedCustom));
 		});
 		return d.showAndWait();
@@ -233,9 +232,9 @@ public final class UserManagementPane {
 		loadManagedUsersAsync(null);
 	}
 
-    private void onDeactivateUser() { UserManagementViewRow selected=selectedManagedUser();if(selected!=null&&AppDialogs.showConfirmation(null,"Deactivate User","Deactivate this user?","This will disable their access while preserving historical records.","Deactivate",AppDialogs.DialogActionKind.DANGER))mutate("Deactivating user…","User deactivated.",()->{if(remote==null) userDao.deactivateUser(selected.id()); else remote.deactivate(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
+    private void onDeactivateUser() { UserManagementViewRow selected=selectedManagedUser();if(selected!=null&&AppDialogs.showConfirmation(null,"Deactivate User","Deactivate this user?","This will disable their access while preserving historical records.","Deactivate",AppDialogs.DialogActionKind.DANGER))mutate("Deactivating user…","User deactivated.",()->{remote.deactivate(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
 
-    private void onReactivateUser() { UserManagementViewRow selected=selectedManagedUser();if(selected!=null)mutate("Reactivating user…","User reactivated.",()->{if(remote==null) userDao.reactivateUser(selected.id()); else remote.reactivate(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
+    private void onReactivateUser() { UserManagementViewRow selected=selectedManagedUser();if(selected!=null)mutate("Reactivating user…","User reactivated.",()->{remote.reactivate(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()));});}
 
     private void onResetUserPassword() {
 		UserManagementViewRow selected = selectedManagedUser();
@@ -284,7 +283,7 @@ public final class UserManagementPane {
 						"Reset", AppDialogs.DialogActionKind.PRIMARY);
 				if (!confirmed)
 					return;
-				mutate("Resetting password…", "Password successfully updated.", () -> {if(remote==null) userDao.resetPassword(selected.id(), newPassword); else remote.reset(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()), newPassword);});
+				mutate("Resetting password…", "Password successfully updated.", () -> {remote.reset(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()), newPassword);});
 			});
 		} catch (RuntimeException ex) {
 			AppDialogs.showError(null, "Reset Password", rootMessage(ex));
@@ -354,7 +353,7 @@ public final class UserManagementPane {
 	}
 
     private void loadManagedUsersAsync(String successMessage) {
-		if ((remote == null && userDao == null) || userManagementTable == null)
+		if (userManagementTable == null)
 			return;
 		final int generation = ++userManagementLoadGeneration;
 		boolean includeInactive = showInactiveUsersCheck != null && showInactiveUsersCheck.isSelected();
@@ -364,12 +363,12 @@ public final class UserManagementPane {
 		settingsLoadExecutor.execute(() ->
 		{
 			try {
-				var bundle=remote==null?null:remote.managed(includeInactive);
-                List<UserServicePort.FirmWideRoleDefinition> loadedRoles=bundle!=null?bundle.roles():userService.listFirmWideRolesForAdministration(tenantId,actorUserId);
+				var bundle=remote.managed(includeInactive);
+                List<UserServicePort.FirmWideRoleDefinition> loadedRoles=bundle.roles();
 				List<UserManagementViewRow> rows = new ArrayList<>();
-				Map<Integer,List<UserServicePort.FirmWideRoleAssignment>> loadedAssignments=bundle!=null?bundle.assignments():userService.listTenantUserFirmWideRoleAssignments(tenantId,actorUserId,includeInactive);
+				Map<Integer,List<UserServicePort.FirmWideRoleAssignment>> loadedAssignments=bundle.assignments();
 				Set<Integer> effectiveIds=loadedRoles.stream().filter(r->r.active()&&!r.deleted()).map(UserServicePort.FirmWideRoleDefinition::id).collect(java.util.stream.Collectors.toSet());
-				for (UserDao.UserManagementRow row : bundle!=null?bundle.users():userDao.listUsersForManagement(includeInactive)){List<UserServicePort.FirmWideRoleAssignment> assignments=loadedAssignments.getOrDefault(row.id(),List.of());rows.add(new UserManagementViewRow(row,assignments.stream().filter(a->effectiveIds.contains(a.definitionId())).toList()));}
+				for (UserRecords.UserManagementRow row : bundle.users()){List<UserServicePort.FirmWideRoleAssignment> assignments=loadedAssignments.getOrDefault(row.id(),List.of());rows.add(new UserManagementViewRow(row,assignments.stream().filter(a->effectiveIds.contains(a.definitionId())).toList()));}
 				Platform.runLater(() ->
 				{
 					if (disposed.get() || generation != userManagementLoadGeneration)
@@ -437,11 +436,11 @@ public final class UserManagementPane {
 	}
 
     public static final class UserManagementViewRow {
-        private final UserDao.UserManagementRow row;
+        private final UserRecords.UserManagementRow row;
 
         private final List<UserServicePort.FirmWideRoleAssignment> assignments;
-        UserManagementViewRow(UserDao.UserManagementRow row) {this(row,List.of());}
-        UserManagementViewRow(UserDao.UserManagementRow row,List<UserServicePort.FirmWideRoleAssignment> assignments) {this.row = row;this.assignments=List.copyOf(assignments);}
+        UserManagementViewRow(UserRecords.UserManagementRow row) {this(row,List.of());}
+        UserManagementViewRow(UserRecords.UserManagementRow row,List<UserServicePort.FirmWideRoleAssignment> assignments) {this.row = row;this.assignments=List.copyOf(assignments);}
 
         public int getId() {
             return row.id();

@@ -24,7 +24,7 @@ final class CaseMaterialRequestCreateSaveContractTest {
         assertTrue(c.contains("assignee==null?null:assignee.id()"));
         assertTrue(c.contains("rf!=null&&rf.contact()?rf.entityId().intValue():null"));
         assertTrue(c.contains("rf!=null&&rf.organization()?rf.entityId().intValue():null"));
-        assertFalse(c.substring(c.indexOf("final class CaseMaterialRequestsTabController"), c.indexOf("final class CaseMaterialItemsTabController")).contains("MaterialRequestDao"));
+        assertFalse(c.substring(c.indexOf("final class CaseMaterialRequestsTabController"), c.indexOf("final class CaseMaterialItemsTabController")).contains("MaterialRequestRecords"));
     }
 
     @Test

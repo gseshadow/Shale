@@ -185,7 +185,7 @@ class AiControlsStartupDiagnosticTest {
                 candidate.getBeanFactory().registerSingleton("sessions", sessions);
                 candidate.getBeanFactory().registerSingleton("connections", connections);
                 if (exchange) candidate.addBeanFactoryPostProcessor(factory -> factory.registerSingleton("oauthCodeBootstrap",
-                        (com.shale.core.runtime.DbSessionProvider) () -> { throw new AssertionError("Diagnostic opened SQL"); }));
+                        (com.shale.data.runtime.DbSessionProvider) () -> { throw new AssertionError("Diagnostic opened SQL"); }));
             })) {
                 var expected = all(FALSE);
                 expected.put(OAUTH_COMPOSITION, TRUE);

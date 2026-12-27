@@ -1,7 +1,7 @@
 package com.shale.server.controller;
 
-import com.shale.data.dao.Directory;
-import com.shale.data.dao.SuggestionBounds;
+import com.shale.contracts.Directory;
+import com.shale.contracts.SuggestionBounds;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.IntStream;

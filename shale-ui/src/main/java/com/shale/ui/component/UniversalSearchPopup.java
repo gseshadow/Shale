@@ -1,5 +1,7 @@
 package com.shale.ui.component;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.services.LatestSearchRunner;
 import com.shale.ui.services.RecentSearchHistory;
 import com.shale.ui.services.RecentSearchHistory.Scope;
@@ -205,7 +207,7 @@ public final class UniversalSearchPopup implements AutoCloseable {
         } else {
             boolean deleted = includeDeleted.getAsBoolean();
             debounce.setOnFinished(event -> {
-                com.shale.data.dao.SearchPerformance.log(LOG, "typing_debounce", token, "all", 0,
+                com.shale.contracts.SearchPerformance.log(LOG, "typing_debounce", token, "all", 0,
                         com.shale.core.util.PerformanceLogging.elapsedMs(typed));
                 long afterDebounce = com.shale.core.util.PerformanceLogging.start();
                 runner.submit(token,
@@ -216,9 +218,9 @@ public final class UniversalSearchPopup implements AutoCloseable {
                         if (current(scope, session, query)) {
                             long render = com.shale.core.util.PerformanceLogging.start();
                             renderSuggestions(values, query, scope, session);
-                            com.shale.data.dao.SearchPerformance.log(LOG, "fx_render", token, "all", values.rows().size(),
+                            com.shale.contracts.SearchPerformance.log(LOG, "fx_render", token, "all", values.rows().size(),
                                     com.shale.core.util.PerformanceLogging.elapsedMs(render));
-                            com.shale.data.dao.SearchPerformance.log(LOG, "after_debounce", token, "all", values.rows().size(),
+                            com.shale.contracts.SearchPerformance.log(LOG, "after_debounce", token, "all", values.rows().size(),
                                     com.shale.core.util.PerformanceLogging.elapsedMs(afterDebounce));
                         }
                     },

@@ -12,7 +12,7 @@ class CalendarEventCardTooltipTest {
     void persistedEventTooltipIncludesTitleAndDetailsOnlyWhenPresent() throws Exception {
         String factory = Files.readString(Path.of("src/main/java/com/shale/ui/component/factory/CalendarEventCardFactory.java"));
         String feedItem = Files.readString(Path.of("../shale-core/src/main/java/com/shale/core/model/CalendarFeedItem.java"));
-        String feedDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CalendarFeedDao.java"));
+        String feedDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CalendarFeedRecords.java"));
 
         assertTrue(feedItem.contains("String details"), "Calendar feed items should carry persisted event details.");
         assertTrue(feedDao.contains("e.Description AS Details"), "Persisted calendar event details should flow from the feed query.");

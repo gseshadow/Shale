@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.util.*;
 
 /** Provisional identity only. Never initialize business work from a client claim or this object alone. */

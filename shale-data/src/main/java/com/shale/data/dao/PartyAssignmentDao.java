@@ -2,7 +2,7 @@ package com.shale.data.dao;
 
 import static com.shale.data.dao.EntityActionAuditEvent.Action.*;
 import static com.shale.data.dao.EntityActionAuditEvent.EntityType.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.PartyAssignments.*;
 import java.sql.*;
 import java.util.*;

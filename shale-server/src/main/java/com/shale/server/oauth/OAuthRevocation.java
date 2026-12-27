@@ -1,6 +1,6 @@
 package com.shale.server.oauth;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.security.ai.*;
 import com.shale.server.runtime.*;
 import jakarta.servlet.http.HttpServletRequest;

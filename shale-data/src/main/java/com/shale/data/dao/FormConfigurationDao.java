@@ -1,7 +1,7 @@
 package com.shale.data.dao;
 
 import com.shale.core.dto.FormConfigurationDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.FormConfigurationServicePort.*;
 import java.sql.*;
 import java.time.LocalDateTime;

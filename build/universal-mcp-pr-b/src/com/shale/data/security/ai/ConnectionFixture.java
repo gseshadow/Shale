@@ -3,7 +3,7 @@ import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
 import javax.sql.DataSource;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 public class ConnectionFixture extends AiCimdAuthorizationLocalSqlServerTest {
  public static ConnectionFixture CURRENT;
  public DataSource ds(String role){return source(role);}

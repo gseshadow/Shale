@@ -1,5 +1,7 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.data.dao.*;
 import com.shale.data.dao.EntityActionAuditEvent.*;
 import java.lang.reflect.Proxy;

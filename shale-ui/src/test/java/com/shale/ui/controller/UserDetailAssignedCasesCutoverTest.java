@@ -14,7 +14,7 @@ final class UserDetailAssignedCasesCutoverTest {
         assertTrue(service.contains("caseSummaryDao.listActiveAssignedForUserDetail(shaleClientId, userId, ASSIGNED_CASES_LIMIT)"));
         assertTrue(service.contains("private static CaseRow toCaseRow(CaseGridRow row)"));
         assertTrue(service.contains("row.dateOfIncident()"));
-        assertFalse(service.contains("CaseDao caseDao"));
+        assertFalse(service.contains("CaseRecords caseDao"));
     }
     @Test void controllerKeepsAsyncGenerationAndSelectedUserTenantStalenessGuards() throws Exception {
         String controller=read("src/main/java/com/shale/ui/controller/UserController.java");
@@ -27,6 +27,6 @@ final class UserDetailAssignedCasesCutoverTest {
     }
     @Test void productionCompositionInjectsCaseSummaryDao() throws Exception {
         String scene=read("src/main/java/com/shale/ui/navigation/SceneManager.java");
-        assertTrue(scene.contains("new UserDetailService(userDao, new CaseSummaryDao(dbSessionProvider), taskDao)"));
+        assertTrue(scene.contains("new UserDetailService(userDao, new CaseSummaryRecords(dbSessionProvider), taskDao)"));
     }
 }

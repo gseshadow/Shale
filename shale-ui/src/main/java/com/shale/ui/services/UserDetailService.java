@@ -1,22 +1,24 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import java.util.List;
 import java.util.Objects;
 
-import com.shale.data.dao.CaseDao.CaseRow;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.CaseSummaryDao.CaseGridRow;
-import com.shale.data.dao.TaskDao;
-import com.shale.data.dao.TaskDao.AssignedUserTaskRow;
-import com.shale.data.dao.EmployeeWorkspace;
-import com.shale.data.dao.UserDao;
-import com.shale.data.dao.UserDao.UserDetailRow;
-import com.shale.data.dao.UserDao.UserProfileUpdateRequest;
+import com.shale.contracts.CaseRecords.CaseRow;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.CaseSummaryRecords.CaseGridRow;
+import com.shale.contracts.TaskRecords;
+import com.shale.contracts.TaskRecords.AssignedUserTaskRow;
+import com.shale.contracts.EmployeeWorkspace;
+import com.shale.contracts.UserRecords;
+import com.shale.contracts.UserRecords.UserDetailRow;
+import com.shale.contracts.UserRecords.UserProfileUpdateRequest;
 import com.shale.core.semantics.RoleSemantics;
 import com.shale.core.service.UserServicePort;
 import com.shale.core.service.UserServicePort.FirmWideRoleAssignment;
 import com.shale.core.service.UserServicePort.FirmWideRoleDefinition;
-import com.shale.data.service.adapter.UserServiceAdapter;
+
 
 import java.util.ArrayList;
 import java.util.Set;
@@ -24,8 +26,8 @@ import com.shale.ui.util.PerfLog;
 
 public final class UserDetailService {
     private EmployeeWorkspace remote;
-    private List<TaskDao.TaskAssignedTaskUserRow> assignees=List.of();
-    public List<TaskDao.TaskAssignedTaskUserRow> taskAssignees(){return assignees;}
+    private List<TaskRecords.TaskAssignedTaskUserRow> assignees=List.of();
+    public List<TaskRecords.TaskAssignedTaskUserRow> taskAssignees(){return assignees;}
     public UserDetailService(EmployeeWorkspace remote){
         this.remote=Objects.requireNonNull(remote);
         userDao=null;
@@ -36,16 +38,12 @@ public final class UserDetailService {
 
 	private static final int ASSIGNED_CASES_LIMIT = Integer.MAX_VALUE;
 
-	private final UserDao userDao;
-	private final CaseSummaryDao caseSummaryDao;
-	private final TaskDao taskDao;
+	private final UserRecords userDao;
+	private final CaseSummaryRecords caseSummaryDao;
+	private final TaskRecords taskDao;
 	private final UserServicePort userService;
 
-	public UserDetailService(UserDao userDao, CaseSummaryDao caseSummaryDao, TaskDao taskDao) {
-		this(userDao, caseSummaryDao, taskDao, new UserServiceAdapter(userDao));
-	}
-
-	public UserDetailService(UserDao userDao, CaseSummaryDao caseSummaryDao, TaskDao taskDao, UserServicePort userService) {
+	public UserDetailService(UserRecords userDao, CaseSummaryRecords caseSummaryDao, TaskRecords taskDao, UserServicePort userService) {
 		this.userDao = Objects.requireNonNull(userDao, "userDao");
 		this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
 		this.taskDao = Objects.requireNonNull(taskDao, "taskDao");
@@ -104,7 +102,7 @@ public final class UserDetailService {
 		if (target.attorney()) roles.add(RoleSemantics.ROLE_ATTORNEY);
 		int roleId = "ADMIN".equals(definition.systemKey()) ? RoleSemantics.ROLE_ADMIN : RoleSemantics.ROLE_ATTORNEY;
 		if (enabled) roles.add(roleId); else roles.remove(roleId);
-		var request=new UserDao.UserUpdateRequest(target.id(), target.rowVer(), target.firstName(), target.lastName(), target.email(), target.phone(), target.initials(), target.color(), roles);
+		var request=new UserRecords.UserUpdateRequest(target.id(), target.rowVer(), target.firstName(), target.lastName(), target.email(), target.phone(), target.initials(), target.color(), roles);
         if(remote!=null)remote.flags(request);else userDao.updateManagedUser(request);
 	}
 

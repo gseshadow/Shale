@@ -1,13 +1,15 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import static com.shale.core.service.ContactServicePort.*;
 
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.logging.Logger;
-import com.shale.core.runtime.DbSessionProvider;
-import com.shale.data.validation.ContactValues;
+import com.shale.data.runtime.DbSessionProvider;
+import com.shale.contracts.ContactValues;
 
 /** Transactional Phase 1C definition and classification mutation store. */
 final class ContactMutationDao {

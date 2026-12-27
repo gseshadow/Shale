@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.AuthServicePort;
 import com.shale.core.service.ApplicationReleaseReadServicePort;
 import com.shale.core.service.ApplicationReleaseImportServicePort;

@@ -1,6 +1,8 @@
 package com.shale.ui.services;
 
-import com.shale.data.dao.AuditLogDao;
+import com.shale.contracts.*;
+
+import com.shale.contracts.AuditLogRecords;
 import com.shale.ui.state.AppState;
 
 import java.time.Duration;
@@ -29,11 +31,11 @@ public final class PhiReadAuditService {
             Map.entry("MaterialRequestFollowUp", 10),
             Map.entry("MaterialItem", 11));
 
-    private final AuditLogDao auditLogDao;
+    private final AuditLogRecords auditLogDao;
     private final AppState appState;
     private final ConcurrentHashMap<String, Instant> recentlyAudited = new ConcurrentHashMap<>();
 
-    public PhiReadAuditService(AuditLogDao auditLogDao, AppState appState) {
+    public PhiReadAuditService(AuditLogRecords auditLogDao, AppState appState) {
         this.auditLogDao = Objects.requireNonNull(auditLogDao, "auditLogDao");
         this.appState = Objects.requireNonNull(appState, "appState");
     }

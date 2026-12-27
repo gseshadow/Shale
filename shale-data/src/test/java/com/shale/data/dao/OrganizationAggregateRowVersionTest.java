@@ -78,7 +78,7 @@ final class OrganizationAggregateRowVersionTest {
     private static OrganizationFields fields(){return new OrganizationFields("Org",null,null,null,null,null,null,null,null,null,null,null);}
     private static UpdateOrganizationAggregateCommand command(UpdateDb db,OrganizationFields fields,List<StagedOrganizationTypeAssignment> assignments){return new UpdateOrganizationAggregateCommand(42,7,9,db.submittedOrganizationRowVer,fields,assignments);}
 
-    private static final class UpdateDb implements com.shale.core.runtime.DbSessionProvider {
+    private static final class UpdateDb implements com.shale.data.runtime.DbSessionProvider {
         final List<String> events=new ArrayList<>();final Map<Long,A> assignments=new LinkedHashMap<>();
 	        byte[] organizationRowVer=rv(3),submittedOrganizationRowVer=rv(3);int compatibilityType=12;String name="Org",phone,website;long nextId=3;int nextVersion=4;
 	        int organizationUpdates,openingTokenPredicates,committedAudits,structuredUpdates;boolean failPrimaryAudit;List<String> pendingAudits=new ArrayList<>();Snapshot snapshot;

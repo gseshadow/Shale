@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.service.ContactServicePort;
 import com.shale.core.service.ContactServicePort.ContactCardSummary;
 import com.shale.ui.component.ScrollableListRegion;
@@ -294,7 +296,7 @@ public final class ContactsController {
                         return;
                     }
                     loading = false;
-                    if(ex instanceof com.shale.data.dao.Directory.Changed && pageToLoad>0) {
+                    if(ex instanceof com.shale.contracts.Directory.Changed && pageToLoad>0) {
                         loadFirstPage();
                         return;
                     }

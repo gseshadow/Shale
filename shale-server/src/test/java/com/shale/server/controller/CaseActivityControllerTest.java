@@ -2,8 +2,8 @@ package com.shale.server.controller;
 
 import com.shale.core.dto.*;
 import com.shale.core.service.CaseServicePort.AddCaseNoteCommand;
-import com.shale.data.dao.CaseActivity;
-import com.shale.data.dao.Directory.Receipt;
+import com.shale.contracts.CaseActivity;
+import com.shale.contracts.Directory.Receipt;
 import com.shale.server.live.InvalidationPublisher;
 import com.shale.server.runtime.*;
 import java.time.*;

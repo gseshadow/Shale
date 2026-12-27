@@ -1,7 +1,11 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarEvent;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 import java.sql.*;
 import java.time.LocalDateTime;
@@ -9,8 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-public final class CalendarEventDao {
-    public record GlobalSearchCalendarEventRow(Integer calendarEventId, int shaleClientId, Integer caseId, String caseName, String title, String description, String location, LocalDateTime startsAt, LocalDateTime endsAt) { }
+public final class CalendarEventDao implements CalendarEventRecords {
+    
     private final DbSessionProvider db;
     private final EntityActionAuditDao audit = new EntityActionAuditDao();
 
@@ -173,12 +177,12 @@ public final class CalendarEventDao {
                   AND (e.Title LIKE ? OR e.Description LIKE ? OR c.Name LIKE ?)
                 ORDER BY e.StartsAt ASC, e.CalendarEventId ASC;
                 """;
-        try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(bounds == null ? sql : bounds.sql(sql, "Title", "CalendarEventId", List.of("Title", "Description", "CaseName"), List.of()))) {
+        try (Connection con = db.requireConnection(); PreparedStatement ps = con.prepareStatement(bounds == null ? sql : SuggestionSql.from(bounds).sql(sql, "Title", "CalendarEventId", List.of("Title", "Description", "CaseName"), List.of()))) {
             ps.setInt(1, shaleClientId);
             ps.setString(2, like);
             ps.setString(3, like);
             ps.setString(4, like);
-            if (bounds != null) bounds.bind(ps, 5, query, List.of("Title", "Description", "CaseName"), List.of());
+            if (bounds != null) SuggestionSql.from(bounds).bind(ps, 5, query, List.of("Title", "Description", "CaseName"), List.of());
             try (ResultSet rs = ps.executeQuery()) {
                 List<GlobalSearchCalendarEventRow> rows = new ArrayList<>();
                 while (rs.next()) {

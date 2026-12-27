@@ -25,7 +25,7 @@ class TeamCardPresentationTest {
 
     private static final Path CARDS_CSS = Path.of("src/main/resources/css/foundation/cards.css");
     private static final Path TEAM_CONTROLLER = Path.of("src/main/java/com/shale/ui/controller/TeamController.java");
-    private static final Path USER_DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/UserDao.java");
+    private static final Path USER_DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/UserRecords.java");
 
     @Test
     void teamRouteUsesTheDirectoryRowsAuthoritativePersistedColor() throws Exception {

@@ -5,7 +5,7 @@ import com.shale.data.config.InstallationVerificationBudget;
 import com.shale.server.mcp.CimdCaseConnections;
 
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.config.AiJdbcUrl;
 import com.shale.data.runtime.RuntimeSessionService;
 import com.shale.data.security.ai.AiOAuthExchangeStore;

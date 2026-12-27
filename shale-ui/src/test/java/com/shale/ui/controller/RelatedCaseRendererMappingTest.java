@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,7 +10,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 
 import com.shale.core.dto.CaseSummaryProjection;
-import com.shale.data.dao.CaseSummaryDao.RelatedCaseRow;
+import com.shale.contracts.CaseSummaryRecords.RelatedCaseRow;
 import org.junit.jupiter.api.Test;
 
 final class RelatedCaseRendererMappingTest {

@@ -20,28 +20,28 @@ public final class IntegrationCaseReadService implements IntegrationCaseReader {
     private static final java.util.concurrent.Semaphore PROCESS_READS=new java.util.concurrent.Semaphore(5);
     private final DataSource runtime;
     private final DataSource auditRuntime;
-    private final CaseServicePort cases;
+    private final com.shale.data.service.JdbcCaseServicePort cases;
     private final Encoder encoder;
     private final boolean enabled;
     private final IntegrationAccessAudit audit=new IntegrationAccessAudit();
 
-    public IntegrationCaseReadService(DataSource runtime, CaseServicePort cases) {
+    public IntegrationCaseReadService(DataSource runtime, com.shale.data.service.JdbcCaseServicePort cases) {
         this(runtime,cases,false);
     }
-    public IntegrationCaseReadService(DataSource runtime, CaseServicePort cases, boolean enabled) {
+    public IntegrationCaseReadService(DataSource runtime, com.shale.data.service.JdbcCaseServicePort cases, boolean enabled) {
         this(runtime,cases,new MinimizedCaseEncoder(),enabled);
     }
     /** Failure accounting has its existing independent short budget after request expiry/cancellation. */
-    public IntegrationCaseReadService(DataSource runtime,DataSource auditRuntime,CaseServicePort cases,boolean enabled) {
+    public IntegrationCaseReadService(DataSource runtime,DataSource auditRuntime,com.shale.data.service.JdbcCaseServicePort cases,boolean enabled) {
         this(runtime,auditRuntime,cases,new MinimizedCaseEncoder(),enabled);
     }
-    IntegrationCaseReadService(DataSource runtime, CaseServicePort cases, Encoder encoder) {
+    IntegrationCaseReadService(DataSource runtime, com.shale.data.service.JdbcCaseServicePort cases, Encoder encoder) {
         this(runtime,cases,encoder,false);
     }
-    IntegrationCaseReadService(DataSource runtime, CaseServicePort cases, Encoder encoder, boolean enabled) {
+    IntegrationCaseReadService(DataSource runtime, com.shale.data.service.JdbcCaseServicePort cases, Encoder encoder, boolean enabled) {
         this(runtime,runtime,cases,encoder,enabled);
     }
-    private IntegrationCaseReadService(DataSource runtime,DataSource auditRuntime,CaseServicePort cases,Encoder encoder,boolean enabled) {
+    private IntegrationCaseReadService(DataSource runtime,DataSource auditRuntime,com.shale.data.service.JdbcCaseServicePort cases,Encoder encoder,boolean enabled) {
         this.runtime=Objects.requireNonNull(runtime); this.cases=Objects.requireNonNull(cases);
         this.auditRuntime=Objects.requireNonNull(auditRuntime);
         this.encoder=Objects.requireNonNull(encoder); this.enabled=enabled;

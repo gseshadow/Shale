@@ -1,7 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
 import static org.junit.jupiter.api.Assertions.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -17,7 +19,7 @@ class SuggestionBoundsTest {
     @Test void pageOffsetsAreBoundedAndRetainStableTieBreak() {
         assertThrows(IllegalArgumentException.class, () -> new SuggestionBounds(5,null,-1));
         assertThrows(IllegalArgumentException.class, () -> new SuggestionBounds(5,null,Integer.MAX_VALUE));
-        var sql=new SuggestionBounds(5,null,4).sql("SELECT Name,Id FROM t ORDER BY Id",
+        var sql=SuggestionSql.from(new SuggestionBounds(5,null,4)).sql("SELECT Name,Id FROM t ORDER BY Id",
                 "Name","Id",java.util.List.of("Name"),java.util.List.of());
         assertTrue(sql.endsWith("Id OFFSET 4 ROWS FETCH NEXT ? ROWS ONLY"));
     }
@@ -60,12 +62,12 @@ class SuggestionBoundsTest {
         var bounds = new SuggestionBounds(1, 42L);
         var texts = List.of("Name", "Email");
         var phones = List.of("Phone");
-        String sql = bounds.sql("SELECT Id, Name, Email, Phone FROM dbo.Contacts WHERE ShaleClientId=? ORDER BY Name, Id",
+        String sql = SuggestionSql.from(bounds).sql("SELECT Id, Name, Email, Phone FROM dbo.Contacts WHERE ShaleClientId=? ORDER BY Name, Id",
                 "Name", "Id", texts, phones);
         var statement = new Statement(sql);
         PreparedStatement ps = statement.proxy();
         ps.setInt(1, 7);
-        bounds.bind(ps, 2, " A%_[23] ", texts, phones);
+        SuggestionSql.from(bounds).bind(ps, 2, " A%_[23] ", texts, phones);
         assertTrue(sql.contains("WHERE Id = ? ORDER BY"));
         assertFalse(sql.contains("A%_"), "User text must never be interpolated into SQL");
         assertEquals(42L, statement.parameters.get(2));

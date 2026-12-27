@@ -1,7 +1,9 @@
 package com.shale.ui.controller.support;
 
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.*;
+
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.OrganizationRows;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.util.ControlStyles;
 import com.shale.ui.util.WindowSizingUtil;
@@ -61,11 +63,11 @@ public final class PartyAddWorkflowDialog {
 	}
 
 	public static PartyEntitySelection showEntityChooser(Window owner,
-			List<CaseDao.SelectableContactRow> contacts,
-			List<CaseDao.SelectableOrganizationRow> organizations,
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes) {
+			List<CaseRecords.SelectableContactRow> contacts,
+			List<CaseRecords.SelectableOrganizationRow> organizations,
+			List<OrganizationRows.OrganizationTypeRow> organizationTypes) {
 		AddPartyDraft draft = show(owner,
-				List.of(new CaseDao.PartyRoleRow(1L, "Party", "party")),
+				List.of(new CaseRecords.PartyRoleRow(1L, "Party", "party")),
 				contacts == null ? List.of() : contacts,
 				organizations == null ? List.of() : organizations,
 				organizationTypes == null ? List.of() : organizationTypes,
@@ -80,25 +82,25 @@ public final class PartyAddWorkflowDialog {
 	}
 
 	public static AddPartyDraft show(Window owner,
-			List<CaseDao.PartyRoleRow> partyRoles,
-			List<CaseDao.SelectableContactRow> contacts,
-			List<CaseDao.SelectableOrganizationRow> organizations,
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes,
+			List<CaseRecords.PartyRoleRow> partyRoles,
+			List<CaseRecords.SelectableContactRow> contacts,
+			List<CaseRecords.SelectableOrganizationRow> organizations,
+			List<OrganizationRows.OrganizationTypeRow> organizationTypes,
 			List<PartySideOption> sideOptions) {
 		return show(owner, partyRoles, contacts, organizations, organizationTypes, sideOptions, "Add Party", "Add Party");
 	}
 
 	private static AddPartyDraft show(Window owner,
-			List<CaseDao.PartyRoleRow> partyRoles,
-			List<CaseDao.SelectableContactRow> contacts,
-			List<CaseDao.SelectableOrganizationRow> organizations,
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes,
+			List<CaseRecords.PartyRoleRow> partyRoles,
+			List<CaseRecords.SelectableContactRow> contacts,
+			List<CaseRecords.SelectableOrganizationRow> organizations,
+			List<OrganizationRows.OrganizationTypeRow> organizationTypes,
 			List<PartySideOption> sideOptions,
 			String dialogTitle,
 			String commitButtonText) {
 		Long defaultPartyRoleId = partyRoles.stream()
 				.filter(r -> "party".equalsIgnoreCase(safeText(r.systemKey()).trim()))
-				.map(CaseDao.PartyRoleRow::id)
+				.map(CaseRecords.PartyRoleRow::id)
 				.findFirst()
 				.orElse(partyRoles.isEmpty() ? null : partyRoles.get(0).id());
 
@@ -169,13 +171,13 @@ public final class PartyAddWorkflowDialog {
 		createLastNameField.setAccessibleText("Contact last name");
 		TextField createOrganizationNameField = new TextField();
 		createOrganizationNameField.setAccessibleText("Organization name");
-		ChoiceBox<OrganizationDao.OrganizationTypeRow> createOrganizationTypeChoice = new ChoiceBox<>();
+		ChoiceBox<OrganizationRows.OrganizationTypeRow> createOrganizationTypeChoice = new ChoiceBox<>();
 		createOrganizationTypeChoice.setAccessibleText("Organization type, required");
 		createOrganizationTypeChoice.getItems().setAll(organizationTypes);
 		applyToolbarSelectClasses(createOrganizationTypeChoice);
 		createOrganizationTypeChoice.setConverter(new javafx.util.StringConverter<>() {
-			@Override public String toString(OrganizationDao.OrganizationTypeRow object) { return object == null ? "" : safeText(object.name()); }
-			@Override public OrganizationDao.OrganizationTypeRow fromString(String string) { return null; }
+			@Override public String toString(OrganizationRows.OrganizationTypeRow object) { return object == null ? "" : safeText(object.name()); }
+			@Override public OrganizationRows.OrganizationTypeRow fromString(String string) { return null; }
 		});
 		if (!organizationTypes.isEmpty()) {
 			createOrganizationTypeChoice.setValue(organizationTypes.get(0));
@@ -254,7 +256,7 @@ public final class PartyAddWorkflowDialog {
 			String query = safeText(searchField.getText()).toLowerCase(Locale.ROOT);
 			List<PartyEntityOption> options = new java.util.ArrayList<>();
 			if ("organization".equals(state.entityType)) {
-				for (CaseDao.SelectableOrganizationRow org : organizations) {
+				for (CaseRecords.SelectableOrganizationRow org : organizations) {
 					String name = safeText(org.name());
 					if (name.isBlank()) name = "Organization #" + org.id();
 					String type = safeText(org.organizationTypeName());
@@ -262,7 +264,7 @@ public final class PartyAddWorkflowDialog {
 					options.add(new PartyEntityOption("organization", Long.valueOf(org.id()), label));
 				}
 			} else {
-				for (CaseDao.SelectableContactRow contact : contacts) {
+				for (CaseRecords.SelectableContactRow contact : contacts) {
 					String name = safeText(contact.displayName());
 					if (name.isBlank()) name = "Contact #" + contact.id();
 					String secondary = safeText(contact.email());
@@ -299,7 +301,7 @@ public final class PartyAddWorkflowDialog {
 			state.createContactFirstName = createFirstNameField.getText();
 			state.createContactLastName = createLastNameField.getText();
 			state.createOrganizationName = createOrganizationNameField.getText();
-			OrganizationDao.OrganizationTypeRow orgType = createOrganizationTypeChoice.getValue();
+			OrganizationRows.OrganizationTypeRow orgType = createOrganizationTypeChoice.getValue();
 			state.createOrganizationTypeId = orgType == null ? null : orgType.organizationTypeId();
 			state.selectedEntity = existingList.getSelectionModel().getSelectedItem();
 		};

@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.util.Objects;
 
 /** Durable cross-instance admission; a separate explicit execute-only endpoint capability. */

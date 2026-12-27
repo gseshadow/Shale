@@ -1,7 +1,7 @@
 import com.shale.core.service.PartyAssignments.*;
 import com.shale.data.config.ParticipantReadiness;
 import com.shale.data.dao.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.sql.*;
 import java.util.*;
 

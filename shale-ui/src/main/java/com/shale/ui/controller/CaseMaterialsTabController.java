@@ -1,14 +1,16 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.service.MaterialItemServicePort;
 import com.shale.core.service.MaterialItemServicePort.*;
 import com.shale.core.service.MaterialRequestServicePort;
 import com.shale.core.service.CaseServicePort;
-import com.shale.data.dao.MaterialWorkspace;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.MaterialWorkspace;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.OrganizationRows;
 import com.shale.ui.component.ColorCodedComboBox;
 import com.shale.ui.component.UserSelectionField;
 import com.shale.ui.component.dialog.AppDialogs;
@@ -56,9 +58,9 @@ final class CaseMaterialRequestsTabController {
     private static final double NEW_REQUEST_WIDTH=560, NEW_REQUEST_HEIGHT=640, NEW_REQUEST_MIN_WIDTH=500, NEW_REQUEST_MIN_HEIGHT=420;
     static final double REQUEST_DETAIL_WIDTH=1080, REQUEST_DETAIL_HEIGHT=700, REQUEST_DETAIL_MIN_WIDTH=900, REQUEST_DETAIL_MIN_HEIGHT=520;
     private static final Insets REQUEST_LIST_INSETS = new Insets(8);
-    private MaterialRequestCardFactory requestCardFactory = new MaterialRequestCardFactory(this::openDetail); private MaterialRequestServicePort svc; private CaseServicePort caseService; private CaseTaskService caseTaskService; private AppState state; private CaseDao caseDao; private ContactDao contactDao; private OrganizationDao organizationDao; private Supplier<Long> caseId; private Supplier<Window> owner; private VBox root,list; private Label title,status; private TextField search; private CheckBox showDeleted; private Button manageRequestFieldsButton; private RequestListData currentData=new RequestListData(List.of(),List.of(),List.of(),List.of()); private boolean loaded;
+    private MaterialRequestCardFactory requestCardFactory = new MaterialRequestCardFactory(this::openDetail); private MaterialRequestServicePort svc; private CaseServicePort caseService; private CaseTaskService caseTaskService; private AppState state; private CaseRecords caseDao; private ContactRecords contactDao; private OrganizationRows organizationDao; private Supplier<Long> caseId; private Supplier<Window> owner; private VBox root,list; private Label title,status; private TextField search; private CheckBox showDeleted; private Button manageRequestFieldsButton; private RequestListData currentData=new RequestListData(List.of(),List.of(),List.of(),List.of()); private boolean loaded;
     private Consumer<Integer> onOpenContact, onOpenOrganization, onOpenUser; private final AtomicBoolean savingRequest=new AtomicBoolean();
-    void init(MaterialRequestServicePort s, AppState a, Supplier<Long> c, Supplier<Window> o){init(s,null,null,a,null,null,null,c,o);} void init(MaterialRequestServicePort s, CaseTaskService tasks, AppState a, Supplier<Long> c, Supplier<Window> o){init(s,tasks,null,a,null,null,null,c,o);} void init(MaterialRequestServicePort s, CaseTaskService tasks, CaseServicePort cases, AppState a, CaseDao cd, ContactDao ctd, OrganizationDao od, Supplier<Long> c, Supplier<Window> o){svc=s;caseTaskService=tasks;caseService=cases;state=a;caseDao=cd;contactDao=ctd;organizationDao=od;caseId=c;owner=o; rebuildRequestCardFactory();refreshManagementAction();}
+    void init(MaterialRequestServicePort s, AppState a, Supplier<Long> c, Supplier<Window> o){init(s,null,null,a,null,null,null,c,o);} void init(MaterialRequestServicePort s, CaseTaskService tasks, AppState a, Supplier<Long> c, Supplier<Window> o){init(s,tasks,null,a,null,null,null,c,o);} void init(MaterialRequestServicePort s, CaseTaskService tasks, CaseServicePort cases, AppState a, CaseRecords cd, ContactRecords ctd, OrganizationRows od, Supplier<Long> c, Supplier<Window> o){svc=s;caseTaskService=tasks;caseService=cases;state=a;caseDao=cd;contactDao=ctd;organizationDao=od;caseId=c;owner=o; rebuildRequestCardFactory();refreshManagementAction();}
     void setEntityNavigation(Consumer<Integer> contact, Consumer<Integer> organization, Consumer<Integer> user){onOpenContact=contact;onOpenOrganization=organization;onOpenUser=user;rebuildRequestCardFactory();}
     private void rebuildRequestCardFactory(){requestCardFactory=new MaterialRequestCardFactory(this::openDetail,onOpenContact,onOpenOrganization,onOpenUser);}
     Node view(){ if(root!=null)return root; list=new VBox(10); list.setPadding(REQUEST_LIST_INSETS); title=title("Material Requests"); status=muted("Loading material requests…");
@@ -238,7 +240,7 @@ final class CaseMaterialRequestsTabController {
                 person?trim(r.contactFirstName()):null,person?trim(r.contactLastName()):null,
                 person?null:r.organizationTypeId(),person?null:trim(r.organizationName())));
         }
-        int tenant=tenant(); if("contact".equalsIgnoreCase(r.entityType())){if(contactDao==null)throw new IllegalStateException("Contact creation is unavailable."); return Long.valueOf(contactDao.createContact(new ContactDao.CreateContactRequest(tenant,null,null,trim(r.contactFirstName()),trim(r.contactLastName()),null,null,null,null,null,false,false)));} if(organizationDao==null)throw new IllegalStateException("Organization creation is unavailable."); return Long.valueOf(organizationDao.create(new OrganizationDao.OrganizationCreateRequest(tenant,r.organizationTypeId(),trim(r.organizationName()),null,null,null,null,null,null,null,null,null,null,null)));}
+        int tenant=tenant(); if("contact".equalsIgnoreCase(r.entityType())){if(contactDao==null)throw new IllegalStateException("Contact creation is unavailable."); return Long.valueOf(contactDao.createContact(new ContactRecords.CreateContactRequest(tenant,null,null,trim(r.contactFirstName()),trim(r.contactLastName()),null,null,null,null,null,false,false)));} if(organizationDao==null)throw new IllegalStateException("Organization creation is unavailable."); return Long.valueOf(organizationDao.create(new OrganizationRows.OrganizationCreateRequest(tenant,r.organizationTypeId(),trim(r.organizationName()),null,null,null,null,null,null,null,null,null,null,null)));}
     private static String createdRequestedFromLabel(RequestedFromWorkflowDialog.Selection r,Long id){ if("contact".equalsIgnoreCase(r.entityType())){String n=nvl((trim(r.contactFirstName())+" "+trim(r.contactLastName())).trim(),null); return n==null?"Contact #"+id:n;} return nvl(trim(r.organizationName()),"Organization #"+id); }
     static UserSelectionField<CaseTaskService.AssignableUserOption> materialUser(Window owner){
         return new UserSelectionField<CaseTaskService.AssignableUserOption>(

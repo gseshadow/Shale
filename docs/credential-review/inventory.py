@@ -5,11 +5,16 @@ from pathlib import Path
 
 out = Path(__file__).parent
 edges, back, source = defaultdict(set), defaultdict(set), {}
+# Keep direct calls visible even if a forbidden target reappears.
+# Only virtual dispatch to implementations absent from the client is excluded.
+client_edges = defaultdict(set)
 for line in sys.stdin:
     kind, a, b = line.rstrip('\n\r').split('\t')
     if kind == 'M':
         source[a] = b
     else:
+        if kind != 'I' or not b.startswith(('com.shale.data.', 'com.shale.server.')):
+            client_edges[a].add(b)
         edges[a].add(b)
         back[b].add(a)
 
@@ -56,7 +61,7 @@ for p in sorted(Path('.').glob('shale-*/src/main/**/*.fxml')):
         fx[c] = {'initialize', *re.findall(r'="#(\w+)"', s)}
 roots = {n for n in source if short(n) in ('MainApp#start', 'ShaleLauncher#main')
          or n.partition('#')[2].split('(')[0] in fx.get(n.partition('#')[0], ())}
-desktop = walk(roots, {k:v for k,v in edges.items() if 'MaterialItemServicePort#' not in k})
+desktop = walk(roots, client_edges)
 api = {}
 for n, loc in source.items():
     if loc.startswith('shale-server/') and 'Controller.java:' in loc:
@@ -116,6 +121,6 @@ for n in sorted(source):
 write('inventory','scope layer feature source method mechanism intent authorization transaction size desktop_path route API_path gap',rows)
 assert len(api) == len(set(api.values())) == 308, "Reconcile mapping changes"
 assert not any(n.startswith('com.shale.data.auth.AuthService#login(') for n in desktop)
-assert any('CaseDao#createIntake' in n for n in desktop)
+assert not any(n.startswith('com.shale.data.') for n in desktop)
 assert not any('MaterialItemDao#' in n for n in desktop)
 print(len(roots),len(api),len(rows))

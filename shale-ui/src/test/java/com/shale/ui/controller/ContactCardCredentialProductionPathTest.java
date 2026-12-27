@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Files;
@@ -10,12 +12,12 @@ import com.shale.ui.component.factory.ContactCardFactory;
 import com.shale.ui.testutil.JavaFxTestSupport;
 import javafx.scene.control.Label;
 import com.shale.core.dto.CasePartyDto;
-import com.shale.data.dao.ContactDao;
+import com.shale.contracts.ContactRecords;
 import org.junit.jupiter.api.Test;
 
 class ContactCardCredentialProductionPathTest {
     @Test void directoryQueryUsesEffectiveHistoricalCredentialResolution() throws Exception {
-        String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactDao.java"));
+        String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactRecords.java"));
         String method = dao.substring(dao.indexOf("public PagedResult<ContactCardSummaryRow> findDirectoryContactsPage"),
                 dao.indexOf("public long countDirectoryContacts", dao.indexOf("public PagedResult<ContactCardSummaryRow> findDirectoryContactsPage")));
         assertTrue(method.contains("OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"), "the directory page query must remain bounded");
@@ -64,7 +66,7 @@ class ContactCardCredentialProductionPathTest {
     }
 
     @Test void directoryAndCaseOverviewProductionCardsRenderTheSameEffectiveName() throws Exception {
-        String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
+        String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseRecords.java"));
         String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
                 caseDao.indexOf("private void insertCasePartyWithValidation"));
         assertTrue(parties.contains("ContactCredentials"));
@@ -95,15 +97,15 @@ class ContactCardCredentialProductionPathTest {
     }
 
 	@Test void searchAndCasePartyLoadingUseOneBoundedClassificationEnrichmentPerResultSet() throws Exception {
-		String contactDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactDao.java"));
+		String contactDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactRecords.java"));
 		String search = contactDao.substring(contactDao.indexOf("public List<DirectoryContactRow> searchContacts"),
 				contactDao.indexOf("public DirectoryContactRow findDirectoryContactById"));
 		assertTrue(search.contains("withCardClassifications(con, shaleClientId, selected)"));
 		assertFalse(search.contains("findClassificationProfile"), "search must not load a full profile per card");
-		String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
+		String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseRecords.java"));
 		String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
 				caseDao.indexOf("private void insertCasePartyWithValidation"));
-		assertEquals(1, count(parties, "ContactDao.loadCardClassifications("),
+		assertEquals(1, count(parties, "ContactRecords.loadCardClassifications("),
 				"the complete Case party set must use one classification query");
 		assertTrue(parties.contains("distinct().toList()"));
 	}
@@ -113,10 +115,10 @@ class ContactCardCredentialProductionPathTest {
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.CONTACT_TYPE, 1, "Expert", "#112233", 0),
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.SPECIALTY, 2, "Life Care Planning", "#445566", 0),
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.CREDENTIAL, 3, "BSN", "#778899", 0));
-		var searchRow = new ContactDao.DirectoryContactRow(7, "Mary", "Sussex",
+		var searchRow = new ContactRecords.DirectoryContactRow(7, "Mary", "Sussex",
 				"Mary Sussex BSN, CNLCP, RN-BC, MBA", "mary@example.test", "(206) 730-4489",
 				List.of("BSN", "CNLCP", "RN-BC", "MBA"), values.stream().map(value ->
-						new ContactDao.ClassificationPresentationRow(value.category(), value.definitionId(), value.label(), value.color(), value.displayOrder())).toList());
+						new ContactRecords.ClassificationPresentationRow(value.category(), value.definitionId(), value.label(), value.color(), value.displayOrder())).toList());
 		var party = new CasePartyDto(8, 9, 7L, null, 4, "Party", "party", "represented", true, "",
 				null, null, "contact", searchRow.displayName(), searchRow.email(), searchRow.phone(),
 				searchRow.credentialAbbreviations(), values);

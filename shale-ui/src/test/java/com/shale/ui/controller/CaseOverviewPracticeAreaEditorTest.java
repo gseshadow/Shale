@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Optional;
@@ -7,7 +9,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.component.PracticeAreaSelector;
 import com.shale.ui.component.UserSelectionField;
 import com.shale.ui.component.factory.PracticeAreaCardFactory;
@@ -21,8 +23,8 @@ import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
 
 class CaseOverviewPracticeAreaEditorTest {
-    private static final CaseDao.PracticeAreaRow CURRENT = new CaseDao.PracticeAreaRow(1, "Current", "#ffffff", null);
-    private static final CaseDao.PracticeAreaRow NEXT = new CaseDao.PracticeAreaRow(2, "Next", "#123456", null);
+    private static final CaseRecords.PracticeAreaRow CURRENT = new CaseRecords.PracticeAreaRow(1, "Current", "#ffffff", null);
+    private static final CaseRecords.PracticeAreaRow NEXT = new CaseRecords.PracticeAreaRow(2, "Next", "#123456", null);
     @BeforeAll static void startToolkit() { JavaFxTestSupport.ensureToolkitStarted(); }
 
     @Test void changeStagesTypedValueAndOuterCancelDiscardsIt() {
@@ -44,7 +46,7 @@ class CaseOverviewPracticeAreaEditorTest {
             Platform.runLater(() -> {
                 DialogPane outer = pane(".practice-area-edit-dialog");
                 @SuppressWarnings("unchecked")
-                var field = (UserSelectionField<CaseDao.PracticeAreaRow>) outer.lookup(".user-selection-field");
+                var field = (UserSelectionField<CaseRecords.PracticeAreaRow>) outer.lookup(".user-selection-field");
                 field.setSelectedUser(NEXT);
                 Button manage = (Button) outer.lookup("#managePracticeAreasButton");
                 assertNotNull(manage, "Management belongs inside the field editor");
@@ -68,7 +70,7 @@ class CaseOverviewPracticeAreaEditorTest {
         Platform.runLater(() -> {
             DialogPane outer = pane(".practice-area-edit-dialog");
             @SuppressWarnings("unchecked")
-            var field = (UserSelectionField<CaseDao.PracticeAreaRow>) outer.lookup(".user-selection-field");
+            var field = (UserSelectionField<CaseRecords.PracticeAreaRow>) outer.lookup(".user-selection-field");
             assertSame(CURRENT, field.getSelectedUser());
             Button manage = (Button) outer.lookup("#managePracticeAreasButton");
             assertNotNull(manage);
@@ -92,12 +94,12 @@ class CaseOverviewPracticeAreaEditorTest {
         });
     }
 
-    private static Optional<CaseDao.PracticeAreaRow> openEditor() throws Exception {
+    private static Optional<CaseRecords.PracticeAreaRow> openEditor() throws Exception {
         return openEditor(false);
     }
 
     @SuppressWarnings("unchecked")
-    private static Optional<CaseDao.PracticeAreaRow> openEditor(boolean administrator) throws Exception {
+    private static Optional<CaseRecords.PracticeAreaRow> openEditor(boolean administrator) throws Exception {
         var controller = new CaseController();
         var state = new com.shale.ui.state.AppState();
         state.setAdmin(administrator); state.setShaleClientId(7); state.setUserId(11);
@@ -108,18 +110,18 @@ class CaseOverviewPracticeAreaEditorTest {
         set(controller, "practiceAreaManagementLauncher",
                 new PracticeAreaManagementLauncher(service, task -> { Thread worker = new Thread(task); worker.setDaemon(true); worker.start(); }));
         var cards = new PracticeAreaCardFactory(ignored -> { });
-        Function<CaseDao.PracticeAreaRow, Node> renderer = value -> cards.create(
+        Function<CaseRecords.PracticeAreaRow, Node> renderer = value -> cards.create(
                 new PracticeAreaCardModel(value.id(), value.name(), value.color()), PracticeAreaCardFactory.Variant.MINI);
         var options = List.of(CURRENT, NEXT);
-        BiFunction<Window, UserSelectionField<CaseDao.PracticeAreaRow>, Optional<CaseDao.PracticeAreaRow>> picker =
+        BiFunction<Window, UserSelectionField<CaseRecords.PracticeAreaRow>, Optional<CaseRecords.PracticeAreaRow>> picker =
                 (owner, field) -> PracticeAreaSelector.showPicker(owner, options, field.getSelectedUser(),
-                        CaseDao.PracticeAreaRow::id, CaseDao.PracticeAreaRow::name, CaseDao.PracticeAreaRow::color);
+                        CaseRecords.PracticeAreaRow::id, CaseRecords.PracticeAreaRow::name, CaseRecords.PracticeAreaRow::color);
         var method = CaseController.class.getDeclaredMethod("showCardChoiceFieldDialog", String.class,
                 String.class, Object.class, List.class, Function.class, Function.class, boolean.class,
                 Runnable.class, Button.class, BiFunction.class);
         method.setAccessible(true);
-        return (Optional<CaseDao.PracticeAreaRow>) method.invoke(controller, "Edit Practice Area", "Practice Area",
-                CURRENT, options, (Function<CaseDao.PracticeAreaRow, Integer>) CaseDao.PracticeAreaRow::id,
+        return (Optional<CaseRecords.PracticeAreaRow>) method.invoke(controller, "Edit Practice Area", "Practice Area",
+                CURRENT, options, (Function<CaseRecords.PracticeAreaRow, Integer>) CaseRecords.PracticeAreaRow::id,
                 renderer, false, null, null, picker);
     }
 

@@ -1,7 +1,9 @@
 package com.shale.ui.util;
 
+import com.shale.contracts.*;
+
 import java.awt.Desktop;
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

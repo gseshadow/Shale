@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -98,8 +100,8 @@ final class SettingsControllerLifecycleTest {
         assertTrue(source.contains("\"Add User\""));
         assertTrue(source.contains("tenantId") && source.contains("actorUserId"));
         assertTrue(containsCode(addHandler, "userDao.createUser(request)"));
-        assertTrue(containsCode(addDialog, "new UserDao.UserCreateRequest("));
-        assertTrue(Arrays.stream(com.shale.data.dao.UserDao.UserCreateRequest.class.getRecordComponents())
+        assertTrue(containsCode(addDialog, "new UserRecords.UserCreateRequest("));
+        assertTrue(Arrays.stream(com.shale.contracts.UserRecords.UserCreateRequest.class.getRecordComponents())
                 .noneMatch(component -> component.getName().equalsIgnoreCase("shaleClientId")),
                 "The request type itself must make a client-controlled tenant ID impossible.");
         assertTrue(!containsCode(addDialog, "ShaleClientId"),

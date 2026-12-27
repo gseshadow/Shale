@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,8 +14,8 @@ import java.util.function.Consumer;
 import javafx.animation.PauseTransition;
 import javafx.util.Duration;
 
-import com.shale.data.dao.OrganizationDao.DirectoryOrganizationRow;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.OrganizationRows.DirectoryOrganizationRow;
+import com.shale.contracts.OrganizationRows;
 import com.shale.ui.component.ScrollableListRegion;
 import com.shale.ui.component.ShaleFilterMenu;
 import com.shale.ui.component.factory.OrganizationCardFactory;
@@ -62,7 +64,7 @@ public final class OrganizationsController {
 
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
-	private com.shale.data.dao.Directory.OrganizationRecords organizationDao;
+	private com.shale.contracts.Directory.OrganizationRecords organizationDao;
 	private OrganizationCardFactory organizationCardFactory;
 	private Consumer<Integer> onOpenOrganization;
 	private SceneManager sceneManager;
@@ -80,14 +82,14 @@ public final class OrganizationsController {
 	private PauseTransition searchDebounce;
 	private long pageLoadStartedNanos;
 	private final Set<Integer> selectedTypeIds=new LinkedHashSet<>();
-	private List<OrganizationDao.OrganizationTypeDefinitionRow> typeOptions=List.of();
-	private OrganizationDao.OrganizationSearchCriteria activeCriteria;
-	private OrganizationDao.OrganizationLifecycleMode lifecycleMode=OrganizationDao.OrganizationLifecycleMode.ACTIVE_ONLY;
+	private List<OrganizationRows.OrganizationTypeDefinitionRow> typeOptions=List.of();
+	private OrganizationRows.OrganizationSearchCriteria activeCriteria;
+	private OrganizationRows.OrganizationLifecycleMode lifecycleMode=OrganizationRows.OrganizationLifecycleMode.ACTIVE_ONLY;
 	private boolean restoreInProgress;
 	private long totalResults;
 
 	private final List<DirectoryOrganizationRow> loaded = new ArrayList<>();
-	private Map<Integer,OrganizationDao.OrganizationCardPresentation> cardPresentations=Map.of();
+	private Map<Integer,OrganizationRows.OrganizationCardPresentation> cardPresentations=Map.of();
 
 	private final ExecutorService dbExec = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "organizations-loader");
@@ -95,7 +97,7 @@ public final class OrganizationsController {
 		return t;
 	});
 
-	public void init(AppState appState, UiRuntimeBridge runtimeBridge, com.shale.data.dao.Directory.OrganizationRecords organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
+	public void init(AppState appState, UiRuntimeBridge runtimeBridge, com.shale.contracts.Directory.OrganizationRecords organizationDao, Consumer<Integer> onOpenOrganization, SceneManager sceneManager) {
 		this.appState = appState;
 		this.runtimeBridge = runtimeBridge;
 		this.organizationDao = organizationDao;
@@ -226,7 +228,7 @@ public final class OrganizationsController {
 		latestRequestedQuery = normalizedQuery();
 		loadGeneration++;
 		Integer tenant=appState==null?null:appState.getShaleClientId();
-		if(tenant!=null&&tenant>0)activeCriteria=new OrganizationDao.OrganizationSearchCriteria(tenant,latestRequestedQuery,List.copyOf(selectedTypeIds),OrganizationDao.DirectorySort.NAME,organizationSort!=null&&organizationSort.getSelectionModel().getSelectedIndex()==1?OrganizationDao.SortDirection.DESC:OrganizationDao.SortDirection.ASC,lifecycleMode,0,pageSize);
+		if(tenant!=null&&tenant>0)activeCriteria=new OrganizationRows.OrganizationSearchCriteria(tenant,latestRequestedQuery,List.copyOf(selectedTypeIds),OrganizationRows.DirectorySort.NAME,organizationSort!=null&&organizationSort.getSelectionModel().getSelectedIndex()==1?OrganizationRows.SortDirection.DESC:OrganizationRows.SortDirection.ASC,lifecycleMode,0,pageSize);
 		currentPage = 0;
 		loading = false;
 		hasMore = true;
@@ -258,7 +260,7 @@ public final class OrganizationsController {
 		final int pageToLoad = currentPage;
 		final int generationAtSubmit = loadGeneration;
 		final String search = normalizedQuery();
-		final OrganizationDao.OrganizationSearchCriteria criteria=activeCriteria==null?null:new OrganizationDao.OrganizationSearchCriteria(activeCriteria.shaleClientId(),activeCriteria.searchText(),activeCriteria.organizationTypeIds(),activeCriteria.sortField(),activeCriteria.sortDirection(),activeCriteria.lifecycleMode(),pageToLoad*pageSize,pageSize);
+		final OrganizationRows.OrganizationSearchCriteria criteria=activeCriteria==null?null:new OrganizationRows.OrganizationSearchCriteria(activeCriteria.shaleClientId(),activeCriteria.searchText(),activeCriteria.organizationTypeIds(),activeCriteria.sortField(),activeCriteria.sortDirection(),activeCriteria.lifecycleMode(),pageToLoad*pageSize,pageSize);
 		latestRequestedQuery = search;
 		final long queryStarted = PerfLog.start();
 		if (pageToLoad == 0) { pageLoadStartedNanos = queryStarted; }
@@ -282,9 +284,9 @@ public final class OrganizationsController {
 				}
 				long daoStarted = PerfLog.start();
 				PerfLog.log("organizations.search.dao", "start", "generation=" + generationAtSubmit + " page=" + pageToLoad + " queryLength=" + search.length() + " fullDetailHydration=false");
-				OrganizationDao.PagedResult<DirectoryOrganizationRow> page = criteria==null?organizationDao.findDirectoryPage(pageToLoad,pageSize,search):organizationDao.findDirectoryPage(criteria);
+				OrganizationRows.PagedResult<DirectoryOrganizationRow> page = criteria==null?organizationDao.findDirectoryPage(pageToLoad,pageSize,search):organizationDao.findDirectoryPage(criteria);
 				Integer tenantId=appState==null?null:appState.getShaleClientId();
-				Map<Integer,OrganizationDao.OrganizationCardPresentation> pagePresentation=tenantId==null?Map.of():organizationDao.findCardPresentations(tenantId,page.items().stream().map(DirectoryOrganizationRow::id).toList());
+				Map<Integer,OrganizationRows.OrganizationCardPresentation> pagePresentation=tenantId==null?Map.of():organizationDao.findCardPresentations(tenantId,page.items().stream().map(DirectoryOrganizationRow::id).toList());
 				PerfLog.logDone("organizations.search.dao", "generation=" + generationAtSubmit + " page=" + pageToLoad + " rows=" + page.items().size() + " total=" + page.total() + " fullDetailHydration=false", daoStarted);
 
 				Platform.runLater(() -> { if(directoryDisposed)return;
@@ -324,7 +326,7 @@ public final class OrganizationsController {
 						return;
 					}
 					loading = false;
-                    if(ex instanceof com.shale.data.dao.Directory.Changed && pageToLoad>0) {
+                    if(ex instanceof com.shale.contracts.Directory.Changed && pageToLoad>0) {
                         loadFirstPage();
                         return;
                     }
@@ -373,7 +375,7 @@ public final class OrganizationsController {
 		return card;
 	}
 
-	@FXML private void toggleRemovedOrganizations(){if(appState==null||!appState.isAdmin())return;lifecycleMode=lifecycleMode==OrganizationDao.OrganizationLifecycleMode.ACTIVE_ONLY?OrganizationDao.OrganizationLifecycleMode.REMOVED_ONLY:OrganizationDao.OrganizationLifecycleMode.ACTIVE_ONLY;showRemovedOrganizationsButton.setText(lifecycleMode==OrganizationDao.OrganizationLifecycleMode.REMOVED_ONLY?"Showing removed":"Show removed");loadFirstPage();}
+	@FXML private void toggleRemovedOrganizations(){if(appState==null||!appState.isAdmin())return;lifecycleMode=lifecycleMode==OrganizationRows.OrganizationLifecycleMode.ACTIVE_ONLY?OrganizationRows.OrganizationLifecycleMode.REMOVED_ONLY:OrganizationRows.OrganizationLifecycleMode.ACTIVE_ONLY;showRemovedOrganizationsButton.setText(lifecycleMode==OrganizationRows.OrganizationLifecycleMode.REMOVED_ONLY?"Showing removed":"Show removed");loadFirstPage();}
 	private void confirmAndRestore(DirectoryOrganizationRow org){
 		if(restoreInProgress||appState==null||!appState.isAdmin()||org==null||!org.deleted()||org.rowVer()==null)return;
 		javafx.stage.Window owner=showRemovedOrganizationsButton==null||showRemovedOrganizationsButton.getScene()==null?null:showRemovedOrganizationsButton.getScene().getWindow();

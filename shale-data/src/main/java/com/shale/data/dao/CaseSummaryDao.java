@@ -1,5 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
 import com.shale.core.dto.MinimizedCaseOverview;
 import com.shale.core.dto.MinimizedCasePage;
 import com.shale.core.service.CaseReadException;
@@ -22,92 +26,49 @@ import com.shale.core.dto.CaseStatusReportRowDto;
 import com.shale.core.dto.ReportCaseDetailRowDto;
 import com.shale.core.dto.SelectedCaseDateOccurrenceDto;
 import com.shale.core.model.CaseDatePresentationPurpose;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.semantics.RoleSemantics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** The authoritative SQL boundary for shared, tenant-scoped Case summaries. */
-public final class CaseSummaryDao {
+public final class CaseSummaryDao implements CaseSummaryRecords {
 	private static final Logger LOG = LoggerFactory.getLogger(CaseSummaryDao.class);
-	public enum DeletedState { ACTIVE, DELETED, ALL }
-	public enum Order { NAME_ASC, UPDATED_DESC }
+	
+	
 	/** Closed allow-list shared by the Cases UI and this SQL boundary. */
-	public enum GridOrder {
-		INTAKE_NEWEST, INTAKE_OLDEST, STATUTE_SOONEST, STATUTE_LATEST,
-		CASE_NAME_ASC, CASE_NAME_DESC, RESPONSIBLE_ATTORNEY_ASC,
-		RESPONSIBLE_ATTORNEY_DESC, CASE_STATUS_ASC, CASE_STATUS_DESC
-	}
-	public enum GridStatusMode { UNRESTRICTED, SELECTED, NO_STATUS }
+	
+	
 
 	/** Consumer-specific, PHI-bearing shape. It is deliberately not part of CaseSummaryProjection. */
-	public record CaseGridRow(CaseSummaryProjection summary, LocalDate intakeDate,
-			LocalDate statuteOfLimitationsDate, LocalDate dateOfIncident, LocalDate tortClaimsNoticeDeadline,
-			String practiceAreaColor, Boolean nonEngagementLetterSent, String clientName,
-			String opposingPartiesName, String latestCaseUpdate, String description) { }
+	
 
-	public record GridPage(List<CaseGridRow> items, int page, int pageSize, long total) { }
+	
 	private static final int EXPORT_BATCH_SIZE = 500;
 
 	/** Assigned-Case board enrichment; sensitive card fields remain outside the shared projection. */
-	public record CaseBoardRow(CaseSummaryProjection summary, LocalDate intakeDate,
-			LocalDate statuteOfLimitationsDate, LocalDate tortClaimsNoticeDeadline,
-			String practiceAreaColor, Boolean nonEngagementLetterSent) { }
+	
 
 	/** Desktop global-search shape; only fields consumed by its existing compact Case card. */
-	public record SearchCaseRow(CaseSummaryProjection summary, LocalDate intakeDate,
-			LocalDate statuteOfLimitationsDate, LocalDate tortClaimsNoticeDeadline,
-			String practiceAreaColor, Boolean nonEngagementLetterSent) { }
+	
 
 	/** Server/web Case-search shape, kept separate from the PHI-minimized shared summary. */
-	public record ServerCaseRow(CaseSummaryProjection summary, LocalDate intakeDate, LocalDate injuryDate,
-			LocalDate statuteDate, LocalDate tortDate, String practiceAreaColor, String description,
-			Integer callerContactId, String callerName, Integer clientContactId, String clientName,
-			Integer opposingCounselContactId, String opposingCounselName) { }
+	
 
 	/** Calendar selector/card data; Calendar event identity and scheduling stay outside this row. */
-	public record CalendarCaseRow(CaseSummaryProjection summary, Boolean nonEngagementLetterSent) {
-		public CalendarCaseRow { Objects.requireNonNull(summary, "summary"); }
-	}
+	
 
 	/** PHI-bearing dates needed only by the bounded desktop Case document composition. */
-	public record DocumentCaseRow(CaseSummaryProjection summary, LocalDate dateOfInjury,
-			LocalDate statuteOfLimitations) {
-		public DocumentCaseRow { Objects.requireNonNull(summary, "summary"); }
-	}
+	
 
 	/** Case-party relationship metadata composed with the authoritative Case summary. */
-	public record RelatedCaseRow(long relationshipId, int partyRoleId, CaseSummaryProjection summary,
-			LocalDate intakeDate, LocalDate statuteOfLimitationsDate, LocalDate tortClaimsNoticeDeadline,
-			String practiceAreaColor, Boolean nonEngagementLetterSent, String partyRoleName,
-			String side, boolean primary, String notes) {
-		public RelatedCaseRow { Objects.requireNonNull(summary, "summary"); }
-	}
+	
 
 	/** Deleted-search card data plus the concurrency token consumed by the lifecycle restore command. */
-	public record DeletedCaseRow(CaseSummaryProjection summary, LocalDate intakeDate,
-			LocalDate statuteOfLimitationsDate, LocalDate tortClaimsNoticeDeadline,
-			String practiceAreaColor, Boolean nonEngagementLetterSent, byte[] rowVer) {
-		public DeletedCaseRow {
-			Objects.requireNonNull(summary, "summary");
-			if (rowVer == null || rowVer.length == 0) throw new IllegalArgumentException("rowVer is required");
-			rowVer = rowVer.clone();
-		}
-		@Override public byte[] rowVer() { return rowVer.clone(); }
-	}
+	
 
 	/** PHI-bearing detail used only by the desktop Case-status report. */
-	public record ReportCaseRow(CaseSummaryProjection summary, LocalDate intakeDate,
-			LocalDate deniedDate, LocalDate closedDate, LocalDate dateOfInjury, String description,
-			LocalDate statuteOfLimitations, LocalDate tortNoticeDeadline) {
-		public ReportCaseRow { Objects.requireNonNull(summary, "summary"); }
-
-		public ReportCaseDetailRowDto toDetailRow() {
-			return new ReportCaseDetailRowDto(Math.toIntExact(summary.caseId()), summary.caseName(), summary.createdAt(),
-					intakeDate, deniedDate, closedDate, dateOfInjury, description, statuteOfLimitations,
-					tortNoticeDeadline, summary.updatedAt(), summary.responsibleAttorneyName());
-		}
-	}
+	
 
 	private final DbSessionProvider db;
 
@@ -491,13 +452,13 @@ public final class CaseSummaryDao {
 				WHERE c.ShaleClientId=? AND ISNULL(c.IsDeleted,0)=0 AND LOWER(COALESCE(c.Name,'')) LIKE ?
 				ORDER BY c.Name ASC,c.Id ASC
 				""".formatted(statusApplySql());
-			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : bounds.sql(sql, "Name", "Id", List.of("Name"), List.of()))) {
+			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : SuggestionSql.from(bounds).sql(sql, "Name", "Id", List.of("Name"), List.of()))) {
 				ps.setInt(1, RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY);
 				ps.setInt(2, RoleSemantics.ROLE_LEGAL_ASSISTANT);
 				ps.setInt(3, requestedTenantId);
 				ps.setString(4, "%" + escapeLike(normalized) + "%");
 				List<SearchCaseRow> rows = new ArrayList<>();
-				if (bounds != null) bounds.bind(ps, 5, query, List.of("Name"), List.of());
+				if (bounds != null) SuggestionSql.from(bounds).bind(ps, 5, query, List.of("Name"), List.of());
 				try (ResultSet rs=ps.executeQuery()) { while (rs.next()) rows.add(new SearchCaseRow(
 						mapGridSummary(rs), localDate(rs,"IntakeDate"), localDate(rs,"StatuteDate"),
 						localDate(rs,"TortDate"), rs.getString("PracticeAreaColor"),
@@ -784,13 +745,13 @@ public final class CaseSummaryDao {
 				WHERE c.ShaleClientId=? AND c.IsDeleted = 1 AND LOWER(COALESCE(c.Name,'')) LIKE ?
 				ORDER BY c.Name ASC,c.Id ASC
 				""".formatted(statusApplySql());
-			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : bounds.sql(sql, "Name", "Id", List.of("Name"), List.of()))) {
+			try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : SuggestionSql.from(bounds).sql(sql, "Name", "Id", List.of("Name"), List.of()))) {
 				ps.setInt(1, RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY);
 				ps.setInt(2, RoleSemantics.ROLE_LEGAL_ASSISTANT);
 				ps.setInt(3, requestedTenantId);
 				ps.setString(4, "%" + escapeLike(normalized) + "%");
 				List<DeletedCaseRow> rows = new ArrayList<>();
-				if (bounds != null) bounds.bind(ps, 5, query, List.of("Name"), List.of());
+				if (bounds != null) SuggestionSql.from(bounds).bind(ps, 5, query, List.of("Name"), List.of());
 				try (ResultSet rs=ps.executeQuery()) { while (rs.next()) rows.add(new DeletedCaseRow(
 						mapGridSummary(rs), localDate(rs,"IntakeDate"), localDate(rs,"StatuteDate"),
 						localDate(rs,"TortDate"), rs.getString("PracticeAreaColor"),

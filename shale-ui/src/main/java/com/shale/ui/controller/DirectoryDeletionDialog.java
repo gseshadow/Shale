@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
-import com.shale.data.dao.DirectoryDeletion;
+import com.shale.contracts.*;
+
+import com.shale.contracts.DirectoryConflict;
 import java.util.function.Consumer;
 import javafx.scene.control.*;
 import javafx.stage.Window;
 
 final class DirectoryDeletionDialog {
-    static void show(Window owner, DirectoryDeletion.Linked failure, Integer tenant, Integer actor,
+    static void show(Window owner, DirectoryConflict.Linked failure, Integer tenant, Integer actor,
                      Consumer<Integer> openCase) {
         var dialog = new Alert(Alert.AlertType.INFORMATION);
         if (owner != null) dialog.initOwner(owner);

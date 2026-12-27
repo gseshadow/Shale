@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Field;
@@ -7,7 +9,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.shale.data.dao.UserDao;
+import com.shale.contracts.UserRecords;
 import com.shale.ui.component.CommittedChangeTracker;
 import com.shale.ui.component.UserCard;
 import com.shale.ui.testutil.JavaFxTestSupport;
@@ -163,18 +165,18 @@ final class UserManagementTablePresentationTest {
     }
 
     private static UserManagementPane pane() {
-        UserDao dao = new UserDao(() -> { throw new AssertionError("presentation tests must not load users"); });
-        return new UserManagementPane(dao, Runnable::run, new CommittedChangeTracker(), 7, 11);
+        UserRecords dao = NoAccess.port(UserRecords.class);
+        return new UserManagementPane(NoAccess.employees(), Runnable::run, new CommittedChangeTracker(), 7, 11);
     }
 
     private static UserManagementPane.UserManagementViewRow row(int id, String name, String email,
             boolean admin, boolean attorney) {
-        return new UserManagementPane.UserManagementViewRow(new UserDao.UserManagementRow(id, name, "User", name,
+        return new UserManagementPane.UserManagementViewRow(new UserRecords.UserManagementRow(id, name, "User", name,
                 email, "", "#336699", "AU", attorney, admin, false, false, new byte[] { 1 }));
     }
 
     private static UserManagementPane.UserManagementViewRow inactiveRow(int id) {
-        return new UserManagementPane.UserManagementViewRow(new UserDao.UserManagementRow(id, "Inactive", "User",
+        return new UserManagementPane.UserManagementViewRow(new UserRecords.UserManagementRow(id, "Inactive", "User",
                 "Inactive User", "inactive@example.test", "", "#336699", "IU", false, false, true, false,
                 new byte[] { 1 }));
     }

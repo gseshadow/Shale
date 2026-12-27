@@ -1,16 +1,18 @@
 package com.shale.ui.component.dialog;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import com.shale.core.dto.*;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 
 class CaseTeamEditorStateTest {
-    private static CaseDao.UserRow user(int id,String name){return new CaseDao.UserRow(id,name,null);}
+    private static CaseRecords.UserRow user(int id,String name){return new CaseRecords.UserRow(id,name,null);}
     private static CaseTeamRoleDefinitionDto def(int id,String key,String name,int order,boolean active,boolean deleted){return new CaseTeamRoleDefinitionDto(id,null,key,null,name,null,"#336699",order,active,deleted,key!=null,false,null,null,null,null,null,null,null);}
     private static CaseTeamMemberRoleDto assigned(long id,CaseTeamRoleDefinitionDto d){return new CaseTeamMemberRoleDto(id,d.id(),d.systemKey(),d.name(),d.active(),d.deleted(),false,null,null,new byte[]{1});}
-    private static CaseTeamMembershipDto member(long id,CaseDao.UserRow u,CaseTeamMemberRoleDto...roles){return new CaseTeamMembershipDto(id,90,u.id(),u.displayName(),null,false,new byte[]{1},List.of(roles));}
+    private static CaseTeamMembershipDto member(long id,CaseRecords.UserRow u,CaseTeamMemberRoleDto...roles){return new CaseTeamMembershipDto(id,90,u.id(),u.displayName(),null,false,new byte[]{1},List.of(roles));}
 
     @Test void eligibleUsersAppearSortedBeforeTypingAndFilterByNameOrInitials(){var zoe=user(3,"Zoe Young");var amy=user(1,"Amy Jaramillo");var brian=user(2,"Brian Downing");var s=new CaseTeamEditorState(List.of(zoe,brian,amy),List.of(member(7,amy)),List.of());assertEquals(List.of(brian,zoe),s.search(""),"empty search must browse all eligible users in display-name order");assertEquals(List.of(brian),s.search("down"),"typing must filter the visible candidates by display name");assertEquals(List.of(brian),s.search("bd"),"initials must identify the same stable user candidate");assertTrue(s.search("missing").isEmpty(),"unmatched filters must support the visible filtered-empty state");}
     @Test void searchSelectionStagesRolelessMemberAndExcludesItUntilRemoved(){var amy=user(1,"Amy Jaramillo");var brian=user(2,"Brian Downing");var s=new CaseTeamEditorState(List.of(amy,brian),List.of(member(7,amy)),List.of());assertEquals(List.of(brian),s.search("Brian"));var staged=s.addMember(brian);assertTrue(staged.roleIds().isEmpty(),"new membership must be roleless");assertTrue(s.search("").isEmpty(),"staged members cannot be offered twice");s.removeMember(brian.id());assertEquals(List.of(brian),s.search(""),"removed staged member must immediately return to results");}

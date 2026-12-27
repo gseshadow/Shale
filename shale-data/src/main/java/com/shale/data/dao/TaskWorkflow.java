@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -22,24 +24,11 @@ import com.shale.core.model.TaskDueDatePolicy;
 /**
  * Shared task rules, assignment notifications and timeline generation.
  */
-public class TaskWorkflow {
-    @FunctionalInterface
-    public interface Publisher {
-        void publishEntityUpdated(String type, long id, int tenant, int actor, String patch);
-    }
-    public enum MyTasksSortOption {
-        DEFAULT,
-        DUE_DATE_ASC,
-        DUE_DATE_DESC
-    }
+public class TaskWorkflow implements TaskOperations {
+    
+    
 
-    public enum CaseTasksSortOption {
-        DEFAULT,
-        DUE_DATE_ASC,
-        DUE_DATE_DESC,
-        PRIORITY_ASC,
-        PRIORITY_DESC
-    }
+    
 
     private final TaskDao taskDao;
     private final UserDao userDao;
@@ -886,72 +875,16 @@ public class TaskWorkflow {
         return normalized.isBlank() ? null : normalized;
     }
 
-    public record CreateTaskRequest(
-            int shaleClientId,
-            long caseId,
-            String title,
-            String description,
-            java.time.LocalDateTime dueAt,
-            Integer priorityId,
-            List<Integer> assignedUserIds,
-            int createdByUserId) {
-    }
+    
 
-    public record AssignableUserOption(
-            int id,
-            String displayName,
-            String color) {
-    }
+    
 
-    public record AssignedTaskUserOption(
-            int userId,
-            String displayName,
-            String color) {
-    }
-    public record TaskAssignedUsersByTask(
-            long taskId,
-            int userId,
-            String displayName,
-            String color) {
-    }
+    
+    
 
-    public record UpdateTaskRequest(
-            long taskId,
-            int shaleClientId,
-            String title,
-            String description,
-            java.time.LocalDateTime dueAt,
-            Integer statusId,
-            Integer priorityId,
-            boolean completed,
-            int changedByUserId) {
-    }
+    
 
-    public record TaskActivityItem(
-            long id,
-            long taskId,
-            int caseId,
-            int shaleClientId,
-            String taskTitle,
-            String eventType,
-            Integer actorUserId,
-            String actorDisplayName,
-            String title,
-            String body,
-            LocalDateTime occurredAt) {
-    }
+    
 
-    public record TaskNoteItem(
-            long id,
-            long taskId,
-            int caseId,
-            int shaleClientId,
-            int userId,
-            String userDisplayName,
-            String userColor,
-            String body,
-            LocalDateTime createdAt,
-            LocalDateTime updatedAt,
-            boolean isDeleted) {
-    }
+    
 }

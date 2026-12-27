@@ -1,7 +1,9 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.data.dao.*;
-import com.shale.data.dao.Reporting.*;
+import com.shale.contracts.Reporting.*;
 import java.util.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MaterialRequestCardArchitectureTest {
     private static final Path CONTROLLER = Path.of("src/main/java/com/shale/ui/controller/CaseMaterialsTabController.java");
     private static final Path FACTORY = Path.of("src/main/java/com/shale/ui/component/factory/MaterialRequestCardFactory.java");
-    private static final Path DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java");
+    private static final Path DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/MaterialRequestRecords.java");
 
     @Test
     void repositoryHasExactlyOneCanonicalMaterialRequestCardFactoryAndRequestsTabUsesIt() throws Exception {
@@ -33,7 +33,7 @@ class MaterialRequestCardArchitectureTest {
         String factory = Files.readString(FACTORY);
         assertTrue(dao.contains("mt.Color AS MaterialTypeColor"));
         assertTrue(dao.contains("WHERE mr.ShaleClientId=? AND mr.CaseId=? AND (?=1 OR mr.IsDeleted=0)"));
-        assertFalse(factory.contains("MaterialRequestDao"));
+        assertFalse(factory.contains("MaterialRequestRecords"));
         assertFalse(factory.contains("MaterialRequestService"));
         assertFalse(factory.contains("createMaterialRequest"));
         assertFalse(factory.contains("updateMaterialRequest"));

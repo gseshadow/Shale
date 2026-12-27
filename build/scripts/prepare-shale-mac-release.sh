@@ -127,6 +127,8 @@ version = sys.argv[2]
 child_poms = [
     root / "shale-core" / "pom.xml",
     root / "shale-data" / "pom.xml",
+    root / "shale-contracts" / "pom.xml",
+    root / "shale-integration-tests" / "pom.xml",
     root / "shale-ui" / "pom.xml",
     root / "shale-desktop" / "pom.xml",
     root / "shale-updater" / "pom.xml",
@@ -152,6 +154,8 @@ grep -n "<version>$VERSION</version>" "$ROOT/pom.xml" >/dev/null
 for pom in \
   "$ROOT/shale-core/pom.xml" \
   "$ROOT/shale-data/pom.xml" \
+  "$ROOT/shale-contracts/pom.xml" \
+  "$ROOT/shale-integration-tests/pom.xml" \
   "$ROOT/shale-ui/pom.xml" \
   "$ROOT/shale-desktop/pom.xml" \
   "$ROOT/shale-updater/pom.xml" \
