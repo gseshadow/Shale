@@ -1,0 +1,313 @@
+module,referenced class,consumers (outer classes)
+core,java.sql.Connection,com.shale.core.runtime.DbSessionProvider | com.shale.core.service.CaseServicePort
+core,java.sql.SQLException,com.shale.core.service.CaseServicePort
+desktop,com.shale.data.dao.CalendarFeedDao,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CalendarFeedDao$CalendarTaskCardRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CalendarWorkspace,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CalendarWorkspace$Delete,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CalendarWorkspace$Event,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CalendarWorkspace$Range,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity$Authors,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity$Filter,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity$Page,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity$Remote,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseActivity$Timeline,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao$IntakeDuplicateCase,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao$SelectableContactRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao$SelectableOrganizationRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao$StatusRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseDao$UserRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Cards,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$DateEdit,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Dates,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Defaults,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Delete,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Detail,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Edit,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Match,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Note,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Number,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Query,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Submit,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Summary,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseManagement$Total,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseProfile,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseProfile$Confirmation,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseProfile$Edit,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.CaseProfile$Part,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.CaseProfile$Section,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.CaseProfile$TaskPage,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.CaseSummaryDao,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseSummaryDao$CalendarCaseRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseSummaryDao$CaseBoardRow,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.CaseSummaryDao$CaseGridRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.CaseSummaryDao$GridPage,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$AreasPage,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Change,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Contacts,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Mappings,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Notifications,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Order,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Organizations,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$StatusesPage,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Word,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ConfigurationWorkspace$Words,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ContactDao,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ContactDao$ContactDetailRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ContactDao$CreateContactRequest,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ContactDao$DirectoryContactRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.DashboardSnapshot,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.DashboardSnapshot$Page,com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.Directory,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Affiliation,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Changed,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Contacts,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Cursor,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Definitions,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Entry,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Firm,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Links,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Matches,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Options,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$OrganizationEdit,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$OrganizationRecords,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Organizations,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Person,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Query,com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Receipt,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Related,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Remove,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Revision,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$SharedLinks,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Directory$Types,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Assignments,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Cases,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Creation,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Definitions,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Edit,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Managed,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Reset,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Tasks,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Team,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.EmployeeWorkspace$Version,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.MaterialWorkspace,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.MaterialWorkspace$Choices,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.MaterialWorkspace$Source,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$DirectoryOrganizationRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$DirectorySort,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$OrganizationCardPresentation,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$OrganizationSearchCriteria,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$OrganizationTypeDefinitionRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$PagedResult,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.OrganizationDao$SortDirection,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ParticipantView,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ParticipantView$Definitions,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ParticipantView$Lookup,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.ParticipantView$Remote,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Reporting,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Reporting$Filters,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Reporting$History,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Reporting$ReportQuery,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.Reporting$ReportResult,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.RolePermission,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.RolePermission$Change,com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.RolePermission$Settings,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.SuggestionDao,com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.SuggestionDao$Category,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.SuggestionDao$Result,com.shale.desktop.session.ApiSession | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.SuggestionDao$Row,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.TaskEditor,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.TaskEditor$Command,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.TaskEditor$Operation,com.shale.desktop.ApiDesktop
+desktop,com.shale.data.dao.TaskEditor$Result,com.shale.desktop.ApiDesktop | com.shale.desktop.session.ApiSession
+desktop,com.shale.data.dao.TaskWorkflow,com.shale.desktop.ApiDesktop | com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.TaskWorkflow$AssignableUserOption,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.TaskWorkflow$AssignedTaskUserOption,com.shale.desktop.ApiDesktop
+desktop,com.shale.data.dao.TaskWorkflow$TaskActivityItem,com.shale.desktop.ApiDesktop
+desktop,com.shale.data.dao.TaskWorkflow$TaskNoteItem,com.shale.desktop.ApiDesktop
+desktop,com.shale.data.dao.UserDao,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.UserDao$DirectoryUserRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.UserDao$UserCreateRequest,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.UserDao$UserDetailRow,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.UserDao$UserProfileUpdateRequest,com.shale.desktop.session.DirectoryClient
+desktop,com.shale.data.dao.UserDao$UserUpdateRequest,com.shale.desktop.session.DirectoryClient
+ui,com.shale.data.dao.ApplicationReleaseReadDao,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.AuditLogDao,com.shale.ui.controller.AuditLogViewerController | com.shale.ui.navigation.SceneManager | com.shale.ui.services.PhiReadAuditService
+ui,com.shale.data.dao.AuditLogDao$AuditLogEntryRow,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.CalendarEventDao,com.shale.ui.controller.SearchController | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CalendarService | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.CalendarEventDao$GlobalSearchCalendarEventRow,com.shale.ui.controller.SearchController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.CalendarEventTypeDao,com.shale.ui.navigation.SceneManager | com.shale.ui.services.CalendarService
+ui,com.shale.data.dao.CalendarFeedDao,com.shale.ui.controller.CalendarController | com.shale.ui.controller.CaseController | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CalendarService
+ui,com.shale.data.dao.CalendarFeedDao$CalendarTaskCardRow,com.shale.ui.controller.CalendarController
+ui,com.shale.data.dao.CalendarWorkspace,com.shale.ui.controller.CalendarController | com.shale.ui.controller.CaseController | com.shale.ui.controller.UserController | com.shale.ui.services.CalendarService
+ui,com.shale.data.dao.CalendarWorkspace$Range,com.shale.ui.services.CalendarService
+ui,com.shale.data.dao.CaseActivity,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseActivity$Remote,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao,com.shale.ui.component.dialog.CaseTeamEditorState | com.shale.ui.component.dialog.ClientAssignmentDialog | com.shale.ui.component.dialog.TeamEditorDialog | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.CasesController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.ParticipantEditor | com.shale.ui.controller.ReportsController | com.shale.ui.controller.UserController | com.shale.ui.controller.support.PartyAddWorkflowDialog | com.shale.ui.controller.support.RequestedFromWorkflowDialog | com.shale.ui.document.CaseDocumentService | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CaseDetailService | com.shale.ui.services.CaseExportService | com.shale.ui.services.SearchService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseDao$CaseRow,com.shale.ui.controller.UserController | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseDao$CaseSort,com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.CaseDao$CaseTimelineEventTypes,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$CaseUserRoleRow,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$CaseUserTeamRow,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$ConfiguredDateValue,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$ContactRow,com.shale.ui.component.dialog.ClientAssignmentDialog | com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$IntakeConfigurationException,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$IntakeDuplicateCase,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$NewIntakeCreateRequest,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$NewIntakeCreateResult,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$NewIntakePendingParty,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$PartyRoleRow,com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.support.PartyAddWorkflowDialog
+ui,com.shale.data.dao.CaseDao$PartySideRow,com.shale.ui.controller.CaseController | com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$PracticeAreaRow,com.shale.ui.controller.CaseController | com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$RelatedContactRow,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$SelectableContactRow,com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.support.PartyAddWorkflowDialog | com.shale.ui.controller.support.RequestedFromWorkflowDialog
+ui,com.shale.data.dao.CaseDao$SelectableOrganizationRow,com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.support.PartyAddWorkflowDialog | com.shale.ui.controller.support.RequestedFromWorkflowDialog
+ui,com.shale.data.dao.CaseDao$StatusRow,com.shale.ui.controller.CaseController | com.shale.ui.controller.CasesController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseDao$TeamAssignmentRow,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseDao$UserRow,com.shale.ui.component.dialog.CaseTeamEditorState | com.shale.ui.component.dialog.TeamEditorDialog | com.shale.ui.controller.CaseController | com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.CaseManagement,com.shale.ui.controller.CaseController | com.shale.ui.controller.CasesController | com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.SearchController | com.shale.ui.document.CaseDocumentService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseManagement$Cards,com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.CaseManagement$Dates,com.shale.ui.controller.CasesController | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseManagement$Defaults,com.shale.ui.controller.CaseController | com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseManagement$Delete,com.shale.ui.controller.CaseController | com.shale.ui.controller.SearchController
+ui,com.shale.data.dao.CaseManagement$Detail,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseManagement$Edit,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseManagement$Entry,com.shale.ui.document.CaseDocumentService
+ui,com.shale.data.dao.CaseManagement$Note,com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.CaseManagement$Query,com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.CaseManagement$Submit,com.shale.ui.controller.NewIntakeController
+ui,com.shale.data.dao.CaseManagement$Summary,com.shale.ui.document.CaseDocumentService
+ui,com.shale.data.dao.CaseProfile,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseProfile$Confirmation,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseProfile$Edit,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseProfile$Field,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseProfile$Part,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseProfile$TaskPage,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.CaseSummaryDao,com.shale.ui.controller.CalendarController | com.shale.ui.controller.CaseController | com.shale.ui.controller.CasesController | com.shale.ui.controller.ContactViewController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.OrganizationController | com.shale.ui.controller.ReportsController | com.shale.ui.controller.SearchController | com.shale.ui.document.CaseDocumentService | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CaseExportService | com.shale.ui.services.ContactDetailService | com.shale.ui.services.SearchService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseSummaryDao$CalendarCaseRow,com.shale.ui.controller.CalendarController
+ui,com.shale.data.dao.CaseSummaryDao$CaseBoardRow,com.shale.ui.controller.MyShaleController
+ui,com.shale.data.dao.CaseSummaryDao$CaseGridRow,com.shale.ui.controller.CasesController | com.shale.ui.services.CaseExportService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.CaseSummaryDao$DeletedCaseRow,com.shale.ui.controller.SearchController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.CaseSummaryDao$DocumentCaseRow,com.shale.ui.document.CaseDocumentService
+ui,com.shale.data.dao.CaseSummaryDao$GridOrder,com.shale.ui.controller.CasesController | com.shale.ui.services.CaseExportService
+ui,com.shale.data.dao.CaseSummaryDao$GridPage,com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.CaseSummaryDao$GridStatusMode,com.shale.ui.controller.CasesController | com.shale.ui.services.CaseExportService
+ui,com.shale.data.dao.CaseSummaryDao$RelatedCaseRow,com.shale.ui.controller.ContactViewController | com.shale.ui.controller.OrganizationController | com.shale.ui.services.ContactDetailService
+ui,com.shale.data.dao.CaseSummaryDao$ReportCaseRow,com.shale.ui.controller.ReportsController | com.shale.ui.services.CaseExportService
+ui,com.shale.data.dao.CaseSummaryDao$SearchCaseRow,com.shale.ui.controller.SearchController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.ConfigurationWorkspace,com.shale.ui.controller.CaseController | com.shale.ui.controller.SettingsController
+ui,com.shale.data.dao.ConfigurationWorkspace$Notifications,com.shale.ui.controller.SettingsController
+ui,com.shale.data.dao.ContactDao,com.shale.ui.component.dialog.CreateContactDialog | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.ContactViewController | com.shale.ui.controller.ParticipantEditor | com.shale.ui.controller.SearchController | com.shale.ui.document.CaseDocumentService | com.shale.ui.navigation.SceneManager | com.shale.ui.services.ContactDetailService | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.ContactDao$ClassificationPresentationRow,com.shale.ui.controller.SearchController
+ui,com.shale.data.dao.ContactDao$ContactDetailRow,com.shale.ui.controller.ContactViewController | com.shale.ui.document.CaseDocumentService | com.shale.ui.services.ContactDetailService
+ui,com.shale.data.dao.ContactDao$ContactProfileUpdateRequest,com.shale.ui.services.ContactDetailService
+ui,com.shale.data.dao.ContactDao$CreateContactRequest,com.shale.ui.component.dialog.CreateContactDialog | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.ContactDao$DirectoryContactRow,com.shale.ui.controller.ParticipantEditor | com.shale.ui.controller.SearchController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.DashboardSnapshot,com.shale.ui.controller.MyShaleController
+ui,com.shale.data.dao.DashboardSnapshot$Event,com.shale.ui.controller.MyShaleController
+ui,com.shale.data.dao.Directory,com.shale.ui.controller.ContactViewController | com.shale.ui.controller.ContactsController | com.shale.ui.controller.EditOrganizationDialog | com.shale.ui.controller.OrganizationController | com.shale.ui.controller.OrganizationsController | com.shale.ui.controller.ParticipantEditor | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.Directory$Changed,com.shale.ui.controller.ContactViewController | com.shale.ui.controller.ContactsController | com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.Directory$Entry,com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.Directory$Links,com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.Directory$OrganizationRecords,com.shale.ui.controller.EditOrganizationDialog | com.shale.ui.controller.OrganizationController | com.shale.ui.controller.OrganizationsController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.Directory$Related,com.shale.ui.controller.OrganizationController
+ui,com.shale.data.dao.DirectoryDeletion,com.shale.ui.controller.ContactViewController | com.shale.ui.controller.DirectoryDeletionDialog | com.shale.ui.controller.OrganizationController
+ui,com.shale.data.dao.DirectoryDeletion$Linked,com.shale.ui.controller.ContactViewController | com.shale.ui.controller.DirectoryDeletionDialog | com.shale.ui.controller.OrganizationController
+ui,com.shale.data.dao.DirectoryRanking,com.shale.ui.services.SearchService
+ui,com.shale.data.dao.DirectoryRanking$SearchQuery,com.shale.ui.services.SearchService
+ui,com.shale.data.dao.EmployeeWorkspace,com.shale.ui.controller.SettingsController | com.shale.ui.controller.TeamController | com.shale.ui.controller.UserManagementLauncher | com.shale.ui.controller.UserManagementPane | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.EmployeeWorkspace$Edit,com.shale.ui.controller.UserManagementPane
+ui,com.shale.data.dao.EmployeeWorkspace$Managed,com.shale.ui.controller.UserManagementPane
+ui,com.shale.data.dao.EmployeeWorkspace$Tasks,com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.EmployeeWorkspace$Version,com.shale.ui.controller.UserManagementPane
+ui,com.shale.data.dao.EntityActionAuditDao,com.shale.ui.controller.AuditLogViewerController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.EntityActionAuditViewerRow,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.FormConfigurationDao,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.MaterialRequestDao,com.shale.ui.navigation.SceneManager | com.shale.ui.notification.TaskDueDateNotificationGenerator
+ui,com.shale.data.dao.MaterialRequestDao$MaterialRequestDueNotificationCandidate,com.shale.ui.notification.TaskDueDateNotificationGenerator
+ui,com.shale.data.dao.MaterialRequestDao$MaterialRequestFollowUpNotificationCandidate,com.shale.ui.notification.TaskDueDateNotificationGenerator
+ui,com.shale.data.dao.MaterialWorkspace,com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialItemsTabController | com.shale.ui.controller.CaseMaterialRequestsTabController
+ui,com.shale.data.dao.MaterialWorkspace$Choices,com.shale.ui.controller.CaseMaterialRequestsTabController
+ui,com.shale.data.dao.MaterialWorkspace$Source,com.shale.ui.controller.CaseMaterialRequestsTabController
+ui,com.shale.data.dao.NotificationDao,com.shale.ui.navigation.SceneManager | com.shale.ui.notification.DurableNotificationService | com.shale.ui.notification.TaskDueDateNotificationGenerator | com.shale.ui.services.CalendarAssignmentNotificationService | com.shale.ui.services.CalendarService | com.shale.ui.services.CaseTaskService
+ui,com.shale.data.dao.NotificationDao$NotificationRow,com.shale.ui.notification.DurableNotificationService
+ui,com.shale.data.dao.OrganizationDao,com.shale.ui.component.OrganizationCard | com.shale.ui.component.factory.OrganizationCardFactory | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.OrganizationsController | com.shale.ui.controller.ParticipantEditor | com.shale.ui.controller.support.PartyAddWorkflowDialog | com.shale.ui.controller.support.RequestedFromWorkflowDialog | com.shale.ui.navigation.SceneManager | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.OrganizationDao$DirectoryOrganizationRow,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$DirectorySort,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$OrganizationCardPresentation,com.shale.ui.component.factory.OrganizationCardFactory | com.shale.ui.controller.CaseController | com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$OrganizationCardType,com.shale.ui.component.OrganizationCard | com.shale.ui.component.factory.OrganizationCardFactory
+ui,com.shale.data.dao.OrganizationDao$OrganizationCreateRequest,com.shale.ui.controller.CaseMaterialRequestsTabController
+ui,com.shale.data.dao.OrganizationDao$OrganizationLifecycleMode,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$OrganizationSearchCriteria,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$OrganizationTypeDefinitionRow,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$OrganizationTypeRow,com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.support.PartyAddWorkflowDialog | com.shale.ui.controller.support.RequestedFromWorkflowDialog
+ui,com.shale.data.dao.OrganizationDao$PagedResult,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.OrganizationDao$SortDirection,com.shale.ui.controller.OrganizationsController
+ui,com.shale.data.dao.ParticipantView,com.shale.ui.controller.CaseController | com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.ParticipantView$Remote,com.shale.ui.controller.CaseController | com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.Reporting,com.shale.ui.controller.AuditLogViewerController | com.shale.ui.controller.ReportsController
+ui,com.shale.data.dao.Reporting$Field,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.Reporting$Filters,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.Reporting$History,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.Reporting$Operation,com.shale.ui.controller.ReportsController
+ui,com.shale.data.dao.Reporting$ReportDetail,com.shale.ui.controller.ReportsController
+ui,com.shale.data.dao.Reporting$ReportMode,com.shale.ui.controller.AuditLogViewerController
+ui,com.shale.data.dao.Reporting$ReportQuery,com.shale.ui.controller.ReportsController
+ui,com.shale.data.dao.Reporting$ReportResult,com.shale.ui.controller.ReportsController
+ui,com.shale.data.dao.RolePermission,com.shale.ui.controller.FirmWideRoleAdminPane
+ui,com.shale.data.dao.RolePermission$Settings,com.shale.ui.controller.FirmWideRoleAdminPane
+ui,com.shale.data.dao.SearchPerformance,com.shale.ui.component.UniversalSearchPopup | com.shale.ui.services.LatestSearchRunner | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.SuggestionBounds,com.shale.ui.controller.ParticipantEditor
+ui,com.shale.data.dao.SuggestionDao,com.shale.ui.navigation.SceneManager | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.SuggestionDao$Category,com.shale.ui.services.SearchService
+ui,com.shale.data.dao.SuggestionDao$Result,com.shale.ui.services.SearchService
+ui,com.shale.data.dao.SuggestionDao$Row,com.shale.ui.services.SearchService
+ui,com.shale.data.dao.TaskDao,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.SearchController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager | com.shale.ui.notification.AssignedUserTaskDueNotificationRecipientResolver | com.shale.ui.notification.TaskDueDateNotificationGenerator | com.shale.ui.notification.TaskDueNotificationRecipientResolver | com.shale.ui.services.CaseTaskService | com.shale.ui.services.SearchService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.TaskDao$AssignedUserTaskRow,com.shale.ui.controller.UserController | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.TaskDao$GlobalSearchTaskRow,com.shale.ui.controller.SearchController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.TaskDao$TaskAssignedTaskUserRow,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.TaskDao$TaskDueNotificationCandidate,com.shale.ui.notification.AssignedUserTaskDueNotificationRecipientResolver | com.shale.ui.notification.TaskDueDateNotificationGenerator | com.shale.ui.notification.TaskDueNotificationRecipientResolver
+ui,com.shale.data.dao.TaskPolicyConfigurationDao,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.TaskWorkflow,com.shale.ui.component.dialog.AssignedUserPickerDialog | com.shale.ui.component.dialog.NewCalendarEventDialog | com.shale.ui.component.dialog.NewTaskDialog | com.shale.ui.component.dialog.TaskDetailDialog | com.shale.ui.controller.CalendarController | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialItemsTabController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.CasesController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CaseTaskService
+ui,com.shale.data.dao.TaskWorkflow$AssignableUserOption,com.shale.ui.component.dialog.AssignedUserPickerDialog | com.shale.ui.component.dialog.NewCalendarEventDialog | com.shale.ui.component.dialog.NewTaskDialog | com.shale.ui.component.dialog.TaskDetailDialog | com.shale.ui.controller.CalendarController | com.shale.ui.controller.CaseController | com.shale.ui.controller.CaseMaterialItemsTabController | com.shale.ui.controller.CaseMaterialRequestsTabController | com.shale.ui.controller.CasesController | com.shale.ui.controller.UserController
+ui,com.shale.data.dao.TaskWorkflow$AssignedTaskUserOption,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.TaskWorkflow$CaseTasksSortOption,com.shale.ui.controller.CaseController
+ui,com.shale.data.dao.TaskWorkflow$CreateTaskRequest,com.shale.ui.controller.CaseController | com.shale.ui.controller.CasesController
+ui,com.shale.data.dao.TaskWorkflow$MyTasksSortOption,com.shale.ui.controller.MyShaleController
+ui,com.shale.data.dao.TaskWorkflow$Publisher,com.shale.ui.services.CaseTaskService
+ui,com.shale.data.dao.TaskWorkflow$TaskActivityItem,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.TaskWorkflow$TaskAssignedUsersByTask,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController
+ui,com.shale.data.dao.TaskWorkflow$TaskNoteItem,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.TaskWorkflow$UpdateTaskRequest,com.shale.ui.controller.CaseController | com.shale.ui.controller.MyShaleController | com.shale.ui.controller.UserController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.UserBoardLanePreferencesDao,com.shale.ui.controller.MyShaleController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.UserDao,com.shale.ui.controller.AuditLogViewerController | com.shale.ui.controller.SearchController | com.shale.ui.controller.SettingsController | com.shale.ui.controller.TeamController | com.shale.ui.controller.UserController | com.shale.ui.controller.UserManagementLauncher | com.shale.ui.controller.UserManagementPane | com.shale.ui.navigation.SceneManager | com.shale.ui.services.CaseTaskService | com.shale.ui.services.SearchService | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.UserDao$DirectoryUserRow,com.shale.ui.controller.AuditLogViewerController | com.shale.ui.controller.SearchController | com.shale.ui.controller.SettingsController | com.shale.ui.controller.TeamController | com.shale.ui.services.SearchService
+ui,com.shale.data.dao.UserDao$UserCreateRequest,com.shale.ui.controller.UserManagementPane
+ui,com.shale.data.dao.UserDao$UserDetailRow,com.shale.ui.controller.UserController | com.shale.ui.controller.UserManagementPane | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.UserDao$UserManagementRow,com.shale.ui.controller.UserManagementPane
+ui,com.shale.data.dao.UserDao$UserProfileUpdateRequest,com.shale.ui.controller.UserController | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.UserDao$UserUpdateRequest,com.shale.ui.controller.UserManagementPane | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.UserDao$UserUpdateResult,com.shale.ui.controller.UserManagementPane | com.shale.ui.services.UserDetailService
+ui,com.shale.data.dao.UserDictionaryWordDao,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.dao.UserPreferencesDao,com.shale.ui.navigation.SceneManager | com.shale.ui.services.UserPreferencesService
+ui,com.shale.data.dao.UserPreferencesDao$UserPreferenceRow,com.shale.ui.services.UserPreferencesService
+ui,com.shale.data.dao.UserReleaseStateDao,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.ApplicationReleaseReadServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.CaseServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.ContactServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.FormConfigurationServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.MaterialRequestServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.NotificationServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.OrganizationServiceAdapter,com.shale.ui.controller.CaseController | com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.TaskPolicyConfigurationServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.UserDictionaryServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.UserReleaseStateServiceAdapter,com.shale.ui.navigation.SceneManager
+ui,com.shale.data.service.adapter.UserServiceAdapter,com.shale.ui.controller.SettingsController | com.shale.ui.controller.UserManagementPane | com.shale.ui.services.UserDetailService
+ui,com.shale.data.validation.ContactValues,com.shale.ui.component.OrganizationCard | com.shale.ui.component.dialog.CreateContactDialog | com.shale.ui.controller.ContactViewController | com.shale.ui.controller.NewIntakeController | com.shale.ui.controller.OrganizationAggregateEditor | com.shale.ui.controller.OrganizationController | com.shale.ui.controller.UserController | com.shale.ui.controller.UserManagementPane | com.shale.ui.util.ContactExternalActions | com.shale.ui.util.ContactFieldFeedback
+ui,java.sql.SQLException,com.shale.ui.component.dialog.CasePickerDialog | com.shale.ui.controller.NewIntakeController

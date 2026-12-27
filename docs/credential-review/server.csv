@@ -45,6 +45,9 @@ com.shale.server.controller.ContactValueValidationController,shale-server/src/ma
 com.shale.server.controller.ContactValueValidationController$Request,shale-server/src/main/java/com/shale/server/controller/ContactValueValidationController.java
 com.shale.server.controller.DashboardController,shale-server/src/main/java/com/shale/server/controller/DashboardController.java
 com.shale.server.controller.DashboardController$Lane,shale-server/src/main/java/com/shale/server/controller/DashboardController.java
+com.shale.server.controller.DesktopReleaseStateController,shale-server/src/main/java/com/shale/server/controller/DesktopReleaseStateController.java
+com.shale.server.controller.DesktopReleaseStateController$Acknowledgment,shale-server/src/main/java/com/shale/server/controller/DesktopReleaseStateController.java
+com.shale.server.controller.DesktopReleaseStateController$State,shale-server/src/main/java/com/shale/server/controller/DesktopReleaseStateController.java
 com.shale.server.controller.DesktopSessionController,shale-server/src/main/java/com/shale/server/controller/DesktopSessionController.java
 com.shale.server.controller.DesktopSessionController$1,shale-server/src/main/java/com/shale/server/controller/DesktopSessionController.java
 com.shale.server.controller.DevIdentityController,shale-server/src/main/java/com/shale/server/controller/DevIdentityController.java

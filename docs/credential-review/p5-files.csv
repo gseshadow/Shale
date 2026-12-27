@@ -1,0 +1,338 @@
+category,file,signal and first line
+test or development,build/ParticipantAcceptance.java,JDBC type:1 | connection:17
+test or development,build/ParticipantReleaseAcceptance.java,JDBC type:5 | connection:10 | legacy runtime:4
+test or development,build/local-recovery/AuthorityChecks.java,JDBC type:2 | connection:17
+test or development,build/local-recovery/AuthorityCorrection.java,JDBC type:2
+test or development,build/local-recovery/ContractChecks.java,JDBC type:38
+test or development,build/local-recovery/LocalBootstrap.java,legacy startup:41
+test or development,build/local-recovery/LocalSqlDriver.java,JDBC type:1 | pool:6
+test or development,build/local-recovery/Sandbox.java,JDBC type:7 | pool:262 | connection:72 | legacy runtime:16
+test or development,build/production-mcp/ProductionInstallationCheck.java,JDBC type:4
+test or development,build/production-mcp/ProductionInstallationSources.java,JDBC type:2
+test or development,build/production-mcp/RememberedInstallationCheck.java,JDBC type:4
+test or development,build/production-mcp/RememberedInstallationSources.java,JDBC type:2
+test or development,build/production-mcp/UntilRevokedInstallationCheck.java,JDBC type:4
+test or development,build/production-mcp/UntilRevokedInstallationSources.java,JDBC type:2
+test or development,build/session-utc-update/SessionUpdateChecks.java,JDBC type:3
+test or development,build/session-utc-update/compatibility/SqlRememberCredentialStore.java,JDBC type:3 | connection:22
+test or development,build/universal-mcp-pr-b/SqlEvidence.java,JDBC type:1 | connection:3
+test or development,build/universal-mcp-pr-b/src/com/shale/data/security/ai/ConnectionFixture.java,JDBC type:3 | connection:34 | legacy runtime:6
+test or development,build/universal-mcp-pr-b/src/com/shale/server/mcp/ConnectionServer.java,JDBC type:28 | connection:24
+test or development,build/universal-mcp-pr-c2/SqlEvidence.java,JDBC type:1 | connection:3
+test or development,build/universal-mcp-pr-c2/src/com/shale/data/security/ai/DcrConnectionFixture.java,JDBC type:3 | connection:47 | legacy runtime:6
+test or development,build/universal-mcp-pr-c2/src/com/shale/server/mcp/DcrConnectionServer.java,JDBC type:33 | connection:24
+shared,shale-core/src/main/java/com/shale/core/runtime/DbSessionProvider.java,JDBC type:3 | connection:6 | legacy runtime:5
+shared,shale-core/src/main/java/com/shale/core/service/CaseServicePort.java,JDBC type:61
+shared,shale-data/src/main/java/com/shale/data/auth/AuthServiceImpl.java,JDBC type:3 | pool:11 | connection:43
+shared,shale-data/src/main/java/com/shale/data/config/DataSources.java,JDBC type:6 | pool:3
+shared,shale-data/src/main/java/com/shale/data/config/ParticipantReadiness.java,JDBC type:5 | pool:3 | connection:37
+shared,shale-data/src/main/java/com/shale/data/dao/AdministrativeReadAuditDao.java,JDBC type:3 | connection:18
+shared,shale-data/src/main/java/com/shale/data/dao/ApplicationInstanceAdminReadDao.java,JDBC type:3 | connection:18 | legacy runtime:8
+shared,shale-data/src/main/java/com/shale/data/dao/ApplicationInstanceDao.java,JDBC type:3 | connection:24 | legacy runtime:11
+shared,shale-data/src/main/java/com/shale/data/dao/ApplicationReleaseImportDao.java,JDBC type:3 | connection:19 | legacy runtime:9
+shared,shale-data/src/main/java/com/shale/data/dao/ApplicationReleaseReadDao.java,JDBC type:3 | connection:37 | legacy runtime:9
+shared,shale-data/src/main/java/com/shale/data/dao/AuditLogDao.java,JDBC type:5 | connection:64 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/CalendarEventDao.java,JDBC type:6 | connection:41 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/CalendarEventTypeDao.java,JDBC type:6 | connection:53 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/CalendarFeedDao.java,JDBC type:7 | connection:51 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/CaseAggregateTransaction.java,JDBC type:4 | connection:24 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/CaseDao.java,JDBC type:5 | connection:529 | legacy runtime:48
+shared,shale-data/src/main/java/com/shale/data/dao/CaseDateDao.java,JDBC type:19 | connection:77 | legacy runtime:8
+shared,shale-data/src/main/java/com/shale/data/dao/CaseDatePresentationConfigurationDao.java,JDBC type:7 | connection:19 | legacy runtime:5
+shared,shale-data/src/main/java/com/shale/data/dao/CaseDateSemanticRoleResolver.java,JDBC type:3 | connection:32
+shared,shale-data/src/main/java/com/shale/data/dao/CaseDetailsTimelineWriter.java,JDBC type:4 | connection:58
+shared,shale-data/src/main/java/com/shale/data/dao/CaseOverviewConfigurationDao.java,JDBC type:12 | connection:34 | legacy runtime:6
+shared,shale-data/src/main/java/com/shale/data/dao/CaseSummaryDao.java,JDBC type:7 | connection:130 | legacy runtime:25
+shared,shale-data/src/main/java/com/shale/data/dao/CaseTeamMembershipDao.java,JDBC type:6 | connection:29 | legacy runtime:12
+shared,shale-data/src/main/java/com/shale/data/dao/CaseTeamRoleDefinitionDao.java,JDBC type:7 | connection:24 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/CaseTimelineWriter.java,JDBC type:3 | connection:40
+shared,shale-data/src/main/java/com/shale/data/dao/ContactDao.java,JDBC type:10 | connection:236 | legacy runtime:7
+shared,shale-data/src/main/java/com/shale/data/dao/ContactMutationDao.java,JDBC type:5 | connection:30 | legacy runtime:9
+shared,shale-data/src/main/java/com/shale/data/dao/ContactPointHistory.java,JDBC type:3 | connection:10
+shared,shale-data/src/main/java/com/shale/data/dao/DirectoryDeletion.java,JDBC type:3 | connection:36
+shared,shale-data/src/main/java/com/shale/data/dao/EntityActionAuditDao.java,JDBC type:3 | connection:37 | legacy runtime:54
+shared,shale-data/src/main/java/com/shale/data/dao/FieldConfirmationDao.java,JDBC type:7 | connection:19 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/FormConfigurationDao.java,JDBC type:6 | connection:24 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/MaterialItemDao.java,JDBC type:6 | connection:13 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java,JDBC type:14 | connection:38 | legacy runtime:4
+shared,shale-data/src/main/java/com/shale/data/dao/NotificationDao.java,JDBC type:8 | connection:39 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/OrganizationDao.java,JDBC type:3 | connection:46 | legacy runtime:15
+shared,shale-data/src/main/java/com/shale/data/dao/OrganizationStructuredContactMutationDao.java,JDBC type:5 | connection:87
+shared,shale-data/src/main/java/com/shale/data/dao/OrganizationTypeMutationDao.java,JDBC type:5 | connection:20 | legacy runtime:7
+shared,shale-data/src/main/java/com/shale/data/dao/PartyAssignmentDao.java,JDBC type:7 | connection:20 | legacy runtime:5
+shared,shale-data/src/main/java/com/shale/data/dao/PhiAuditService.java,JDBC type:5
+shared,shale-data/src/main/java/com/shale/data/dao/SuggestionBounds.java,JDBC type:3
+shared,shale-data/src/main/java/com/shale/data/dao/SuggestionDao.java,JDBC type:5 | connection:43 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/TaskDao.java,JDBC type:3 | connection:337 | legacy runtime:22
+shared,shale-data/src/main/java/com/shale/data/dao/TaskPolicyConfigurationDao.java,JDBC type:4 | connection:15 | legacy runtime:8
+shared,shale-data/src/main/java/com/shale/data/dao/UserBoardLanePreferencesDao.java,JDBC type:5 | connection:35 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/UserDao.java,JDBC type:9 | connection:108 | legacy runtime:5
+shared,shale-data/src/main/java/com/shale/data/dao/UserDictionaryWordDao.java,JDBC type:7 | connection:22 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/UserPreferencesDao.java,JDBC type:5 | connection:35 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/dao/UserReleaseStateDao.java,JDBC type:3 | connection:19 | legacy runtime:8
+shared,shale-data/src/main/java/com/shale/data/dao/UserSessionDao.java,JDBC type:3 | connection:19 | legacy runtime:11
+shared,shale-data/src/main/java/com/shale/data/dao/WorkspaceIdentityDao.java,JDBC type:4 | connection:15 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/runtime/RuntimeSessionService.java,JDBC type:5 | connection:13 | legacy runtime:15
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiAccessTokenValidator.java,JDBC type:6 | connection:60 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiApplicationRegistryService.java,legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiBootstrapResolver.java,legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCaseDataAccess.java,JDBC type:7 | connection:211
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCaseDataAttestation.java,JDBC type:5 | connection:61
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCaseRequestTiming.java,JDBC type:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCimdCaseData.java,JDBC type:5 | connection:77
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCimdOAuthStore.java,JDBC type:10 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiCimdOnboardingStore.java,legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiColumnPermissionAttestation.java,JDBC type:4 | connection:27
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiDcrAdmissionStore.java,legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiDcrApplicationStore.java,JDBC type:53 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiIntegrationSecurityService.java,JDBC type:9 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiOAuthCredentialStore.java,JDBC type:7 | connection:56 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiOAuthExchangeStore.java,JDBC type:38 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiOAuthTransactionStore.java,JDBC type:64 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiObjectAuthorityAttestation.java,JDBC type:4 | connection:71
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiProductCapabilityService.java,legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiRegistryIdentityAttestation.java,JDBC type:5 | connection:29
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiRememberedConnectionStore.java,JDBC type:5 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiSql.java,JDBC type:5 | connection:17 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiTenantApplicationService.java,JDBC type:45 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/AiTenantPolicySettings.java,JDBC type:7 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/IntegrationAccessAudit.java,JDBC type:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/IntegrationAccessReview.java,JDBC type:26 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/IntegrationCaseReadService.java,JDBC type:6
+shared,shale-data/src/main/java/com/shale/data/security/ai/IntegrationRuntimeLease.java,JDBC type:4 | connection:21 | legacy runtime:3
+shared,shale-data/src/main/java/com/shale/data/security/ai/ProofDigest.java,JDBC type:3
+shared,shale-data/src/main/java/com/shale/data/service/adapter/CaseServiceAdapter.java,JDBC type:210
+shared,shale-data/src/main/java/com/shale/data/util/UtcJdbcTimestamp.java,JDBC type:3
+test or development,shale-data/src/test/java/com/shale/data/auth/AuthCredentialLookupTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/config/DataSourcesAiCaseDataTest.java,pool:3
+test or development,shale-data/src/test/java/com/shale/data/dao/ApplicationReleaseReadDaoContractTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseAggregateTransactionTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseDateTimelineWriterTest.java,JDBC type:7
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseDeadlineRuntimeSqlTest.java,JDBC type:10 | connection:75 | legacy runtime:8
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseDetailsTimelineWriterTest.java,JDBC type:8
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseOverviewConfigurationContractTest.java,JDBC type:7
+test or development,shale-data/src/test/java/com/shale/data/dao/CaseTimelineWriterTest.java,JDBC type:7
+test or development,shale-data/src/test/java/com/shale/data/dao/ContactAdministrationReadContractTest.java,connection:26
+test or development,shale-data/src/test/java/com/shale/data/dao/ContactAggregateMutationContractTest.java,connection:132
+test or development,shale-data/src/test/java/com/shale/data/dao/ContactBasicPointValidationTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/dao/ContactDirectoryCredentialProjectionTest.java,JDBC type:6
+test or development,shale-data/src/test/java/com/shale/data/dao/ContactPointHistoryTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/dao/FieldConfirmationDaoTriggerIntegrationTest.java,JDBC type:9 | connection:79 | legacy runtime:7
+test or development,shale-data/src/test/java/com/shale/data/dao/FieldConfirmationSqlServerIntegrationTest.java,JDBC type:7 | connection:48 | legacy runtime:5
+test or development,shale-data/src/test/java/com/shale/data/dao/MaterialInventoryTransactionTest.java,JDBC type:6
+test or development,shale-data/src/test/java/com/shale/data/dao/NewIntakeContactPersistenceRegressionTest.java,JDBC type:10 | connection:213
+test or development,shale-data/src/test/java/com/shale/data/dao/OrganizationAggregateRowVersionTest.java,JDBC type:7 | connection:88 | legacy runtime:81
+test or development,shale-data/src/test/java/com/shale/data/dao/OrganizationAggregateTransactionTest.java,JDBC type:6 | connection:20 | legacy runtime:20
+test or development,shale-data/src/test/java/com/shale/data/dao/OrganizationDaoOrganizationTypeQueryTest.java,JDBC type:11
+test or development,shale-data/src/test/java/com/shale/data/dao/SuggestionBoundsTest.java,JDBC type:6 | connection:91 | legacy runtime:4
+test or development,shale-data/src/test/java/com/shale/data/dao/SuggestionDaoSqlServerTest.java,JDBC type:6 | connection:40 | legacy runtime:8
+test or development,shale-data/src/test/java/com/shale/data/dao/SuggestionDaoTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/dao/TaskDaoTaskDetailQueryTest.java,JDBC type:9
+test or development,shale-data/src/test/java/com/shale/data/runtime/RuntimeSessionServiceTimingTest.java,JDBC type:5 | connection:44 | legacy runtime:36
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiAccessContractTest.java,legacy runtime:36
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiApplicationCombinedConfinementLocalSqlServerTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiApplicationConfinementLocalSqlServerTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiApplicationLocalSqlServerTest.java,JDBC type:7 | connection:152 | legacy runtime:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiAuditLookupCatalogTest.java,JDBC type:6
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseCatalogBatchTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAccessTest.java,JDBC type:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAttestationTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlCatalogComponentTest.java,JDBC type:4 | connection:39
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlDataSourceTest.java,JDBC type:3 | connection:87
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlDatabaseReadOnlyTest.java,JDBC type:4 | connection:21
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlDisposableSetupTest.java,JDBC type:5 | connection:55
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlDriverTimeoutTest.java,JDBC type:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataAzureSqlOwnerConnectivityProbeTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataLocalSqlServerTest.java,JDBC type:7 | pool:392 | connection:70 | legacy runtime:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseDataV2LocalSqlServerTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCaseRequestTimingTest.java,JDBC type:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCimdAuthorizationLocalSqlServerTest.java,JDBC type:6 | connection:159
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCimdOAuthLocalSqlServerTest.java,JDBC type:6 | connection:25 | legacy runtime:100
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiCimdProofLocalSqlServerTest.java,JDBC type:5 | connection:70 | legacy runtime:183
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiColumnPermissionAttestationTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiDcrApplicationLocalSqlServerTest.java,JDBC type:7 | connection:61
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiDcrApplicationStoreTest.java,JDBC type:6 | connection:118 | legacy runtime:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiDcrEndpointLocalSqlServerTest.java,JDBC type:29
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiInstallationVerificationFailureTest.java,JDBC type:2
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiOAuthRevocationContractTest.java,JDBC type:32
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiObjectAuthorityAttestationTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiRememberedDisconnectScaleLocalSqlServerTest.java,JDBC type:9 | connection:357
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiRememberedPublicLocalSqlServerTest.java,JDBC type:5 | connection:43
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiSecurityContractTest.java,JDBC type:9
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiSecurityLocalSqlServerTest.java,JDBC type:10 | pool:1825 | connection:310 | legacy runtime:3
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiTenantApplicationServiceTest.java,JDBC type:4 | connection:20
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AiUntilRevokedPublicLocalSqlServerTest.java,JDBC type:5 | connection:191
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureCatalogAuthorityLocalSqlServerTest.java,JDBC type:5 | connection:85
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureCatalogComponents.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureCatalogComponentsTest.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureOwnerV2Install.java,JDBC type:4
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureOwnerV2InstallLocalSqlServerTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/security/ai/AzureOwnerV2InstallTest.java,JDBC type:6
+test or development,shale-data/src/test/java/com/shale/data/security/ai/IntegrationCaseReadTest.java,JDBC type:9
+test or development,shale-data/src/test/java/com/shale/data/security/ai/Phase1RDatabaseIdentityLocalSqlServerTest.java,JDBC type:5 | connection:77
+test or development,shale-data/src/test/java/com/shale/data/security/ai/ProofDigestTest.java,JDBC type:6
+test or development,shale-data/src/test/java/com/shale/data/service/adapter/CaseLinksPhase2SourceContractTest.java,JDBC type:8
+test or development,shale-data/src/test/java/com/shale/data/service/adapter/CaseLinksPhase551PrimaryCreateTest.java,JDBC type:7
+test or development,shale-data/src/test/java/com/shale/data/service/adapter/CaseSearchPagingJdbcTest.java,JDBC type:7
+test or development,shale-data/src/test/java/com/shale/data/service/adapter/CaseUpdatesPagingJdbcTest.java,JDBC type:12
+test or development,shale-data/src/test/java/com/shale/data/service/adapter/MinimizedCaseReadJdbcTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/util/UtcJdbcTimestampTest.java,JDBC type:5
+test or development,shale-data/src/test/java/com/shale/data/verification/CaseReadLocalSqlServerTest.java,JDBC type:6 | pool:16 | connection:109 | legacy runtime:9
+test or development,shale-data/src/test/java/com/shale/data/verification/CaseReadVerificationSafetyTest.java,JDBC type:7
+client source,shale-desktop/src/main/java/com/shale/desktop/ApiDesktop.java,data module:4
+client source,shale-desktop/src/main/java/com/shale/desktop/session/ApiSession.java,data module:3
+client source,shale-desktop/src/main/java/com/shale/desktop/session/DirectoryClient.java,data module:10
+test or development,shale-desktop/src/test/java/com/shale/desktop/session/DesktopServerOriginWiringTest.java,legacy runtime:22
+server,shale-server/src/main/java/com/shale/server/config/ShaleServerServiceConfiguration.java,pool:24 | connection:131 | legacy runtime:9
+server,shale-server/src/main/java/com/shale/server/controller/ApiExceptionHandler.java,JDBC type:5
+server,shale-server/src/main/java/com/shale/server/controller/ApplicationInstanceController.java,legacy runtime:34
+server,shale-server/src/main/java/com/shale/server/controller/CalendarWorkspaceController.java,JDBC type:11 | connection:97
+server,shale-server/src/main/java/com/shale/server/controller/CaseActivityController.java,JDBC type:11
+server,shale-server/src/main/java/com/shale/server/controller/CaseManagementController.java,JDBC type:11 | connection:453
+server,shale-server/src/main/java/com/shale/server/controller/CaseProfileController.java,JDBC type:10 | connection:40 | legacy runtime:5
+server,shale-server/src/main/java/com/shale/server/controller/CaseSectionReader.java,JDBC type:4 | connection:43
+server,shale-server/src/main/java/com/shale/server/controller/ConfigurationController.java,JDBC type:41 | connection:125
+server,shale-server/src/main/java/com/shale/server/controller/DashboardController.java,legacy runtime:4
+server,shale-server/src/main/java/com/shale/server/controller/DirectoryController.java,JDBC type:10 | connection:45 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/controller/EmployeeWorkspaceController.java,JDBC type:10 | connection:100
+server,shale-server/src/main/java/com/shale/server/controller/HealthController.java,JDBC type:3
+server,shale-server/src/main/java/com/shale/server/controller/MaterialInventoryController.java,legacy runtime:4
+server,shale-server/src/main/java/com/shale/server/controller/MaterialLocationController.java,legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/controller/MaterialRequestsController.java,JDBC type:23
+server,shale-server/src/main/java/com/shale/server/controller/RolePermissionController.java,JDBC type:7 | connection:41 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/controller/TaskEditorController.java,JDBC type:11 | connection:56 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/controller/WorkspaceController.java,legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/health/DataSourcesAppDatabaseHealthCheck.java,JDBC type:3 | pool:6 | connection:17
+server,shale-server/src/main/java/com/shale/server/mcp/CimdCaseConnections.java,JDBC type:3
+server,shale-server/src/main/java/com/shale/server/mcp/McpAdmissionDiagnostics.java,JDBC type:4
+server,shale-server/src/main/java/com/shale/server/mcp/McpAiCaseData.java,JDBC type:9 | pool:5
+server,shale-server/src/main/java/com/shale/server/mcp/McpJdbcDeadline.java,JDBC type:5 | pool:50 | connection:41
+server,shale-server/src/main/java/com/shale/server/mcp/McpPayloadLogFilter.java,JDBC type:23
+server,shale-server/src/main/java/com/shale/server/mcp/McpTransportConfiguration.java,JDBC type:168 | pool:5 | connection:177
+server,shale-server/src/main/java/com/shale/server/oauth/CimdRuntimeConfiguration.java,JDBC type:8 | pool:3 | connection:41
+server,shale-server/src/main/java/com/shale/server/oauth/CimdRuntimeConnections.java,JDBC type:7 | connection:142 | legacy runtime:8
+server,shale-server/src/main/java/com/shale/server/oauth/DcrRegistrationEndpoint.java,JDBC type:87
+server,shale-server/src/main/java/com/shale/server/oauth/McpOAuthSecurityConfiguration.java,JDBC type:86 | legacy runtime:61
+server,shale-server/src/main/java/com/shale/server/oauth/OAuthCodeBootstrapConfiguration.java,JDBC type:17 | connection:16 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/oauth/OAuthCodeExchange.java,JDBC type:42 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/oauth/OAuthFailureDiagnostics.java,JDBC type:3
+server,shale-server/src/main/java/com/shale/server/oauth/OAuthRevocation.java,JDBC type:42 | legacy runtime:3
+server,shale-server/src/main/java/com/shale/server/runtime/DesktopApplicationInstanceVerifier.java,JDBC type:3
+server,shale-server/src/main/java/com/shale/server/runtime/GlobalControlPlaneDbSessionProvider.java,JDBC type:3 | connection:36 | legacy runtime:14
+server,shale-server/src/main/java/com/shale/server/runtime/RequestScopedDbSessionProvider.java,JDBC type:3 | connection:40 | legacy runtime:12
+server,shale-server/src/main/java/com/shale/server/runtime/RuntimeConnectionProvider.java,JDBC type:3
+server,shale-server/src/main/java/com/shale/server/runtime/RuntimeSessionServiceConnectionProvider.java,JDBC type:3 | connection:32 | legacy runtime:12
+server,shale-server/src/main/java/com/shale/server/runtime/ServerRuntimeSessionState.java,JDBC type:48 | connection:54
+server,shale-server/src/main/java/com/shale/server/runtime/SessionManagementService.java,JDBC type:3 | connection:30
+server,shale-server/src/main/java/com/shale/server/runtime/SqlDurableSessionStore.java,JDBC type:18
+server,shale-server/src/main/java/com/shale/server/runtime/SqlRememberCredentialStore.java,JDBC type:3 | connection:23
+test or development,shale-server/src/test/java/com/shale/server/config/ShaleServerServiceConfigurationTest.java,legacy runtime:12
+test or development,shale-server/src/test/java/com/shale/server/controller/ApiExceptionHandlerTest.java,JDBC type:80
+test or development,shale-server/src/test/java/com/shale/server/controller/CalendarWorkspaceControllerTest.java,legacy runtime:4
+test or development,shale-server/src/test/java/com/shale/server/controller/CaseManagementControllerTest.java,legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/controller/CaseSectionReaderTest.java,JDBC type:6 | connection:14
+test or development,shale-server/src/test/java/com/shale/server/controller/ConfigurationControllerTest.java,legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/controller/DesktopWriteFenceTest.java,JDBC type:6 | connection:23
+test or development,shale-server/src/test/java/com/shale/server/controller/DirectoryControllerTest.java,JDBC type:9 | connection:31 | legacy runtime:6
+test or development,shale-server/src/test/java/com/shale/server/controller/EmployeeWorkspaceControllerTest.java,legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/controller/ParticipantControllerTest.java,JDBC type:9 | connection:25 | legacy runtime:6
+test or development,shale-server/src/test/java/com/shale/server/controller/TaskEditorControllerTest.java,JDBC type:6 | connection:24
+test or development,shale-server/src/test/java/com/shale/server/controller/WorkspaceControllerTest.java,legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/diagnostics/AiControlsStartupDiagnosticTest.java,legacy runtime:188
+test or development,shale-server/src/test/java/com/shale/server/mcp/ConfinedExpiryDrill.java,JDBC type:3
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpAdmissionDiagnosticsTest.java,JDBC type:7
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpAdmissionVerificationTest.java,JDBC type:4
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpCaseCompositionTest.java,pool:3
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpCimdAdmissionVerificationTest.java,JDBC type:5 | pool:29 | connection:155
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpClientInteropFixture.java,JDBC type:20 | pool:23
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpConfinedClientFixture.java,JDBC type:5 | pool:41
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpJdbcDeadlineTest.java,JDBC type:5 | pool:121 | connection:14
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpOverviewClientFixture.java,JDBC type:19 | pool:24
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpProductionOffBootTest.java,pool:3
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpSearchClientFixture.java,JDBC type:19 | pool:23
+test or development,shale-server/src/test/java/com/shale/server/mcp/McpTransportTest.java,JDBC type:285 | connection:330
+test or development,shale-server/src/test/java/com/shale/server/mcp/Phase3b7BoundaryServingChecks.java,JDBC type:12 | connection:30 | legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/mcp/Phase3b7FaultSource.java,JDBC type:3 | pool:19 | connection:23
+test or development,shale-server/src/test/java/com/shale/server/mcp/Phase3b7ServingChecks.java,connection:81
+test or development,shale-server/src/test/java/com/shale/server/oauth/AuthoritativeCaseMcpFixture.java,JDBC type:9 | connection:53
+test or development,shale-server/src/test/java/com/shale/server/oauth/AuthoritativeCaseMcpLocalSqlServerTest.java,JDBC type:4 | connection:31
+test or development,shale-server/src/test/java/com/shale/server/oauth/CimdRuntimeConfigurationTest.java,JDBC type:3 | connection:210 | legacy runtime:55
+test or development,shale-server/src/test/java/com/shale/server/oauth/DcrApplicationMetadataTest.java,JDBC type:9 | connection:73 | legacy runtime:3
+test or development,shale-server/src/test/java/com/shale/server/oauth/McpProductionReadinessLocalSqlServerTest.java,JDBC type:8 | connection:40
+test or development,shale-server/src/test/java/com/shale/server/oauth/OAuthAuthorizationFlowTest.java,JDBC type:9 | connection:35
+test or development,shale-server/src/test/java/com/shale/server/oauth/OAuthCodeBootstrapConfigurationTest.java,JDBC type:3 | connection:94
+test or development,shale-server/src/test/java/com/shale/server/oauth/OAuthFailureDiagnosticsTest.java,JDBC type:7 | pool:12 | connection:82 | legacy runtime:227
+test or development,shale-server/src/test/java/com/shale/server/oauth/Phase3b7AcceptanceLocalSqlServerTest.java,JDBC type:12 | connection:169
+test or development,shale-server/src/test/java/com/shale/server/runtime/AuthPermissionCutoverFixture.java,JDBC type:5
+test or development,shale-server/src/test/java/com/shale/server/runtime/AuthVerificationSupport.java,JDBC type:4
+test or development,shale-server/src/test/java/com/shale/server/runtime/AuthVerificationSupportTest.java,JDBC type:10
+test or development,shale-server/src/test/java/com/shale/server/runtime/ControlledRetirementCompatibilityLocalSqlServerTest.java,JDBC type:4 | connection:48
+test or development,shale-server/src/test/java/com/shale/server/runtime/GlobalControlPlaneDbSessionProviderTest.java,JDBC type:7 | connection:23
+test or development,shale-server/src/test/java/com/shale/server/runtime/Phase1RCandidateFixture.java,JDBC type:7 | connection:33
+test or development,shale-server/src/test/java/com/shale/server/runtime/Phase1RLocalSqlServerTest.java,JDBC type:7 | pool:12 | connection:67 | legacy runtime:11
+test or development,shale-server/src/test/java/com/shale/server/runtime/PreTenantAuthenticationLocalSqlServerTest.java,JDBC type:7 | pool:12 | connection:65 | legacy runtime:11
+test or development,shale-server/src/test/java/com/shale/server/runtime/RememberedSessionSqlTest.java,JDBC type:6 | connection:64
+test or development,shale-server/src/test/java/com/shale/server/runtime/RequestScopedDbSessionProviderTest.java,JDBC type:9 | connection:55
+test or development,shale-server/src/test/java/com/shale/server/runtime/SessionRevocationSqlServerIT.java,JDBC type:7 | connection:48
+test or development,shale-server/src/test/java/com/shale/server/runtime/SqlRememberCredentialStoreTest.java,JDBC type:5
+client source,shale-ui/src/main/java/com/shale/ui/component/OrganizationCard.java,data module:27
+client source,shale-ui/src/main/java/com/shale/ui/component/UniversalSearchPopup.java,data module:208
+client source,shale-ui/src/main/java/com/shale/ui/component/dialog/CasePickerDialog.java,JDBC type:188
+client source,shale-ui/src/main/java/com/shale/ui/component/dialog/CaseTeamEditorState.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/component/dialog/ClientAssignmentDialog.java,data module:11
+client source,shale-ui/src/main/java/com/shale/ui/component/dialog/CreateContactDialog.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/component/dialog/TeamEditorDialog.java,data module:12
+client source,shale-ui/src/main/java/com/shale/ui/component/factory/OrganizationCardFactory.java,data module:9
+client source,shale-ui/src/main/java/com/shale/ui/controller/AuditLogViewerController.java,legacy runtime:9 | data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/CalendarController.java,data module:10
+client source,shale-ui/src/main/java/com/shale/ui/controller/CaseController.java,data module:80
+client source,shale-ui/src/main/java/com/shale/ui/controller/CaseMaterialsTabController.java,data module:8
+client source,shale-ui/src/main/java/com/shale/ui/controller/CasesController.java,data module:26
+client source,shale-ui/src/main/java/com/shale/ui/controller/ContactViewController.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/controller/ContactsController.java,data module:297
+client source,shale-ui/src/main/java/com/shale/ui/controller/DirectoryDeletionDialog.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/EditOrganizationDialog.java,data module:12
+client source,shale-ui/src/main/java/com/shale/ui/controller/FirmWideRoleAdminPane.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/MyShaleController.java,data module:29
+client source,shale-ui/src/main/java/com/shale/ui/controller/NewIntakeController.java,JDBC type:78 | data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/OrganizationAggregateEditor.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/controller/OrganizationController.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/OrganizationsController.java,data module:15
+client source,shale-ui/src/main/java/com/shale/ui/controller/ParticipantEditor.java,data module:8
+client source,shale-ui/src/main/java/com/shale/ui/controller/ReportsController.java,data module:6
+client source,shale-ui/src/main/java/com/shale/ui/controller/SearchController.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/controller/SettingsController.java,data module:16
+client source,shale-ui/src/main/java/com/shale/ui/controller/TeamController.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/UserController.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/controller/UserManagementLauncher.java,data module:6
+client source,shale-ui/src/main/java/com/shale/ui/controller/UserManagementPane.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/support/PartyAddWorkflowDialog.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/controller/support/RequestedFromWorkflowDialog.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/document/CaseDocumentService.java,data module:11
+client source,shale-ui/src/main/java/com/shale/ui/navigation/SceneManager.java,legacy runtime:3 | data module:7
+client source,shale-ui/src/main/java/com/shale/ui/notification/AssignedUserTaskDueNotificationRecipientResolver.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/notification/DurableNotificationService.java,data module:4
+client source,shale-ui/src/main/java/com/shale/ui/notification/TaskDueDateNotificationGenerator.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/notification/TaskDueNotificationRecipientResolver.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/runtime/RuntimeSessionService.java,legacy runtime:3
+client source,shale-ui/src/main/java/com/shale/ui/services/CalendarAssignmentNotificationService.java,data module:4
+client source,shale-ui/src/main/java/com/shale/ui/services/CalendarService.java,data module:6
+client source,shale-ui/src/main/java/com/shale/ui/services/CaseDetailService.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/services/CaseExportService.java,data module:5
+client source,shale-ui/src/main/java/com/shale/ui/services/CaseTaskService.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/services/ContactDetailService.java,data module:10
+client source,shale-ui/src/main/java/com/shale/ui/services/LatestSearchRunner.java,data module:53
+client source,shale-ui/src/main/java/com/shale/ui/services/PhiReadAuditService.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/services/SearchService.java,data module:4
+client source,shale-ui/src/main/java/com/shale/ui/services/UserDetailService.java,data module:6
+client source,shale-ui/src/main/java/com/shale/ui/services/UserPreferencesService.java,data module:3
+client source,shale-ui/src/main/java/com/shale/ui/util/ContactExternalActions.java,data module:4
+client source,shale-ui/src/main/java/com/shale/ui/util/ContactFieldFeedback.java,data module:3
+test or development,shale-ui/src/test/java/com/shale/ui/component/dialog/CasePickerDialogFailureLoggingTest.java,JDBC type:10
+test or development,shale-ui/src/test/java/com/shale/ui/controller/DefinitionManagementVisibilityTest.java,legacy runtime:78
+test or development,shale-ui/src/test/java/com/shale/ui/controller/NewIntakeControllerConnectivityPreflightTest.java,JDBC type:12
+test or development,shale-ui/src/test/java/com/shale/ui/controller/OrganizationEditEntryPointTest.java,JDBC type:153
+test or development,shale-ui/src/test/java/com/shale/ui/services/RoleAssignmentSqlServerIT.java,JDBC type:14 | connection:35 | legacy runtime:5
+test or development,shale-ui/src/test/java/com/shale/ui/services/SearchSuggestionsTest.java,JDBC type:14 | legacy runtime:14
+test or development,tools/local-dev/DevSmoke.java,JDBC type:1 | connection:9 | legacy runtime:2
+test or development,tools/local-dev/LocalBoot.java,JDBC type:2 | connection:25

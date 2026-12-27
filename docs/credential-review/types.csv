@@ -77,7 +77,6 @@ DesktopApplicationInstanceVerifier,shale-server/src/main/java/com/shale/server/r
 DesktopRestoreRequest,shale-server/src/main/java/com/shale/server/dto/DesktopRestoreRequest.java
 DesktopSessionRequest,shale-server/src/main/java/com/shale/server/dto/DesktopSessionRequest.java
 DesktopSessionResponse,shale-server/src/main/java/com/shale/server/dto/DesktopSessionResponse.java
-DesktopUiAuthService,shale-desktop/src/main/java/com/shale/desktop/ui/DesktopUiAuthService.java
 DownloadService,shale-updater/src/main/java/com/shale/updater/DownloadService.java
 DurableNotificationService,shale-ui/src/main/java/com/shale/ui/notification/DurableNotificationService.java
 EffectiveCaseDateTypeDto,shale-core/src/main/java/com/shale/core/dto/EffectiveCaseDateTypeDto.java
