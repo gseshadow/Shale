@@ -6,7 +6,7 @@ import java.util.*;
 
 import com.shale.core.dto.ApplicationReleaseImport;
 import com.shale.core.dto.ApplicationReleaseImportResult;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 /** Owns the atomic global release-catalog import and its global audit append. */
 public final class ApplicationReleaseImportDao {

@@ -23,7 +23,7 @@ WHERE c.Code='cedar' AND l.Code='lumen';
     $env:REV_CEDAR,$env:REV_ADMIN,$env:REV_OWNER,$env:REV_LUMEN,$env:REV_FOREIGN = $Matches[1..5]
     $env:ROLE_LAB = 'ShaleDev'
     $env:REV_DB_PASSWORD = [Net.NetworkCredential]::new('local',(Import-Clixml 'C:\ShaleDev\private\runtime.xml')).Password
-    & mvn -o -pl shale-ui -am '-Dtest=RoleAssignmentSqlServerIT,FirmWideRoleAdministrationContractTest,FirmWideRoleFoundationContractTest,UserServiceAdapterDelegationContractTest,UserManagementFirmWideRolesContractTest,UserViewFirmWideRolesContractTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+    & mvn -o -pl shale-integration-tests -am '-Dtest=RoleAssignmentSqlServerIT,FirmWideRoleAdministrationContractTest,FirmWideRoleFoundationContractTest,UserServiceAdapterDelegationContractTest,UserManagementFirmWideRolesContractTest,UserViewFirmWideRolesContractTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
     if ($LASTEXITCODE) { throw 'Role assignment regression failed.' }
 } finally {
     $env:REV_DB_PASSWORD = $null

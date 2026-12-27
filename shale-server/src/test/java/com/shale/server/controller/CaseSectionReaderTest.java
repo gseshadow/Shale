@@ -2,7 +2,7 @@ package com.shale.server.controller;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.shale.data.dao.CaseProfile;
+import com.shale.contracts.CaseProfile;
 import java.sql.*;
 import org.junit.jupiter.api.Test;
 

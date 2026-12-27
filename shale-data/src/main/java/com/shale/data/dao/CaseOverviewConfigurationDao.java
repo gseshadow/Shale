@@ -3,7 +3,7 @@ package com.shale.data.dao;
 import com.shale.core.dto.CaseOverviewDateConfigurationDto;
 import com.shale.core.dto.CaseOverviewAdministrationDto;
 import com.shale.core.dto.EffectiveCaseDateTypeDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort.IntakeTakenByMutationResult;
 import com.shale.core.service.CaseServicePort.ReplaceCaseOverviewDateConfigurationCommand;
 import com.shale.core.service.CaseServicePort.UpdateIntakeTakenByCommand;

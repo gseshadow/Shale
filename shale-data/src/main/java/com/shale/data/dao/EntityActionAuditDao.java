@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -51,7 +53,7 @@ public final class EntityActionAuditDao {
 		}
 	}
 
-	public List<EntityActionAuditViewerRow> listViewerRows(com.shale.core.runtime.DbSessionProvider db, int requestedTenantId, Integer actorUserId, LocalDate startDate, LocalDate endDateInclusive, int limit) {
+	public List<EntityActionAuditViewerRow> listViewerRows(com.shale.data.runtime.DbSessionProvider db, int requestedTenantId, Integer actorUserId, LocalDate startDate, LocalDate endDateInclusive, int limit) {
 		Objects.requireNonNull(db, "db");
 		if (requestedTenantId <= 0) throw new IllegalArgumentException("requestedTenantId must be > 0");
 		int boundedLimit = Math.max(1, Math.min(limit, 500));

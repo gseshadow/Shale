@@ -1,10 +1,12 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.service.MaterialRequestServicePort.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.MaterialWorkspace.*;
-import com.shale.data.dao.Directory.Receipt;
+import com.shale.contracts.MaterialWorkspace.*;
+import com.shale.contracts.Directory.Receipt;
 import com.shale.data.service.adapter.MaterialRequestServiceAdapter;
 import com.shale.server.controller.DirectoryController.Unit;
 import java.util.*;

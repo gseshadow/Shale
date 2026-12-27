@@ -1,7 +1,7 @@
 package com.shale.data.dao;
 
 import com.shale.core.dto.CaseTeamRoleDefinitionDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort.CaseTeamRoleCommand;
 import com.shale.core.service.CaseServicePort.CaseTeamRoleLifecycleCommand;
 import java.sql.*;

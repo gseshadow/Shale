@@ -1,8 +1,10 @@
 package com.shale.ui.services;
 
-import com.shale.data.dao.UserPreferencesDao;
-import com.shale.data.dao.UserPreferencesDao.PreferenceValue;
-import com.shale.data.dao.UserPreferencesDao.UserPreferenceRow;
+import com.shale.contracts.*;
+
+import com.shale.contracts.UserPreferencesRecords;
+import com.shale.contracts.UserPreferencesRecords.PreferenceValue;
+import com.shale.contracts.UserPreferencesRecords.UserPreferenceRow;
 import com.shale.ui.state.AppState;
 
 import java.util.Map;
@@ -16,12 +18,12 @@ public final class UserPreferencesService implements DashboardPreferences {
 	private static final String TYPE_BOOLEAN = "BOOLEAN";
 	private static final String TYPE_STRING = "STRING";
 
-	private final UserPreferencesDao userPreferencesDao;
+	private final UserPreferencesRecords userPreferencesDao;
 	private final AppState appState;
 	private final Map<UserScope, Map<String, UserPreferenceRow>> cacheByUser = new ConcurrentHashMap<>();
 	private record UserScope(int tenantId, int userId) { }
 
-	public UserPreferencesService(UserPreferencesDao userPreferencesDao, AppState appState) {
+	public UserPreferencesService(UserPreferencesRecords userPreferencesDao, AppState appState) {
 		this.userPreferencesDao = Objects.requireNonNull(userPreferencesDao, "userPreferencesDao");
 		this.appState = Objects.requireNonNull(appState, "appState");
 	}

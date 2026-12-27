@@ -1,6 +1,6 @@
 package com.shale.server.mcp;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.dao.CaseSummaryDao;
 import io.modelcontextprotocol.modern.JsonRpc.JSONRPCResponse;
 import io.modelcontextprotocol.modern.McpSchema;

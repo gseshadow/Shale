@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.time.Instant;
 import java.sql.Timestamp;
 import java.util.*;

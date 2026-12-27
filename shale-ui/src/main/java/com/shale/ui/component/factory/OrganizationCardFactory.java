@@ -1,12 +1,14 @@
 package com.shale.ui.component.factory;
 
+import com.shale.contracts.*;
+
 import java.util.Objects;
 import java.util.function.Consumer;
 
 import com.shale.core.model.Organization;
 import com.shale.ui.component.OrganizationCard;
 import com.shale.ui.util.ColorUtil;
-import com.shale.data.dao.OrganizationDao.OrganizationCardPresentation;
+import com.shale.contracts.OrganizationRows.OrganizationCardPresentation;
 
 public class OrganizationCardFactory {
 

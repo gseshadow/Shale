@@ -5,7 +5,7 @@ import java.sql.*;
 import java.util.EnumMap;
 import java.util.Objects;
 import com.shale.core.model.TaskDueDatePolicy;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 /** Transaction owner for tenant task-policy administration. */
 public final class TaskPolicyConfigurationDao {

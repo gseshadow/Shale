@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.InvocationTargetException;
@@ -332,7 +334,7 @@ final class NewIntakeContactPersistenceRegressionTest {
             List<Execution> writes=new ArrayList<>();
             invokeContactPoints(dao(),recordingConnection(writes,null),request(),101,input,null,null);
             var phone=writes.stream().filter(write->write.sql.startsWith("INSERT dbo.ContactPhoneNumbers")).findFirst().orElseThrow();
-            var expected=com.shale.data.validation.ContactValues.INSTANCE.phone(input,null,true,"phone");
+            var expected=com.shale.contracts.ContactValues.INSTANCE.phone(input,null,true,"phone");
             assertEquals(expected.displayInput(),phone.bindings.get(4));assertEquals(expected.normalizedNumber(),phone.bindings.get(5));assertEquals("001",phone.bindings.get(6));
         }
         assertDoesNotThrow(()->CaseDao.validateIntakeContactValues(withValues(Map.of("clientPhone","Call: 9033568","callerPhone","1-505-903-3568"))));

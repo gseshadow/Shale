@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.security.ai.AiIntegrationSecurityService.Policy;
 import com.shale.data.security.ai.AiIntegrationSecurityService.RowVersion;
 

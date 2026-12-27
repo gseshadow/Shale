@@ -74,7 +74,7 @@ jpackage ^
   --main-class "com.shale.desktop.ShaleLauncher" ^
   --add-launcher ShaleRegistrationDiagnostic="%DIAGNOSTIC_LAUNCHER_CONFIG%" ^
   --module-path "%JMODS_DIR%" ^
-  --add-modules javafx.controls,javafx.fxml,java.sql,java.naming,java.net.http,jdk.crypto.ec ^
+  --add-modules javafx.controls,javafx.fxml,java.naming,java.net.http,jdk.crypto.ec ^
   --icon "%ASSETS_DIR%\Shale.ico" || goto :fail
 
 python "%ROOT%\build\scripts\windows_msi_payload.py" image "%DIST_APP%\Shale" || goto :fail

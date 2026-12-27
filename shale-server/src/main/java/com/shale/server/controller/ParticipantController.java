@@ -1,10 +1,14 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
 import com.shale.core.service.CaseServicePort.*;
 import com.shale.core.service.PartyAssignments.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.Directory.Receipt;
-import com.shale.data.dao.ParticipantView.*;
+import com.shale.contracts.Directory.Receipt;
+import com.shale.contracts.ParticipantView.*;
 import com.shale.data.service.adapter.CaseServiceAdapter;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;

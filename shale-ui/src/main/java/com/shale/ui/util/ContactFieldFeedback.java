@@ -1,6 +1,8 @@
 package com.shale.ui.util;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import com.shale.core.validation.FieldValidationException;
 import java.util.function.BooleanSupplier;
 import java.util.Objects;

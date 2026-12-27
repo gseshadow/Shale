@@ -1,11 +1,13 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.SuggestionBounds;
+
 import com.shale.core.dto.*;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.CaseServicePort.*;
 import com.shale.core.service.OrganizationServicePort;
 import com.shale.core.service.PartyAssignments.*;
-import com.shale.data.dao.*;
+import com.shale.contracts.*;
 import com.shale.ui.component.ColorCodedComboBox;
 import com.shale.ui.component.dialog.*;
 import com.shale.ui.component.factory.*;
@@ -38,7 +40,7 @@ final class ParticipantEditor {
                     p.getDisplayName(),p.getEmail(),p.getPhone(),null);
         }
     }
-    private record Data(Catalog catalog,List<Entry> entries,List<CaseDao.UserRow> users,
+    private record Data(Catalog catalog,List<Entry> entries,List<CaseRecords.UserRow> users,
                         List<CaseTeamMembershipDto> team,List<CaseTeamRoleDefinitionDto> definitions) {}
     private final Stage stage=new Stage();
     private final VBox body=new VBox(10), results=new VBox(6);
@@ -52,10 +54,10 @@ final class ParticipantEditor {
     private final AppState app;
     private final Context ctx;
     private final CaseServicePort service;
-    private final IntFunction<List<CaseDao.UserRow>> usersForTenant;
-    private final com.shale.data.dao.ParticipantView.Remote remote;
-    private final ContactDao contacts;
-    private final OrganizationDao organizations;
+    private final IntFunction<List<CaseRecords.UserRow>> usersForTenant;
+    private final com.shale.contracts.ParticipantView.Remote remote;
+    private final ContactRecords contacts;
+    private final OrganizationRows organizations;
     private final OrganizationServicePort organizationService;
     private final Executor executor;
     private final CaseTeamRoleManagementLauncher manager;
@@ -71,16 +73,16 @@ final class ParticipantEditor {
     private Type type;
     private ParticipantGroups.Key initial;
 
-    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseDao.UserRow>> usersForTenant,ContactDao contacts,
-            OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
+    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseRecords.UserRow>> usersForTenant,ContactRecords contacts,
+            OrganizationRows organizations,OrganizationServicePort organizationService,Executor executor,
             CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh) {
         this(owner,app,caseId,service,usersForTenant,contacts,organizations,organizationService,executor,
                 manager,existing,initial,refresh,null);
     }
 
-    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseDao.UserRow>> usersForTenant,ContactDao contacts,
-            OrganizationDao organizations,OrganizationServicePort organizationService,Executor executor,
-            CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh, com.shale.data.dao.ParticipantView.Remote remote) {
+    ParticipantEditor(Window owner,AppState app,long caseId,CaseServicePort service,IntFunction<List<CaseRecords.UserRow>> usersForTenant,ContactRecords contacts,
+            OrganizationRows organizations,OrganizationServicePort organizationService,Executor executor,
+            CaseTeamRoleManagementLauncher manager,CasePartyDto existing,ParticipantGroups.Key initial,Runnable refresh, com.shale.contracts.ParticipantView.Remote remote) {
         this.remote=remote;
         this.app=app;
         this.initial=initial;
@@ -295,7 +297,7 @@ final class ParticipantEditor {
         }
         if(hit.type==Type.TEAM) {
             team=new CaseTeamEditorState(data.users,data.team,data.definitions);
-            member=team.addMember(new CaseDao.UserRow(hit.id,hit.name,hit.color));
+            member=team.addMember(new CaseRecords.UserRow(hit.id,hit.name,hit.color));
         }
         dirty=false;
         render();
@@ -435,7 +437,7 @@ final class ParticipantEditor {
         var dialog=new CreateContactDialog(stage);
         dialog.prefill(search.getText());
         dialog.showAndWait(ctx.tenant()).ifPresent(draft->{
-            var request=new ContactDao.CreateContactRequest(ctx.tenant(),ctx.actor(),null,draft.firstName(),draft.lastName(),
+            var request=new ContactRecords.CreateContactRequest(ctx.tenant(),ctx.actor(),null,draft.firstName(),draft.lastName(),
                     draft.email(),draft.phone(),null,null,null,false,draft.client());
             work(()->remote!=null ? remote.createParticipantContact(request) : contacts.createContact(request),id->select(new Hit(Type.CONTACT,id,
                     (Objects.toString(draft.firstName(),"")+" "+Objects.toString(draft.lastName(),"")).strip(),

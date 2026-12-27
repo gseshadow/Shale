@@ -1,9 +1,9 @@
 package com.shale.server.controller;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.ContactServicePort.DefinitionCategory;
 import com.shale.server.runtime.ServerRuntimeSessionState;
-import com.shale.data.dao.ConfigurationWorkspace.Word;
+import com.shale.contracts.ConfigurationWorkspace.Word;
 import com.shale.data.dao.EntityActionAuditEvent;
 import com.shale.data.dao.EntityActionAuditEvent.Action;
 import com.shale.data.dao.EntityActionAuditEvent.EntityType;

@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.Organization;
 import com.shale.core.model.CalendarFeedItem;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.UserDao;
-import com.shale.data.dao.TaskDao;
-import com.shale.data.dao.CalendarEventDao;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.UserRecords;
+import com.shale.contracts.TaskRecords;
+import com.shale.contracts.CalendarEventRecords;
 import com.shale.ui.component.factory.CaseCardFactory;
 import com.shale.ui.component.factory.CaseCardFactory.CaseCardModel;
 import com.shale.ui.component.factory.ContactCardFactory;
@@ -116,8 +118,8 @@ public final class SearchController {
 	});
 
 	private java.util.function.Supplier<SearchService.SearchResults> apiSearch;
-    private com.shale.data.dao.CaseManagement management;
-    public void bindManagement(com.shale.data.dao.CaseManagement service) { management=service; }
+    private com.shale.contracts.CaseManagement management;
+    public void bindManagement(com.shale.contracts.CaseManagement service) { management=service; }
     public void bindSearch(java.util.function.Supplier<SearchService.SearchResults> search) { apiSearch = search; }
 
     public void init(AppState appState,
@@ -288,7 +290,7 @@ public final class SearchController {
 		}
 	}
 
-	private void renderDeletedCases(List<CaseSummaryDao.DeletedCaseRow> deletedCases, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> dates) {
+	private void renderDeletedCases(List<CaseSummaryRecords.DeletedCaseRow> deletedCases, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> dates) {
 		boolean authorized = canViewDeletedCasesInSearch();
 		if (deletedCasesSection != null) {
 			deletedCasesSection.setVisible(authorized);
@@ -298,7 +300,7 @@ public final class SearchController {
 			return;
 		}
 		List<Node> cards = new ArrayList<>(deletedCases.size());
-		for (CaseSummaryDao.DeletedCaseRow row : deletedCases) {
+		for (CaseSummaryRecords.DeletedCaseRow row : deletedCases) {
 			Node card = caseCardFactory.create(toCaseCardModel(row, dates.getOrDefault(row.summary().caseId(), List.of())), CaseCardFactory.Variant.COMPACT);
 			if (card instanceof Region region) {
 				region.setPrefWidth(CASE_CARD_WIDTH);
@@ -318,12 +320,12 @@ public final class SearchController {
 		updateSectionState(deletedCasesFlow, deletedCasesEmptyLabel, cards.isEmpty());
 	}
 
-	private void renderCases(List<CaseSummaryDao.SearchCaseRow> cases, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> dates) {
+	private void renderCases(List<CaseSummaryRecords.SearchCaseRow> cases, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> dates) {
 		if (casesFlow == null) {
 			return;
 		}
 		List<Node> cards = new ArrayList<>(cases.size());
-		for (CaseSummaryDao.SearchCaseRow row : cases) {
+		for (CaseSummaryRecords.SearchCaseRow row : cases) {
 			Node card = caseCardFactory.create(toCaseCardModel(row, dates.getOrDefault(row.summary().caseId(), List.of())), CaseCardFactory.Variant.COMPACT);
 			if (card instanceof Region region) {
 				region.setPrefWidth(CASE_CARD_WIDTH);
@@ -341,10 +343,10 @@ public final class SearchController {
 				&& java.util.Objects.equals(userId, appState.getUserId());
 	}
 
-	static CaseCardModel toCaseCardModel(CaseSummaryDao.SearchCaseRow row) {
+	static CaseCardModel toCaseCardModel(CaseSummaryRecords.SearchCaseRow row) {
 		return toCaseCardModel(row, List.of());
 	}
-	static CaseCardModel toCaseCardModel(CaseSummaryDao.SearchCaseRow row, List<com.shale.core.dto.SelectedCaseDateOccurrenceDto> dates) {
+	static CaseCardModel toCaseCardModel(CaseSummaryRecords.SearchCaseRow row, List<com.shale.core.dto.SelectedCaseDateOccurrenceDto> dates) {
 		var summary = row.summary();
 		return new CaseCardModel(summary.caseId(), summary.caseName(),
 				summary.responsibleAttorneyName(), summary.responsibleAttorneyColor(),
@@ -352,7 +354,7 @@ public final class SearchController {
 				row.practiceAreaColor(), CaseCardFactory.toPresentationDates(dates));
 	}
 
-	private static CaseCardModel toCaseCardModel(CaseSummaryDao.DeletedCaseRow row, List<com.shale.core.dto.SelectedCaseDateOccurrenceDto> dates) {
+	private static CaseCardModel toCaseCardModel(CaseSummaryRecords.DeletedCaseRow row, List<com.shale.core.dto.SelectedCaseDateOccurrenceDto> dates) {
 		var summary = row.summary();
 		return new CaseCardModel(
 				summary.caseId(),
@@ -365,7 +367,7 @@ public final class SearchController {
 				row.practiceAreaColor(), CaseCardFactory.toPresentationDates(dates));
 	}
 
-	private void renderContacts(List<ContactDao.DirectoryContactRow> contacts) {
+	private void renderContacts(List<ContactRecords.DirectoryContactRow> contacts) {
 		if (contactsFlow == null) {
 			return;
 		}
@@ -382,7 +384,7 @@ public final class SearchController {
 		updateSectionState(contactsFlow, contactsEmptyLabel, cards.isEmpty());
 	}
 
-	static ContactCardModel toContactCardModel(ContactDao.DirectoryContactRow row) {
+	static ContactCardModel toContactCardModel(ContactRecords.DirectoryContactRow row) {
 		return new ContactCardModel(row.id(), row.displayName(), null, row.email(), row.phone(),
 				row.classifications().stream().map(value -> new com.shale.core.service.ContactServicePort.ClassificationPresentation(value.category(),
 						value.definitionId(), value.label(), value.color(), value.displayOrder())).toList());
@@ -405,7 +407,7 @@ public final class SearchController {
 		updateSectionState(organizationsFlow, organizationsEmptyLabel, cards.isEmpty());
 	}
 
-	private void renderUsers(List<UserDao.DirectoryUserRow> users) {
+	private void renderUsers(List<UserRecords.DirectoryUserRow> users) {
 		if (usersFlow == null) {
 			return;
 		}
@@ -426,7 +428,7 @@ public final class SearchController {
 		updateSectionState(usersFlow, usersEmptyLabel, cards.isEmpty());
 	}
 
-	private void renderTasks(List<TaskDao.GlobalSearchTaskRow> tasks, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> caseDates) {
+	private void renderTasks(List<TaskRecords.GlobalSearchTaskRow> tasks, java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> caseDates) {
 		if (tasksFlow == null)
 			return;
 		List<Node> cards = tasks.stream().map(row ->
@@ -462,7 +464,7 @@ public final class SearchController {
 		updateSectionState(tasksFlow, tasksEmptyLabel, cards.isEmpty());
 	}
 
-	private void renderCalendarEvents(List<CalendarEventDao.GlobalSearchCalendarEventRow> events) {
+	private void renderCalendarEvents(List<CalendarEventRecords.GlobalSearchCalendarEventRow> events) {
 		if (calendarEventsFlow == null)
 			return;
 		List<Node> cards = events.stream().map(row ->
@@ -505,7 +507,7 @@ public final class SearchController {
 		return text.isBlank() ? "—" : text;
 	}
 
-	private void onRestoreCase(CaseSummaryDao.DeletedCaseRow row) {
+	private void onRestoreCase(CaseSummaryRecords.DeletedCaseRow row) {
 		if (row == null || (management==null && caseDetailService == null)) {
 			return;
 		}
@@ -537,7 +539,7 @@ public final class SearchController {
 		dbExec.submit(() ->
 		{
 			try {
-				boolean restored = management!=null ? management.restore(new com.shale.data.dao.CaseManagement.Delete(row.summary().caseId(),row.rowVer())) : caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
+				boolean restored = management!=null ? management.restore(new com.shale.contracts.CaseManagement.Delete(row.summary().caseId(),row.rowVer())) : caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
 				Platform.runLater(() ->
 				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))

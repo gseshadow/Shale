@@ -3,7 +3,7 @@ package com.shale.server.controller;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import com.shale.core.validation.FieldValidationException;
 import com.shale.server.runtime.ServerRuntimeSessionState;
 import org.junit.jupiter.api.Test;

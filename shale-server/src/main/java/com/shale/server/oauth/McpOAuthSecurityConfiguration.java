@@ -58,7 +58,7 @@ public class McpOAuthSecurityConfiguration {
             org.springframework.beans.factory.ObjectProvider<com.shale.server.runtime.ServerAuthSessionService> auth,
             org.springframework.beans.factory.ObjectProvider<com.shale.server.runtime.DurableSessionStore> sessions,
             org.springframework.beans.factory.ObjectProvider<com.shale.server.runtime.RuntimeConnectionProvider> connections,
-            @org.springframework.beans.factory.annotation.Qualifier("oauthCodeBootstrap") org.springframework.beans.factory.ObjectProvider<com.shale.core.runtime.DbSessionProvider> bootstrap,
+            @org.springframework.beans.factory.annotation.Qualifier("oauthCodeBootstrap") org.springframework.beans.factory.ObjectProvider<com.shale.data.runtime.DbSessionProvider> bootstrap,
             org.springframework.beans.factory.ObjectProvider<HttpServletRequest> currentRequest,
             org.springframework.beans.factory.ObjectProvider<CimdOAuthLifecycle> cimdLifecycle,
             org.springframework.beans.factory.ObjectProvider<DcrCapabilities> dcrCapabilities,

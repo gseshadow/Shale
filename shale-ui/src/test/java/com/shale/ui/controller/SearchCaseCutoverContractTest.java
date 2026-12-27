@@ -1,11 +1,13 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import com.shale.core.dto.CaseSummaryProjection;
-import com.shale.data.dao.CaseSummaryDao;
+import com.shale.contracts.CaseSummaryRecords;
 import org.junit.jupiter.api.Test;
 
 final class SearchCaseCutoverContractTest {
@@ -43,11 +45,11 @@ final class SearchCaseCutoverContractTest {
 		assertEquals("", noStatusCard.primaryStatusColor());
 	}
 
-	private static CaseSummaryDao.SearchCaseRow searchRow(String statusName, String statusColor) {
+	private static CaseSummaryRecords.SearchCaseRow searchRow(String statusName, String statusColor) {
 		var summary = new CaseSummaryProjection(42L, 7, "C-42", "Example", null, null, null,
 				statusName, statusColor, null, null, null, null, null, null, null, null,
 				LocalDateTime.MIN, LocalDateTime.MIN, false);
-		return new CaseSummaryDao.SearchCaseRow(summary, null, null, null, null, null);
+		return new CaseSummaryRecords.SearchCaseRow(summary, null, null, null, null, null);
 	}
 
 	private static int occurrences(String text, String value) {

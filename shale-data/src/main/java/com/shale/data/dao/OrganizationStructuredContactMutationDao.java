@@ -1,9 +1,11 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import static com.shale.core.service.OrganizationServicePort.*;
 
 import java.sql.*;
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import java.util.*;
 
 /** Connection-bound Organization contact reconciler. It never opens or commits a connection. */

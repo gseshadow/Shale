@@ -1,7 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarFeedItem;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.semantics.RoleSemantics;
 
 import java.sql.*;
@@ -11,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-public final class CalendarFeedDao {
+public final class CalendarFeedDao implements CalendarFeedRecords {
     private final DbSessionProvider db;
 
     public CalendarFeedDao(DbSessionProvider db) {
@@ -19,7 +21,7 @@ public final class CalendarFeedDao {
     }
 
 
-    public record CalendarTaskCardRow(long taskId, Integer caseId, String caseName, String caseResponsibleAttorney, String caseResponsibleAttorneyColor, Boolean caseNonEngagementLetterSent, String title, String description, LocalDateTime dueAt, LocalDateTime completedAt, String createdByDisplayName, String priorityColorHex) {}
+
 
     public List<CalendarTaskCardRow> listTaskCardRows(int shaleClientId, List<Integer> taskIds) {
         if (shaleClientId <= 0 || taskIds == null || taskIds.isEmpty()) return List.of();

@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.security.ai.AiScope;
 import org.junit.jupiter.api.*;
 import java.net.URI;

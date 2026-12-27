@@ -1,5 +1,7 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.service.*;
 import com.shale.core.service.CaseServicePort.*;
@@ -9,10 +11,10 @@ import com.shale.core.service.TaskPolicyConfigurationServicePort.*;
 import com.shale.core.service.UserDictionaryServicePort.UserDictionaryWord;
 import java.util.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.Directory.Receipt;
+import com.shale.contracts.Directory.Receipt;
 import com.shale.data.dao.EntityActionAuditEvent.Action;
 import com.shale.data.dao.EntityActionAuditEvent.EntityType;
-import com.shale.data.dao.ConfigurationWorkspace.*;
+import com.shale.contracts.ConfigurationWorkspace.*;
 import com.shale.data.service.adapter.*;
 import com.shale.server.controller.DirectoryController.Unit;
 import org.springframework.http.*;

@@ -1,8 +1,10 @@
 package com.shale.ui.component.dialog;
 
+import com.shale.contracts.*;
+
 import java.util.*;
 import com.shale.core.dto.*;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 
 /** Pure staged state for the Case Team dialog. No method in this class persists data. */
 public final class CaseTeamEditorState {
@@ -10,34 +12,34 @@ public final class CaseTeamEditorState {
 
     public static final class Member {
         private final long membershipId;
-        private final CaseDao.UserRow user;
+        private final CaseRecords.UserRow user;
         private final byte[] rowVer;
         private final LinkedHashMap<Integer, CaseTeamMemberRoleDto> persistedRoles = new LinkedHashMap<>();
         private java.util.Set<String> requiredKeys=new java.util.HashSet<>();
         public boolean primaryAssistant() { return requiredKeys.contains("legal_assistant"); }
         private final LinkedHashSet<Integer> roleIds = new LinkedHashSet<>();
-        Member(long id, CaseDao.UserRow user, byte[] rowVer) { this.membershipId=id; this.user=user; this.rowVer=copy(rowVer); }
-        public long membershipId(){return membershipId;} public CaseDao.UserRow user(){return user;}
+        Member(long id, CaseRecords.UserRow user, byte[] rowVer) { this.membershipId=id; this.user=user; this.rowVer=copy(rowVer); }
+        public long membershipId(){return membershipId;} public CaseRecords.UserRow user(){return user;}
         public byte[] rowVer(){return copy(rowVer);} public Set<Integer> roleIds(){return Collections.unmodifiableSet(roleIds);}
         public Collection<CaseTeamMemberRoleDto> persistedRoles(){return Collections.unmodifiableCollection(persistedRoles.values());}
     }
 
-    private final List<CaseDao.UserRow> users;
+    private final List<CaseRecords.UserRow> users;
     private final Map<Integer,CaseTeamRoleDefinitionDto> definitions;
     private final LinkedHashMap<Integer,Member> members = new LinkedHashMap<>();
     private final String baseline;
 
-    public CaseTeamEditorState(List<CaseDao.UserRow> users, List<CaseTeamMembershipDto> baseline,
+    public CaseTeamEditorState(List<CaseRecords.UserRow> users, List<CaseTeamMembershipDto> baseline,
             List<CaseTeamRoleDefinitionDto> definitions) {
-        this.users=(users==null?List.<CaseDao.UserRow>of():users).stream().filter(Objects::nonNull)
-                .sorted(Comparator.comparing(CaseDao.UserRow::displayName,String.CASE_INSENSITIVE_ORDER)).toList();
+        this.users=(users==null?List.<CaseRecords.UserRow>of():users).stream().filter(Objects::nonNull)
+                .sorted(Comparator.comparing(CaseRecords.UserRow::displayName,String.CASE_INSENSITIVE_ORDER)).toList();
         LinkedHashMap<Integer,CaseTeamRoleDefinitionDto> defs=new LinkedHashMap<>();
         (definitions==null?List.<CaseTeamRoleDefinitionDto>of():definitions).stream().filter(Objects::nonNull)
                 .sorted(Comparator.comparingInt(CaseTeamRoleDefinitionDto::sortOrder).thenComparingInt(CaseTeamRoleDefinitionDto::id))
                 .forEach(d->defs.put(d.id(),d)); this.definitions=Map.copyOf(defs);
-        Map<Integer,CaseDao.UserRow> byId=new HashMap<>(); this.users.forEach(u->byId.put(u.id(),u));
+        Map<Integer,CaseRecords.UserRow> byId=new HashMap<>(); this.users.forEach(u->byId.put(u.id(),u));
         for(CaseTeamMembershipDto dto:baseline==null?List.<CaseTeamMembershipDto>of():baseline){
-            CaseDao.UserRow user=byId.getOrDefault(dto.userId(),new CaseDao.UserRow(dto.userId(),dto.displayName(),null));
+            CaseRecords.UserRow user=byId.getOrDefault(dto.userId(),new CaseRecords.UserRow(dto.userId(),dto.displayName(),null));
             Member member=new Member(dto.membershipId(),user,dto.rowVer());
             member.requiredKeys=dto.requiredKeys();
             for(CaseTeamMemberRoleDto role:dto.roles()) if(!role.assignmentDeleted()) { member.roleIds.add(role.roleDefinitionId()); member.persistedRoles.put(role.roleDefinitionId(),role); }
@@ -54,8 +56,8 @@ public final class CaseTeamEditorState {
         this.baseline=fingerprint();
     }
     public List<Member> members(){return List.copyOf(members.values());}
-    public List<CaseDao.UserRow> search(String text){String q=text==null?"":text.strip().toLowerCase(Locale.ROOT);return users.stream().filter(u->!members.containsKey(u.id())).filter(u->q.isEmpty()||u.displayName().toLowerCase(Locale.ROOT).contains(q)||initials(u.displayName()).toLowerCase(Locale.ROOT).startsWith(q)).toList();}
-    public Member addMember(CaseDao.UserRow user){if(user==null||members.containsKey(user.id()))return members.get(user==null?-1:user.id());Member m=new Member(0,user,null);members.put(user.id(),m);return m;}
+    public List<CaseRecords.UserRow> search(String text){String q=text==null?"":text.strip().toLowerCase(Locale.ROOT);return users.stream().filter(u->!members.containsKey(u.id())).filter(u->q.isEmpty()||u.displayName().toLowerCase(Locale.ROOT).contains(q)||initials(u.displayName()).toLowerCase(Locale.ROOT).startsWith(q)).toList();}
+    public Member addMember(CaseRecords.UserRow user){if(user==null||members.containsKey(user.id()))return members.get(user==null?-1:user.id());Member m=new Member(0,user,null);members.put(user.id(),m);return m;}
     public void removeMember(int userId) {
         if (members.containsKey(userId) && !members.get(userId).primaryAssistant() && members.get(userId) != responsibleAttorney()) members.remove(userId);
     }

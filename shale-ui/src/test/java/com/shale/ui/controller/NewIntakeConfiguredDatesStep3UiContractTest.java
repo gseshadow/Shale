@@ -11,7 +11,7 @@ class NewIntakeConfiguredDatesStep3UiContractTest {
 
     @Test void submitsStableConfiguredInputIdentityAndDefensiveConfigurationToken() throws Exception {
         String s=source();
-        assertTrue(s.contains("configuredDateInputs.values().stream().map(input -> new CaseDao.ConfiguredDateValue("));
+        assertTrue(s.contains("configuredDateInputs.values().stream().map(input -> new CaseRecords.ConfiguredDateValue("));
         assertTrue(s.contains("input.fieldKey(), input.caseDateTypeId(), input.required(), input.value()"));
         assertTrue(s.contains("configurationRowVer.clone()"));
         assertFalse(s.contains("field.type().name(), input.value()"));

@@ -1,6 +1,8 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -15,19 +17,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
-public final class AuditLogDao {
-    public record AuditLogEntryRow(
-            LocalDateTime entryDate,
-            Integer userId,
-            Integer objectTypeId,
-            Long objectId,
-            String fieldName,
-            String fieldCode,
-            String stringValue,
-            LocalDate dateValue,
-            Boolean booleanValue,
-            Integer intValue) {
-    }
+public final class AuditLogDao implements AuditLogRecords {
+
 
     private enum FieldCodeBindingMode {
         NUMERIC,

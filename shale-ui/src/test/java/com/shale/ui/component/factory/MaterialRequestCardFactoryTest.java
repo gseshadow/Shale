@@ -70,7 +70,7 @@ class MaterialRequestCardFactoryTest {
         assertTrue(source.contains("addEntityFact(facts, \"Assigned To\", userNode(request.assignedToUserId(), request.assignedToDisplayName(), request.assignedToUserColor()))"));
         assertTrue(source.contains("if (node == null) return;"));
         assertFalse(source.contains("MaterialRequestService"));
-        assertFalse(source.contains("MaterialRequestDao"));
+        assertFalse(source.contains("MaterialRequestRecords"));
     }
 
     @Test

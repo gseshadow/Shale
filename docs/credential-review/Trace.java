@@ -32,7 +32,7 @@ class Trace extends TreePathScanner<Void,String> {
                 var iface=task.getTypes().asElement(i);
                 if(iface!=null) for(var a:iface.getEnclosedElements())
                     if(a instanceof ExecutableElement x && task.getElements().overrides(m,x,t))
-                        System.out.println("E\t"+id(x)+"\t"+f);
+                        System.out.println("I\t"+id(x)+"\t"+f);
             }
         return super.visitMethod(n,f);
     }
@@ -43,7 +43,7 @@ class Trace extends TreePathScanner<Void,String> {
         int[] errors={0};
         try(var fm=c.getStandardFileManager(null,null,java.nio.charset.StandardCharsets.UTF_8)){
             var src=new ArrayList<Path>();
-            for(String mod:List.of("core","data","desktop","ui","server","updater"))
+            for(String mod:List.of("core","contracts","data","desktop","ui","server","updater"))
                 try(var paths=Files.walk(Path.of("shale-"+mod+"/src/main/java"))){
                     paths.filter(p->p.toString().endsWith(".java")&&!p.endsWith("module-info.java")).sorted().forEach(src::add);
                 }

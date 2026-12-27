@@ -1,10 +1,12 @@
 package com.shale.server.controller;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.data.dao.*;
 import com.shale.data.dao.EntityActionAuditEvent.*;
-import com.shale.data.dao.TaskEditor.*;
-import com.shale.data.dao.TaskWorkflow.*;
+import com.shale.contracts.TaskEditor.*;
+import com.shale.contracts.TaskOperations.*;
 import com.shale.server.runtime.*;
 import java.lang.reflect.*;
 import java.security.MessageDigest;

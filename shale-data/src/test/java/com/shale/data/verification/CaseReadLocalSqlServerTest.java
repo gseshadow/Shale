@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.microsoft.sqlserver.jdbc.SQLServerDataSource;
 import com.shale.core.dto.MinimizedCaseOverview;
 import com.shale.core.dto.MinimizedCasePage;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseReadException;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.semantics.RoleSemantics;

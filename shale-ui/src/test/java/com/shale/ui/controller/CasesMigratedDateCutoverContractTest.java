@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import com.shale.ui.controller.support.CaseListUiSupport.StatusFilterOption;
-import com.shale.data.dao.CaseSummaryDao.GridStatusMode;
+import com.shale.contracts.CaseSummaryRecords.GridStatusMode;
 import org.junit.jupiter.api.Test;
 
 final class CasesMigratedDateCutoverContractTest {

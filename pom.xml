@@ -47,11 +47,13 @@
 
     <modules>
         <module>shale-core</module>
+        <module>shale-contracts</module>
         <module>shale-data</module>
         <module>shale-ui</module>
         <module>shale-desktop</module>
         <module>shale-updater</module>
         <module>shale-server</module>
+        <module>shale-integration-tests</module>
     </modules>
 
     <dependencyManagement>
@@ -73,6 +75,11 @@
             <dependency>
                 <groupId>com.shale</groupId>
                 <artifactId>shale-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.shale</groupId>
+                <artifactId>shale-contracts</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

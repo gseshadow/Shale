@@ -5,7 +5,7 @@ import com.shale.core.dto.CaseDateConfirmationDto;
 import com.shale.core.dto.EffectiveCaseDateTypeDto;
 import com.shale.core.dto.MigratedCaseDateProjectionDto;
 import com.shale.core.dto.CaseDateSemanticRoleMappingDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort.CreateCaseDateCommand;
 import com.shale.core.service.CaseServicePort.UpdateCaseDateCommand;
 import com.shale.core.service.CaseServicePort.DeleteCaseDateCommand;

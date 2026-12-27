@@ -1,8 +1,10 @@
 package com.shale.ui.controller;
 
-import com.shale.data.dao.EmployeeWorkspace;
-import com.shale.data.dao.UserDao;
-import com.shale.data.dao.UserDao.DirectoryUserRow;
+import com.shale.contracts.*;
+
+import com.shale.contracts.EmployeeWorkspace;
+import com.shale.contracts.UserRecords;
+import com.shale.contracts.UserRecords.DirectoryUserRow;
 import com.shale.ui.component.ScrollableListRegion;
 import com.shale.ui.component.factory.UserCardFactory;
 import com.shale.ui.component.factory.UserCardFactory.UserCardModel;
@@ -45,7 +47,7 @@ public final class TeamController {
 	private Label teamEmptyStateLabel;
 
 	private AppState appState;
-	private UserDao userDao;
+	private UserRecords userDao;
 	private UserCardFactory userCardFactory;
 	private List<DirectoryUserRow> loadedUsers = List.of();
 	private String emptyStateMessage = "No team members to display yet.";
@@ -64,7 +66,7 @@ public final class TeamController {
         init(state,null,open);
     }
     public void disposeWorkspace(){ dbExec.shutdownNow(); }
-    public void init(AppState appState, UserDao userDao, Consumer<Integer> onOpenUser) {
+    public void init(AppState appState, UserRecords userDao, Consumer<Integer> onOpenUser) {
 		this.appState = appState;
 		this.userDao = userDao;
 		this.userCardFactory = new UserCardFactory(onOpenUser == null ? id -> {

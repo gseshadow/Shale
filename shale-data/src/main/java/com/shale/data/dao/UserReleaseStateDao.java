@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.*;
 import com.shale.core.dto.UserReleaseStateView;
 import com.shale.core.model.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 /** Transactional, current-user-only release announcement state. */
 public final class UserReleaseStateDao {

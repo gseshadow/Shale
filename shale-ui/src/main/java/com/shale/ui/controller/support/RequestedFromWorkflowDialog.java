@@ -1,7 +1,9 @@
 package com.shale.ui.controller.support;
 
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.*;
+
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.OrganizationRows;
 import com.shale.core.dto.CasePartyEntityOptionDto;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.factory.ContactCardFactory;
@@ -39,7 +41,7 @@ public final class RequestedFromWorkflowDialog {
         ContactCardFactory.ContactCardModel contactModel() { return new ContactCardFactory.ContactCardModel(id == null ? null : id.intValue(), label, null, email, phone, java.util.List.of()); }
         OrganizationCardFactory.OrganizationCardModel organizationModel() { return new OrganizationCardFactory.OrganizationCardModel(id == null ? null : id.intValue(), label, null, organizationTypeName, null, null, null, null, null, null, null, null, null, null, null); }
     }
-    public record DirectoryData(List<CaseDao.SelectableContactRow> contacts, List<CaseDao.SelectableOrganizationRow> organizations, List<OrganizationDao.OrganizationTypeRow> organizationTypes, List<CasePartyEntityOptionDto> caseParties) {
+    public record DirectoryData(List<CaseRecords.SelectableContactRow> contacts, List<CaseRecords.SelectableOrganizationRow> organizations, List<OrganizationRows.OrganizationTypeRow> organizationTypes, List<CasePartyEntityOptionDto> caseParties) {
         public DirectoryData { contacts=contacts==null?List.of():contacts; organizations=organizations==null?List.of():organizations; organizationTypes=organizationTypes==null?List.of():organizationTypes; caseParties=caseParties==null?List.of():caseParties; }
     }
 
@@ -100,7 +102,7 @@ public final class RequestedFromWorkflowDialog {
                 ? contactCards.create(new ContactCardFactory.ContactCardModel(item.id().intValue(), item.label(), null, item.email(), item.phone(), java.util.List.of()), ContactCardFactory.Variant.MINI)
                 : organizationCards.create(new OrganizationCardFactory.OrganizationCardModel(item.id().intValue(), item.label(), null, item.organizationTypeName(), null, null, null, null, null, null, null, null, null, null, null), OrganizationCardFactory.Variant.MINI); card.getStyleClass().add("requested-from-result-card"); setGraphic(card); getStyleClass().add("requested-from-result-cell"); }});
         TextField first = new TextField(); TextField last = new TextField(); TextField orgName = new TextField();
-        ChoiceBox<OrganizationDao.OrganizationTypeRow> orgType = new ChoiceBox<>(); orgType.setConverter(new javafx.util.StringConverter<>() { public String toString(OrganizationDao.OrganizationTypeRow r){return r==null?"":safe(r.name());} public OrganizationDao.OrganizationTypeRow fromString(String s){return null;} });
+        ChoiceBox<OrganizationRows.OrganizationTypeRow> orgType = new ChoiceBox<>(); orgType.setConverter(new javafx.util.StringConverter<>() { public String toString(OrganizationRows.OrganizationTypeRow r){return r==null?"":safe(r.name());} public OrganizationRows.OrganizationTypeRow fromString(String s){return null;} });
         VBox box = new VBox(12, title, subtitle); box.setAlignment(Pos.TOP_CENTER); box.setPadding(new Insets(18,18,12,18)); box.setMinWidth(560); box.setMinHeight(0);
         BorderPane contentRegion = new BorderPane(); contentRegion.setCenter(box); contentRegion.setMinSize(0,0); BorderPane.setAlignment(box,Pos.TOP_CENTER); dialog.getDialogPane().setContent(contentRegion);
 
@@ -198,8 +200,8 @@ public final class RequestedFromWorkflowDialog {
     static ScrollPane adaptiveCasePartyScrollPane(FlowPane content,double maxHeight){ScrollPane scroll=new ScrollPane(content);scroll.setFitToWidth(true);scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);scroll.setMinHeight(Region.USE_PREF_SIZE);scroll.setMaxHeight(maxHeight);Runnable update=()->{double width=Math.max(160,scroll.getViewportBounds().getWidth());double height=Math.min(maxHeight,Math.max(42,content.prefHeight(width)+12));scroll.setPrefHeight(height);scroll.setVbarPolicy(height>=maxHeight-1?ScrollPane.ScrollBarPolicy.AS_NEEDED:ScrollPane.ScrollBarPolicy.NEVER);};content.layoutBoundsProperty().addListener((o,a,b)->update.run());scroll.viewportBoundsProperty().addListener((o,a,b)->update.run());Platform.runLater(update);return scroll;}
     private static Node selectableCaseCard(EntityOption option,boolean selected,Runnable select){Node card="contact".equals(option.entityType())?new ContactCardFactory(id->{}).create(option.contactModel(),ContactCardFactory.Variant.MINI):new OrganizationCardFactory(id->{}).create(option.organizationModel(),OrganizationCardFactory.Variant.MINI);card.getStyleClass().addAll("shale-entity-card-selectable","case-link-selectable-contact-card","requested-from-case-card");if(selected)card.getStyleClass().add("case-link-selectable-contact-card-selected");StackPane wrapper=new StackPane(card);wrapper.getStyleClass().add("case-link-selectable-contact-wrapper");wrapper.setFocusTraversable(true);wrapper.setAccessibleText((selected?"Selected ":"Not selected ")+option.label());wrapper.setOnMouseClicked(e->{select.run();e.consume();});wrapper.setOnKeyPressed(e->{if(e.getCode()==javafx.scene.input.KeyCode.SPACE||e.getCode()==javafx.scene.input.KeyCode.ENTER){select.run();e.consume();}});return wrapper;}
 
-    private static boolean createValid(String t, TextField f, TextField l, TextField o, ChoiceBox<OrganizationDao.OrganizationTypeRow> ot){return "contact".equals(t)?!safe(f.getText()).isBlank()||!safe(l.getText()).isBlank():!safe(o.getText()).isBlank()&&ot.getValue()!=null;}
-    private static String label(CaseDao.SelectableContactRow c){String n=safe(c.displayName()); if(n.isBlank())n="Contact #"+c.id(); return n;}
+    private static boolean createValid(String t, TextField f, TextField l, TextField o, ChoiceBox<OrganizationRows.OrganizationTypeRow> ot){return "contact".equals(t)?!safe(f.getText()).isBlank()||!safe(l.getText()).isBlank():!safe(o.getText()).isBlank()&&ot.getValue()!=null;}
+    private static String label(CaseRecords.SelectableContactRow c){String n=safe(c.displayName()); if(n.isBlank())n="Contact #"+c.id(); return n;}
     private static String haystack(EntityOption o){return String.join(" ", safe(o.label()), safe(o.email()), safe(o.phone()), safe(o.organizationTypeName())).toLowerCase(Locale.ROOT);}
     private static String safe(String s){return s==null?"":s;}
     private static String trim(String s){return s==null?null:s.trim();}

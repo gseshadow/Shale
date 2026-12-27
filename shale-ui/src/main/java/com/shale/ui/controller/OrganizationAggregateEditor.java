@@ -1,8 +1,10 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.util.ContactFieldFeedback;
 import com.shale.core.validation.FieldValidationException;
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.ContactValues;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;

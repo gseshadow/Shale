@@ -1,10 +1,12 @@
 package com.shale.desktop;
 
+import com.shale.contracts.*;
+
 import com.shale.desktop.session.DirectoryClient;
-import com.shale.data.dao.RolePermission;
-import com.shale.data.dao.CaseProfile;
-import com.shale.data.dao.TaskEditor;
-import com.shale.data.dao.TaskEditor.*;
+import com.shale.contracts.RolePermission;
+import com.shale.contracts.CaseProfile;
+import com.shale.contracts.TaskEditor;
+import com.shale.contracts.TaskEditor.*;
 import com.shale.ui.component.dialog.NewTaskDialog;
 import com.shale.ui.component.dialog.TaskDetailDialog;
 import com.shale.ui.component.dialog.TaskDetailDialog.*;
@@ -600,7 +602,7 @@ final class ApiDesktop {
     private javafx.scene.Node directoryRoot;
     private String directoryPage;
     private int directoryOffset;
-    private com.shale.data.dao.Directory.Cursor documentCursor=new com.shale.data.dao.Directory.Cursor();
+    private com.shale.contracts.Directory.Cursor documentCursor=new com.shale.contracts.Directory.Cursor();
 
     private Runnable releaseDirectory=() -> {};
     private javafx.animation.Timeline directoryWatch;
@@ -759,7 +761,7 @@ final class ApiDesktop {
                 controls.setManaged(index>0 || more);
                 controls.setVisible(controls.isManaged());
             }));
-            if(index==0)documentCursor=new com.shale.data.dao.Directory.Cursor();
+            if(index==0)documentCursor=new com.shale.contracts.Directory.Cursor();
             client.continueDocument(documentCursor,()->directoryPage(0));
             var loader=new FXMLLoader(getClass().getResource("/fxml/"+view+".fxml"));
             javafx.scene.Parent content=loader.load();
@@ -862,10 +864,10 @@ final class ApiDesktop {
         search.setPromptText("Search organizations");
         search.setId("affiliationQuery");
         com.shale.ui.util.ControlStyles.formControl(search);
-        var list=new javafx.scene.control.ListView<com.shale.data.dao.Directory.Entry>();
+        var list=new javafx.scene.control.ListView<com.shale.contracts.Directory.Entry>();
         list.setPrefSize(460,360);
         list.setCellFactory(ignored -> new javafx.scene.control.ListCell<>() {
-            protected void updateItem(com.shale.data.dao.Directory.Entry value,boolean empty) {
+            protected void updateItem(com.shale.contracts.Directory.Entry value,boolean empty) {
                 super.updateItem(value,empty);
                 setGraphic(null);
                 setText(null);
@@ -924,7 +926,7 @@ final class ApiDesktop {
                         });
                     } catch(RuntimeException failure) {
                         Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
-                            if(failure instanceof com.shale.data.dao.Directory.Changed && requested>0)load(0);
+                            if(failure instanceof com.shale.contracts.Directory.Changed && requested>0)load(0);
                             else status.setText("Refresh unavailable. Showing previous results.");});
                     } finally {Platform.runLater(()->refreshing=false);}
                 });
@@ -948,7 +950,7 @@ final class ApiDesktop {
                         });
                     } catch(RuntimeException e) {
                         Platform.runLater(()->{if(token!=ticket || !current.getAsBoolean() || !dialog.isShowing())return;
-                            if(e instanceof com.shale.data.dao.Directory.Changed && number>0)load(0);
+                            if(e instanceof com.shale.contracts.Directory.Changed && number>0)load(0);
                             else status.setText("Could not load entries.");});
                     }
                 });

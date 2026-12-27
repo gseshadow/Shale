@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static com.shale.core.service.ContactServicePort.*;
 
 import com.shale.core.dto.EffectiveCaseDateTypeDto;
@@ -13,8 +15,8 @@ import com.shale.core.service.ContactServicePort;
 import com.shale.core.service.OrganizationServicePort;
 import com.shale.core.service.TaskPolicyConfigurationServicePort;
 import com.shale.core.model.TaskDueDatePolicy;
-import com.shale.data.dao.UserDao;
-import com.shale.data.service.adapter.UserServiceAdapter;
+import com.shale.contracts.UserRecords;
+
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.spellcheck.UserDictionarySession;
 import com.shale.ui.component.SettingsManagementRow;
@@ -178,7 +180,7 @@ public final class SettingsController {
 	private TaskPolicyConfigurationServicePort taskPolicyService;
 	private TaskPolicyConfigurationServicePort.TaskPolicyConfiguration loadedTaskPolicy;
 	private boolean taskPolicyLoading;
-	private UserDao userDao;
+	private UserRecords userDao;
 	private Runnable onOpenAuditLog;
 	private boolean fxmlReady;
 	private UiRuntimeBridge runtimeBridge;
@@ -213,11 +215,11 @@ public final class SettingsController {
 		if (appearancePreferenceService != null) configureAppearance();
 	}
 
-    private com.shale.data.dao.ConfigurationWorkspace configuration;
-    private com.shale.data.dao.ConfigurationWorkspace.Notifications saved;
+    private com.shale.contracts.ConfigurationWorkspace configuration;
+    private com.shale.contracts.ConfigurationWorkspace.Notifications saved;
     private boolean disposed;
 
-    public VBox workspaceConfiguration(AppState state, com.shale.data.dao.ConfigurationWorkspace remote,
+    public VBox workspaceConfiguration(AppState state, com.shale.contracts.ConfigurationWorkspace remote,
                                        CaseServicePort dates) {
         appState=state;
         configuration=remote;
@@ -240,9 +242,9 @@ public final class SettingsController {
     }
 
     private AdminSessionsPane sessionsPane;
-    private com.shale.data.dao.EmployeeWorkspace sessionDirectory;
+    private com.shale.contracts.EmployeeWorkspace sessionDirectory;
 
-    public void attachSessions(VBox panel, UiRuntimeBridge bridge, com.shale.data.dao.EmployeeWorkspace directory) {
+    public void attachSessions(VBox panel, UiRuntimeBridge bridge, com.shale.contracts.EmployeeWorkspace directory) {
         runtimeBridge = bridge;
         sessionDirectory = directory;
         updateAdminControlsVisibility();
@@ -271,13 +273,13 @@ public final class SettingsController {
         if(saved==null)return;
         var changes=new java.util.TreeMap<String,Boolean>();
         selectedValues().forEach((key,value)->changes.put(key.name(),value));
-        var command=new com.shale.data.dao.ConfigurationWorkspace.Notifications(changes,saved.version());
+        var command=new com.shale.contracts.ConfigurationWorkspace.Notifications(changes,saved.version());
         updateNotifications(command);
     }
 
     private void loadNotificationSettings(){updateNotifications(null);}
 
-    private void updateNotifications(com.shale.data.dao.ConfigurationWorkspace.Notifications command){
+    private void updateNotifications(com.shale.contracts.ConfigurationWorkspace.Notifications command){
         applyNotificationPreferencesButton.setDisable(true);
         resetNotificationPreferencesButton.setDisable(true);
         notificationSettingsStatusLabel.setText(command==null?"Loading…":"Saving…");
@@ -509,7 +511,7 @@ public final class SettingsController {
 	}
 
 	public void init(NotificationPreferencesService notificationPreferencesService, AppState appState, Runnable onOpenAuditLog, CaseServicePort caseService,
-			MaterialRequestServicePort materialRequestService, ContactServicePort contactService, UserDao userDao, UiRuntimeBridge runtimeBridge) {
+			MaterialRequestServicePort materialRequestService, ContactServicePort contactService, UserRecords userDao, UiRuntimeBridge runtimeBridge) {
 		this.notificationPreferencesService = Objects.requireNonNull(notificationPreferencesService, "notificationPreferencesService");
 		this.appState = Objects.requireNonNull(appState, "appState");
 		this.onOpenAuditLog = Objects.requireNonNull(onOpenAuditLog, "onOpenAuditLog");
@@ -531,7 +533,7 @@ public final class SettingsController {
 			AppearancePreferenceService appearancePreferenceService, AppState appState, Runnable onOpenAuditLog,
 			CaseServicePort caseService, MaterialRequestServicePort materialRequestService,
 			ContactServicePort contactService, OrganizationServicePort organizationService,
-			UserDao userDao, UiRuntimeBridge runtimeBridge) {
+			UserRecords userDao, UiRuntimeBridge runtimeBridge) {
 		this.appearancePreferenceService = Objects.requireNonNull(appearancePreferenceService, "appearancePreferenceService");
 		init(notificationPreferencesService, appState, onOpenAuditLog, caseService, materialRequestService,
 				contactService, organizationService, userDao, runtimeBridge);
@@ -540,7 +542,7 @@ public final class SettingsController {
 
 	public void init(NotificationPreferencesService notificationPreferencesService, AppState appState, Runnable onOpenAuditLog, CaseServicePort caseService,
 			MaterialRequestServicePort materialRequestService, ContactServicePort contactService, OrganizationServicePort organizationService,
-			UserDao userDao, UiRuntimeBridge runtimeBridge) {
+			UserRecords userDao, UiRuntimeBridge runtimeBridge) {
 		this.organizationService=Objects.requireNonNull(organizationService,"organizationService");
 		init(notificationPreferencesService,appState,onOpenAuditLog,caseService,materialRequestService,contactService,userDao,runtimeBridge);
 		if(fxmlReady)configureOrganizationTypes();
@@ -588,12 +590,12 @@ public final class SettingsController {
 	 */
 	public void init(NotificationPreferencesService notificationPreferencesService, AppState appState,
 			Runnable onOpenAuditLog, CaseServicePort caseService, MaterialRequestServicePort materialRequestService,
-			UserDao userDao, UiRuntimeBridge runtimeBridge) {
+			UserRecords userDao, UiRuntimeBridge runtimeBridge) {
 		init(notificationPreferencesService, appState, onOpenAuditLog, caseService, materialRequestService,
 				noOpContactService(), userDao, runtimeBridge);
 	}
 
-	public void init(NotificationPreferencesService notificationPreferencesService, AppState appState, Runnable onOpenAuditLog, CaseServicePort caseService, UserDao userDao,
+	public void init(NotificationPreferencesService notificationPreferencesService, AppState appState, Runnable onOpenAuditLog, CaseServicePort caseService, UserRecords userDao,
 			UiRuntimeBridge runtimeBridge) {
 		init(notificationPreferencesService, appState, onOpenAuditLog, caseService, new MaterialRequestServicePort() {
 			@Override
@@ -1029,18 +1031,16 @@ public final class SettingsController {
 
 	@FXML
 	private void onManageFirmWideRoles(ActionEvent event) {
-		if (!requireAdminLookupManagement("Firm-wide Roles") || userDao == null) return;
-		new FirmWideRoleManagementLauncher(new UserServiceAdapter(userDao), settingsLoadExecutor)
-				.open(settingsWindow(event), requireTenantId(), requireActorUserId(), result -> {
-					if (result.changed()) FirmWideRoleDefinitionRefresh.publish(requireTenantId());
-				});
+		if (!requireAdminLookupManagement("Firm-wide Roles") || sessionDirectory == null) return;
+        new FirmWideRoleManagementLauncher(sessionDirectory.roles(), settingsLoadExecutor)
+                .open(settingsWindow(event), requireTenantId(), requireActorUserId(), result -> { });
 	}
 
 	private void onManageUsers(ActionEvent event) {
-		if (!hasAdminContext() || userDao == null) return;
+		if (!hasAdminContext() || sessionDirectory == null) return;
 		final int tenantId = requireTenantId();
 		final int actorUserId = requireActorUserId();
-		new UserManagementLauncher(userDao, settingsLoadExecutor)
+		UserManagementLauncher.authenticated(sessionDirectory, settingsLoadExecutor)
 				.open(settingsWindow(event), tenantId, actorUserId, result -> { });
 	}
 
@@ -1057,12 +1057,10 @@ public final class SettingsController {
     }
 
     private void onManageAdminSessions(ActionEvent event) {
-        if (!hasAdminContext() || runtimeBridge == null || userDao == null) return;
-        new AdminSessionsLauncher(runtimeBridge, appState, new UserServiceAdapter(userDao), settingsLoadExecutor)
-				.open(settingsWindow(event), result -> { });
-	}
+        if (sessionDirectory != null) openWorkspaceSessions(event);
+    }
 
-	private static String rootMessage(Throwable ex) {
+    private static String rootMessage(Throwable ex) {
 		Throwable current = ex;
 		while (current.getCause() != null && current.getCause() != current) current = current.getCause();
 		String message = current.getMessage();

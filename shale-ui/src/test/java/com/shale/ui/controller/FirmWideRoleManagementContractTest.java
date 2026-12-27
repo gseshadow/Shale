@@ -27,7 +27,7 @@ final class FirmWideRoleManagementContractTest {
                 () -> assertTrue(source.contains("FirmWideRoleLifecycleCommand")),
                 () -> assertTrue(source.contains("definition.rowVer()")),
                 () -> assertTrue(source.contains("assignment history will be preserved")),
-                () -> assertFalse(source.contains("UserDao")),
+                () -> assertFalse(source.contains("UserRecords")),
                 () -> assertFalse(source.matches("(?s).*\\b(INSERT|UPDATE|DELETE)\\s+dbo\\..*")));
     }
 

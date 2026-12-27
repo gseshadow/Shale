@@ -31,7 +31,9 @@ startup surface, rollout constraint, and workflow inventory.
 
 Primary modules:
 - shale-core
+- shale-contracts
 - shale-data
+- shale-integration-tests (test scope only)
 - shale-ui
 - shale-desktop
 - shale-server
@@ -419,7 +421,16 @@ for the remaining legacy entry points and client dependency removal order.
 MainApp always starts ApiDesktop, including unpackaged development builds.
 Development requires the explicit loopback origin. DesktopConfig, legacy
 router, JDBC leases, runtime provider and direct login adapter were removed.
-Legacy shared controller signatures still exist pending P6. The active shell
+The active shell
 uses ApiSession for authentication, policy, workspace and release announcements.
 The server binds acknowledgment to its session and transaction. Older installed
 clients retain their existing contracts. See [P5](../docs/credential-review/p5.md).
+
+## Desktop dependency boundary (P6)
+
+Desktop and UI consume core and shale-contracts. Shared commands, projections,
+records and client ports must remain independent of storage. Only server code
+may use shale-data, its session provider, JDBC service extensions, driver and
+pool. Tests needing both real adapters and UI belong in shale-integration-tests.
+Use the authenticated API for every client operation. See [P6 evidence and
+packaging checks](../docs/credential-review/p6.md).

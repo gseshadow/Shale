@@ -1,7 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarEventType;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -16,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-public final class CalendarEventTypeDao {
+public final class CalendarEventTypeDao implements CalendarEventTypeRecords {
     private final DbSessionProvider db;
 
     public CalendarEventTypeDao(DbSessionProvider db) {

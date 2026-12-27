@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.*;
 import com.shale.core.dto.*;
 import com.shale.core.model.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.ApplicationInstanceAdminReadServicePort.Filter;
 
 /** Set-based, explicitly tenant-qualified administrative reads. */

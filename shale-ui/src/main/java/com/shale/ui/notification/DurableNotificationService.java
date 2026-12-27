@@ -1,8 +1,10 @@
 package com.shale.ui.notification;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.util.PerfLog;
-import com.shale.data.dao.NotificationDao;
-import com.shale.data.dao.NotificationDao.NotificationRow;
+import com.shale.contracts.NotificationRecords;
+import com.shale.contracts.NotificationRecords.NotificationRow;
 import com.shale.core.service.NotificationServicePort.NotificationSummary;
 import com.shale.ui.privacy.PhiFieldRegistry;
 import com.shale.ui.state.AppState;
@@ -17,12 +19,12 @@ import org.slf4j.LoggerFactory;
 public final class DurableNotificationService implements AutoCloseable {
 	private static final Logger log = LoggerFactory.getLogger(DurableNotificationService.class);
 
-	private final NotificationDao notificationDao;
+	private final NotificationRecords notificationDao;
 	private final AppState appState;
 	private final NotificationPreferencesService notificationPreferencesService;
 	private final ExecutorService persistenceExecutor;
 
-	public DurableNotificationService(NotificationDao notificationDao, AppState appState, NotificationPreferencesService notificationPreferencesService) {
+	public DurableNotificationService(NotificationRecords notificationDao, AppState appState, NotificationPreferencesService notificationPreferencesService) {
 		this.notificationDao = Objects.requireNonNull(notificationDao, "notificationDao");
 		this.appState = Objects.requireNonNull(appState, "appState");
 		this.notificationPreferencesService = Objects.requireNonNull(notificationPreferencesService, "notificationPreferencesService");

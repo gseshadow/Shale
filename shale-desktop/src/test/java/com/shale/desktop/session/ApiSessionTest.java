@@ -1,5 +1,7 @@
 package com.shale.desktop.session;
 
+import com.shale.contracts.*;
+
 import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -75,9 +77,9 @@ class ApiSessionTest {
     @Test void interruptedConfigurationSaveRetainsRequestAndRejectsChangedPayload() throws Exception {
         client.login("pilot@example.test","synthetic");
         var attempts=new java.util.concurrent.CopyOnWriteArrayList<String>();
-        var command=new com.shale.data.dao.ConfigurationWorkspace.Notifications(
+        var command=new com.shale.contracts.ConfigurationWorkspace.Notifications(
                 Map.of("TASK_ASSIGNED_TO_ME",true),"baseline");
-        var expected=new com.shale.data.dao.ConfigurationWorkspace.Notifications(command.values(),"updated");
+        var expected=new com.shale.contracts.ConfigurationWorkspace.Notifications(command.values(),"updated");
         api.createContext("/api/workspace/directory/config/notifications",exchange->{
             try(exchange){
                 Object value=expected;
@@ -94,7 +96,7 @@ class ApiSessionTest {
         });
         var configuration=new DirectoryClient(client,()->true,()->fail("unexpected logout"),0,b->{}).configuration();
         assertThrows(IllegalStateException.class,()->configuration.save(command));
-        var changed=new com.shale.data.dao.ConfigurationWorkspace.Notifications(
+        var changed=new com.shale.contracts.ConfigurationWorkspace.Notifications(
                 Map.of("TASK_ASSIGNED_TO_ME",false),"baseline");
         assertThrows(IllegalStateException.class,()->configuration.save(changed));
         assertEquals(expected,configuration.save(command));
@@ -115,8 +117,8 @@ class ApiSessionTest {
             exchange.close();
         });
         UUID key = UUID.randomUUID();
-        var command = new com.shale.data.dao.TaskEditor.Command(key,
-                com.shale.data.dao.TaskEditor.Operation.CREATE, null, "Synthetic", null, null,
+        var command = new com.shale.contracts.TaskEditor.Command(key,
+                com.shale.contracts.TaskEditor.Operation.CREATE, null, "Synthetic", null, null,
                 null, null, false, List.of(4), null, null, null);
         assertEquals(91, client.task(11, true, command).taskId());
         assertEquals(2, requests.size());

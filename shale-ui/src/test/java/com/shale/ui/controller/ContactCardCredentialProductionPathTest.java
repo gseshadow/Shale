@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Files;
@@ -10,7 +12,7 @@ import com.shale.ui.component.factory.ContactCardFactory;
 import com.shale.ui.testutil.JavaFxTestSupport;
 import javafx.scene.control.Label;
 import com.shale.core.dto.CasePartyDto;
-import com.shale.data.dao.ContactDao;
+import com.shale.contracts.ContactRecords;
 import org.junit.jupiter.api.Test;
 
 class ContactCardCredentialProductionPathTest {
@@ -113,10 +115,10 @@ class ContactCardCredentialProductionPathTest {
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.CONTACT_TYPE, 1, "Expert", "#112233", 0),
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.SPECIALTY, 2, "Life Care Planning", "#445566", 0),
 				new com.shale.core.service.ContactServicePort.ClassificationPresentation(com.shale.core.service.ContactServicePort.DefinitionCategory.CREDENTIAL, 3, "BSN", "#778899", 0));
-		var searchRow = new ContactDao.DirectoryContactRow(7, "Mary", "Sussex",
+		var searchRow = new ContactRecords.DirectoryContactRow(7, "Mary", "Sussex",
 				"Mary Sussex BSN, CNLCP, RN-BC, MBA", "mary@example.test", "(206) 730-4489",
 				List.of("BSN", "CNLCP", "RN-BC", "MBA"), values.stream().map(value ->
-						new ContactDao.ClassificationPresentationRow(value.category(), value.definitionId(), value.label(), value.color(), value.displayOrder())).toList());
+						new ContactRecords.ClassificationPresentationRow(value.category(), value.definitionId(), value.label(), value.color(), value.displayOrder())).toList());
 		var party = new CasePartyDto(8, 9, 7L, null, 4, "Party", "party", "represented", true, "",
 				null, null, "contact", searchRow.displayName(), searchRow.email(), searchRow.phone(),
 				searchRow.credentialAbbreviations(), values);

@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Optional;
@@ -7,7 +9,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.component.CaseStatusSelector;
 import com.shale.ui.component.UserSelectionField;
 import com.shale.ui.component.factory.StatusCardFactory;
@@ -21,8 +23,8 @@ import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
 
 class CaseOverviewCaseStatusEditorTest {
-    private static final CaseDao.StatusRow CURRENT = new CaseDao.StatusRow(1, "Current", 0, "#ffffff", "intake", "intake", true, false);
-    private static final CaseDao.StatusRow NEXT = new CaseDao.StatusRow(2, "Next", 1, "#123456", "accepted", "accepted", true, false);
+    private static final CaseRecords.StatusRow CURRENT = new CaseRecords.StatusRow(1, "Current", 0, "#ffffff", "intake", "intake", true, false);
+    private static final CaseRecords.StatusRow NEXT = new CaseRecords.StatusRow(2, "Next", 1, "#123456", "accepted", "accepted", true, false);
     @BeforeAll static void startToolkit() { JavaFxTestSupport.ensureToolkitStarted(); }
 
     @Test void changeStagesTypedValueAndOuterCancelDiscardsIt() {
@@ -44,7 +46,7 @@ class CaseOverviewCaseStatusEditorTest {
             Platform.runLater(() -> {
                 DialogPane outer = pane(".case-status-edit-dialog");
                 @SuppressWarnings("unchecked")
-                var field = (UserSelectionField<CaseDao.StatusRow>) outer.lookup(".user-selection-field");
+                var field = (UserSelectionField<CaseRecords.StatusRow>) outer.lookup(".user-selection-field");
                 field.setSelectedUser(NEXT);
                 Button manage = (Button) outer.lookup("#manageCaseStatusesButton");
                 assertNotNull(manage, "Management belongs inside the field editor");
@@ -68,7 +70,7 @@ class CaseOverviewCaseStatusEditorTest {
         Platform.runLater(() -> {
             DialogPane outer = pane(".case-status-edit-dialog");
             @SuppressWarnings("unchecked")
-            var field = (UserSelectionField<CaseDao.StatusRow>) outer.lookup(".user-selection-field");
+            var field = (UserSelectionField<CaseRecords.StatusRow>) outer.lookup(".user-selection-field");
             assertSame(CURRENT, field.getSelectedUser());
             Button manage = (Button) outer.lookup("#manageCaseStatusesButton");
             assertNotNull(manage);
@@ -92,12 +94,12 @@ class CaseOverviewCaseStatusEditorTest {
         });
     }
 
-    private static Optional<CaseDao.StatusRow> openEditor() throws Exception {
+    private static Optional<CaseRecords.StatusRow> openEditor() throws Exception {
         return openEditor(false);
     }
 
     @SuppressWarnings("unchecked")
-    private static Optional<CaseDao.StatusRow> openEditor(boolean administrator) throws Exception {
+    private static Optional<CaseRecords.StatusRow> openEditor(boolean administrator) throws Exception {
         var controller = new CaseController();
         var state = new com.shale.ui.state.AppState();
         state.setAdmin(administrator); state.setShaleClientId(7); state.setUserId(11);
@@ -108,18 +110,18 @@ class CaseOverviewCaseStatusEditorTest {
         set(controller, "caseStatusManagementLauncher",
                 new CaseStatusManagementLauncher(service, task -> { Thread worker = new Thread(task); worker.setDaemon(true); worker.start(); }));
         var cards = new StatusCardFactory(ignored -> { });
-        Function<CaseDao.StatusRow, Node> renderer = value -> cards.create(
+        Function<CaseRecords.StatusRow, Node> renderer = value -> cards.create(
                 new StatusCardModel(value.id(), value.name(), value.sortOrder(), value.color()), StatusCardFactory.Variant.MINI);
         var options = List.of(CURRENT, NEXT);
-        BiFunction<Window, UserSelectionField<CaseDao.StatusRow>, Optional<CaseDao.StatusRow>> picker =
+        BiFunction<Window, UserSelectionField<CaseRecords.StatusRow>, Optional<CaseRecords.StatusRow>> picker =
                 (owner, field) -> CaseStatusSelector.showPicker(owner, options, field.getSelectedUser(),
-                        CaseDao.StatusRow::id, CaseDao.StatusRow::name, CaseDao.StatusRow::color);
+                        CaseRecords.StatusRow::id, CaseRecords.StatusRow::name, CaseRecords.StatusRow::color);
         var method = CaseController.class.getDeclaredMethod("showCardChoiceFieldDialog", String.class,
                 String.class, Object.class, List.class, Function.class, Function.class, boolean.class,
                 Runnable.class, Button.class, BiFunction.class);
         method.setAccessible(true);
-        return (Optional<CaseDao.StatusRow>) method.invoke(controller, "Edit Case Status", "Case Status",
-                CURRENT, options, (Function<CaseDao.StatusRow, Integer>) CaseDao.StatusRow::id,
+        return (Optional<CaseRecords.StatusRow>) method.invoke(controller, "Edit Case Status", "Case Status",
+                CURRENT, options, (Function<CaseRecords.StatusRow, Integer>) CaseRecords.StatusRow::id,
                 renderer, false, null, null, picker);
     }
 

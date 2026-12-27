@@ -6,7 +6,7 @@ import java.util.*;
 import com.shale.core.dto.*;
 import com.shale.core.dto.ApplicationPolicyView.ReleaseReference;
 import com.shale.core.model.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 /** Global, read-only access to the release catalog and effective policy. */
 public final class ApplicationReleaseReadDao {

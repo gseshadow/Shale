@@ -22,7 +22,7 @@ final class CaseLinksPhase51LinkCardTest {
         assertTrue(card.contains("create(CaseLinkDto link, Variant variant, Actions actions)"));
         assertFalse(card.contains("AppState"));
         assertFalse(card.contains("CaseServicePort"));
-        assertFalse(card.contains("CaseDao"));
+        assertFalse(card.contains("CaseRecords"));
         assertFalse(card.contains("ExternalBrowserHelper"));
     }
 

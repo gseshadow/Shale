@@ -1,9 +1,11 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.PartyAssignments.*;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.component.factory.UserCardFactory;
 import com.shale.ui.state.AppState;
 import com.shale.ui.testutil.JavaFxTestSupport;
@@ -25,8 +27,8 @@ import static com.shale.ui.testutil.JavaFxTestSupport.runAndWait;
 class ParticipantVisualTest {
     final AppState app=new AppState();
     final ParticipantGroups sample=ParticipantGroupsTest.fixture();
-    final List<CaseDao.UserRow> users=List.of(new CaseDao.UserRow(1,"Fiona Brooks","#2563EB"),
-            new CaseDao.UserRow(2,"Amy King","#0F766E"));
+    final List<CaseRecords.UserRow> users=List.of(new CaseRecords.UserRow(1,"Fiona Brooks","#2563EB"),
+            new CaseRecords.UserRow(2,"Amy King","#0F766E"));
     final List<CaseTeamMembershipDto> team=List.of(new CaseTeamMembershipDto(1,3,1,"Fiona Brooks",11,true,new byte[]{1},List.of()));
     final List<CaseTeamRoleDefinitionDto> definitions=List.of(def(1,"legal_assistant","Legal Assistant"),
             def(2,"attorney","Attorney"),def(3,"paralegal","Paralegal"));

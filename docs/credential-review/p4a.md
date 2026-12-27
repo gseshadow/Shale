@@ -29,6 +29,11 @@ The [P4B task evidence](p4b.md) supersedes the original task and notification ro
 
 Read and write columns describe the connected desktop route. Existing server handlers alone do not imply screen coverage. Closed means an unavailable destination in this preview.
 
+[P6](p6.md) supersedes the historical SQL column for every connected
+screen. No desktop, UI, updater, core or contracts class links to the data
+module or JDBC. Adapter-backed integration tests live outside the application.
+Earlier workflow evidence remains phase-specific.
+
 | Screen | API reads | API writes | SQL still required in legacy code | Navigation | Application evidence |
 |---|---|---|---|---|---|
 | Login and workspace | session, policy, context | register, heartbeat, end, renew, logout | SQL startup removed | open | [P5](p5.md) Windows |
@@ -58,7 +63,7 @@ Read and write columns describe the connected desktop route. Existing server han
 | Intake form and case presentation | P4I intake configuration, P4H date presentation | established form and presentation contracts | legacy router retained | New Intake and case controls | P4H/I, no new editor |
 | Personal settings | dictionary and notification switches, appearance and dashboard choices | authenticated owner-scoped persistence | workstation update preference is local | Settings | [P4K](p4k.md) |
 | Suggestions | separate workflows | separate workflows | outside configuration | follow-up | not exercised by P4K |
-| Updates | policy, published metadata and announcement state | own acknowledgment via API, workstation setting local | dormant UI adapters | workspace and Settings | [P5](p5.md) synthetic metadata |
+| Updates | policy, published metadata and announcement state | own acknowledgment via API, workstation setting local | API contracts only | workspace and Settings | [P5](p5.md) synthetic metadata |
 
 ## Evidence
 

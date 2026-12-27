@@ -12,7 +12,7 @@ final class CaseDocumentAuthoritativeDatesContractTest {
     @Test void modelCompositionConsumesOnlyDocumentProjectionDates() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/shale/ui/document/CaseDocumentService.java"));
         String method = source.substring(source.indexOf("public CaseDocumentModel buildCaseDocumentModel"),
-                source.indexOf("private ContactDao.ContactDetailRow loadContact"));
+                source.indexOf("private ContactRecords.ContactDetailRow loadContact"));
         assertTrue(method.contains("documentCase.dateOfInjury()"));
         assertTrue(method.contains("documentCase.statuteOfLimitations()"));
         assertFalse(method.contains("overview.getIncidentDate()"));

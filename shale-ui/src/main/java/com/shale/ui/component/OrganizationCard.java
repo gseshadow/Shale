@@ -1,5 +1,7 @@
 package com.shale.ui.component;
 
+import com.shale.contracts.*;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -24,7 +26,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.css.PseudoClass;
 import com.shale.ui.util.ContactExternalActions;
 import com.shale.ui.util.ColorUtil;
-import com.shale.data.dao.OrganizationDao.OrganizationCardType;
+import com.shale.contracts.OrganizationRows.OrganizationCardType;
 
 public class OrganizationCard extends HBox {
 	public static final double COMPACT_CARD_HEIGHT = 112;
@@ -80,7 +82,7 @@ public class OrganizationCard extends HBox {
 	}
 
 	public void setPhone(String phone) {
-		phoneLabel.setText("Phone: " + (com.shale.data.validation.ContactValues.INSTANCE.usablePhone(phone,null)?com.shale.data.validation.ContactValues.INSTANCE.phone(phone,null,true,"phone").preview():fallback(phone)+(phone==null||phone.isBlank()?"":" · Needs review; calling unavailable")));
+		phoneLabel.setText("Phone: " + (com.shale.contracts.ContactValues.INSTANCE.usablePhone(phone,null)?com.shale.contracts.ContactValues.INSTANCE.phone(phone,null,true,"phone").preview():fallback(phone)+(phone==null||phone.isBlank()?"":" · Needs review; calling unavailable")));
 	}
 	public void setStructuredPhone(String display,String normalized,String extension){
 		String value=display;
@@ -91,7 +93,7 @@ public class OrganizationCard extends HBox {
 	}
 
 	public void setEmail(String email) {
-		emailLabel.setText("Email: " + fallback(email)+(email==null||email.isBlank()||com.shale.data.validation.ContactValues.INSTANCE.usableEmail(email)?"":" · Needs review; emailing unavailable"));
+		emailLabel.setText("Email: " + fallback(email)+(email==null||email.isBlank()||com.shale.contracts.ContactValues.INSTANCE.usableEmail(email)?"":" · Needs review; emailing unavailable"));
         emailAction=null;try{var target=ContactExternalActions.email(email);emailAction=()->externalActions.open(target);}catch(IllegalArgumentException ignored){}
 	}
 

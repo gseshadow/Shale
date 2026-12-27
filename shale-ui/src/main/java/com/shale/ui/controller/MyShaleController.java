@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Duration;
@@ -26,10 +28,10 @@ import com.shale.core.dto.RecentCaseUpdateActivityDto;
 import com.shale.core.dto.TaskDetailDto;
 import com.shale.core.dto.TaskPriorityOptionDto;
 import com.shale.core.dto.TaskStatusOptionDto;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.CaseSummaryDao.CaseBoardRow;
-import com.shale.data.dao.UserBoardLanePreferencesDao;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.CaseSummaryRecords.CaseBoardRow;
+import com.shale.contracts.UserBoardLanePreferencesRecords;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.dialog.TaskDetailDialog;
 import com.shale.ui.component.board.LaneBoardLayout;
@@ -218,16 +220,16 @@ public final class MyShaleController {
 	@FXML
 	private Button myCasesClearAllFiltersButton;
 
-	private CaseDao caseDao;
-	private CaseSummaryDao caseSummaryDao;
+	private CaseRecords caseDao;
+	private CaseSummaryRecords caseSummaryDao;
 	private java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> myCaseCardDates = java.util.Map.of();
 	private CaseTaskService caseTaskService;
-	private UserBoardLanePreferencesDao userBoardLanePreferencesDao;
+	private UserBoardLanePreferencesRecords userBoardLanePreferencesDao;
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
 	private PhiReadAuditService phiReadAuditService;
 	private com.shale.ui.services.DashboardPreferences userPreferencesService;
-    private com.shale.data.dao.DashboardSnapshot snapshot;
+    private com.shale.contracts.DashboardSnapshot snapshot;
     private DashboardActions api;
 
     public interface DashboardActions extends com.shale.ui.services.DashboardPreferences {
@@ -249,7 +251,7 @@ public final class MyShaleController {
         onOpenTask = id -> actions.task(id, null);
     }
 
-    public void acceptDashboard(com.shale.data.dao.DashboardSnapshot value) {
+    public void acceptDashboard(com.shale.contracts.DashboardSnapshot value) {
         if (api == null || appState == null || !Objects.equals(appState.getUserId(), value.employee())
                 || !Objects.equals(appState.getShaleClientId(), value.tenant())) return;
         if (value.equals(snapshot)) return;
@@ -263,7 +265,7 @@ public final class MyShaleController {
         loadingMyCases = myCasesLoadFailed = myCasesDirty = false;
         statusFilterOptions = value.caseStatuses().stream().map(status -> new CaseListUiSupport.StatusFilterOption(
                 status.id(), safe(status.name()).isBlank() ? ("Status #" + status.id()) : safe(status.name()),
-                CaseDao.isTerminalStatus(status))).toList();
+                CaseRecords.isTerminalStatus(status))).toList();
         syncMyCasesBoardStatusFilterOptions();
         applyPendingMyCaseSummaryStatusFilter();
         pinnedTaskLaneCaseIds.clear();
@@ -429,10 +431,10 @@ public final class MyShaleController {
 	public void init(
 			AppState appState,
 			UiRuntimeBridge runtimeBridge,
-			CaseDao caseDao,
-			CaseSummaryDao caseSummaryDao,
+			CaseRecords caseDao,
+			CaseSummaryRecords caseSummaryDao,
 			CaseTaskService caseTaskService,
-			UserBoardLanePreferencesDao userBoardLanePreferencesDao,
+			UserBoardLanePreferencesRecords userBoardLanePreferencesDao,
 			UserPreferencesService userPreferencesService,
 			NotificationCenterService notificationCenterService,
 			Runnable onOpenNotificationCenter,
@@ -872,7 +874,7 @@ public final class MyShaleController {
 		{
 			long statusStartNanos = PerfLog.start();
 			PerfLog.log("DAO", "start", "method=listStatusesForTenant page=my_shale organizationId=" + tenantId);
-			List<CaseDao.StatusRow> statuses = caseDao.listStatusesForTenant(tenantId);
+			List<CaseRecords.StatusRow> statuses = caseDao.listStatusesForTenant(tenantId);
 			PerfLog.logDone("DAO", "method=listStatusesForTenant page=my_shale organizationId=" + tenantId + " rows=" + (statuses == null ? 0 : statuses.size()), statusStartNanos);
 			List<CaseListUiSupport.StatusFilterOption> options = statuses == null
 					? List.of()
@@ -881,7 +883,7 @@ public final class MyShaleController {
 							.map(status -> new CaseListUiSupport.StatusFilterOption(
 									status.id(),
 									safe(status.name()).isBlank() ? ("Status #" + status.id()) : safe(status.name()),
-									CaseDao.isTerminalStatus(status)))
+									CaseRecords.isTerminalStatus(status)))
 							.toList();
 
 			Platform.runLater(() ->

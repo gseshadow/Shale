@@ -1,5 +1,7 @@
 package com.shale.ui.component.dialog;
 
+import com.shale.contracts.*;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -9,7 +11,7 @@ import com.shale.core.dto.CaseTeamRoleDefinitionDto;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.CaseServicePort.CaseTeamUpdateCommand;
 import com.shale.core.service.CaseServicePort.CaseTeamUpdateMember;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import com.shale.ui.component.UserCard;
 import com.shale.ui.component.factory.UserCardFactory;
 import com.shale.ui.component.factory.UserCardFactory.UserCardModel;
@@ -65,7 +67,7 @@ public final class TeamEditorDialog {
     private final long caseId;
     private final Runnable saved;
     private final ListView<CaseTeamEditorState.Member> members = new ListView<>();
-    private final ListView<CaseDao.UserRow> results = new ListView<>();
+    private final ListView<CaseRecords.UserRow> results = new ListView<>();
     private final TextField search = new TextField();
     private final Label searchEmpty = new Label();
     private final Label error = new Label();
@@ -75,13 +77,13 @@ public final class TeamEditorDialog {
     private boolean closing;
 
     public TeamEditorDialog(Stage owner, CaseServicePort service, int tenantId, int actorId, long caseId,
-            List<CaseDao.UserRow> users, List<CaseTeamMembershipDto> baseline,
+            List<CaseRecords.UserRow> users, List<CaseTeamMembershipDto> baseline,
             List<CaseTeamRoleDefinitionDto> roles, Runnable saved) {
         this(owner, service, tenantId, actorId, caseId, users, baseline, roles, saved, null, false, () -> { });
     }
 
     public TeamEditorDialog(Stage owner, CaseServicePort service, int tenantId, int actorId, long caseId,
-            List<CaseDao.UserRow> users, List<CaseTeamMembershipDto> baseline,
+            List<CaseRecords.UserRow> users, List<CaseTeamMembershipDto> baseline,
             List<CaseTeamRoleDefinitionDto> roles, Runnable saved,
             CaseTeamRoleManagementLauncher roleLauncher, boolean administrator, Runnable rolesChanged) {
         this.service = Objects.requireNonNull(service);
@@ -251,7 +253,7 @@ public final class TeamEditorDialog {
     }
 
     private void addSelectedResult() {
-        CaseDao.UserRow user = results.getSelectionModel().getSelectedItem();
+        CaseRecords.UserRow user = results.getSelectionModel().getSelectedItem();
         if (user == null || state.addMember(user) == null) return;
         search.clear();
         refreshMembers();
@@ -259,7 +261,7 @@ public final class TeamEditorDialog {
     }
 
     private void refreshResults() {
-        List<CaseDao.UserRow> candidates = state.search(search.getText());
+        List<CaseRecords.UserRow> candidates = state.search(search.getText());
         searchEmpty.setText(candidates.isEmpty() && !search.getText().isBlank()
                 ? "No users match this search." : "No available users.");
         searchEmpty.getStyleClass().removeAll("team-window-empty", "team-window-filtered-empty");
@@ -337,9 +339,9 @@ public final class TeamEditorDialog {
         return "The Case Team could not be saved. Reload and try again.";
     }
 
-    private final class SearchResultCell extends ListCell<CaseDao.UserRow> {
+    private final class SearchResultCell extends ListCell<CaseRecords.UserRow> {
         @Override
-        protected void updateItem(CaseDao.UserRow user, boolean empty) {
+        protected void updateItem(CaseRecords.UserRow user, boolean empty) {
             super.updateItem(user, empty);
             if (empty || user == null) {
                 setGraphic(null);

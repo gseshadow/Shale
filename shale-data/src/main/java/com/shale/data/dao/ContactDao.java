@@ -1,10 +1,14 @@
 package com.shale.data.dao;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.SuggestionBounds;
+
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import com.shale.core.semantics.RoleSemantics;
 import com.shale.core.service.ContactServicePort.DefinitionCategory;
 import com.shale.core.service.ContactServicePort.DirectoryFilters;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.util.PerformanceLogging;
 
 import java.sql.Connection;
@@ -27,196 +31,42 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class ContactDao {
+public final class ContactDao implements ContactRecords {
 
     private static final Logger LOG = LoggerFactory.getLogger(ContactDao.class);
 
-    public record PagedResult<T>(List<T> items, int page, int pageSize, long total) {
-    }
-
-    public record DirectoryContactRow(
-            int id,
-            String firstName,
-            String lastName,
-            String displayName,
-            String email,
-            String phone,
-            List<String> credentialAbbreviations,
-            List<ClassificationPresentationRow> classifications
-    ) {
-        public DirectoryContactRow {
-            credentialAbbreviations = credentialAbbreviations == null ? List.of() : List.copyOf(credentialAbbreviations);
-            classifications = List.copyOf(Objects.requireNonNull(classifications, "classifications"));
-        }
-    }
-
-    public record ContactCardSummaryRow(
-            int id,
-            String displayName,
-            String email,
-            String phone,
-            List<String> credentialAbbreviations,
-            List<ClassificationPresentationRow> classifications
-    ) {
-        public ContactCardSummaryRow { credentialAbbreviations = List.copyOf(credentialAbbreviations); classifications=List.copyOf(classifications); }
-    }
-
-    public record ClassificationPresentationRow(DefinitionCategory category, int definitionId, String label,
-            String color, int displayOrder) { }
-
-    public record ContactDetailRow(
-            int id,
-            int shaleClientId,
-            String name,
-            String firstName,
-            String lastName,
-            String displayName,
-            String email,
-            String phone,
-            String address,
-            LocalDate dateOfBirth,
-            String condition,
-            String notes,
-            boolean deceased,
-            boolean client,
-            boolean deleted,
-            Instant updatedAt
-    ,String phoneExtension) {
-        public ContactDetailRow(
-            int id,
-            int shaleClientId,
-            String name,
-            String firstName,
-            String lastName,
-            String displayName,
-            String email,
-            String phone,
-            String address,
-            LocalDate dateOfBirth,
-            String condition,
-            String notes,
-            boolean deceased,
-            boolean client,
-            boolean deleted,
-            Instant updatedAt
-    ){this(id,shaleClientId,name,firstName,lastName,displayName,email,phone,address,dateOfBirth,condition,notes,deceased,client,deleted,updatedAt,null);}
-
-    }
-
-    public record ContactProfileUpdateRequest(
-            int contactId,
-            int shaleClientId,
-            Integer actorUserId,
-            String name,
-            String firstName,
-            String lastName,
-            String email,
-            String phone,
-            String address,
-            LocalDate dateOfBirth,
-            String condition,
-            boolean deceased,
-            boolean client
-    ,Instant expectedUpdatedAt,com.shale.core.validation.ValueUpdate phoneUpdate,com.shale.core.validation.ValueUpdate emailUpdate) {
-        public ContactProfileUpdateRequest(
-            int contactId,
-            int shaleClientId,
-            Integer actorUserId,
-            String name,
-            String firstName,
-            String lastName,
-            String email,
-            String phone,
-            String address,
-            LocalDate dateOfBirth,
-            String condition,
-            boolean deceased,
-            boolean client
-    ){this(contactId,shaleClientId,actorUserId,name,firstName,lastName,email,phone,address,dateOfBirth,condition,deceased,client,null,null,null);}
-
-    }
-
-    public record DefinitionRow(int id, String systemKey, String name, String description, String color,
-            int sortOrder, boolean active, boolean deleted) {
-    }
-
-    public record CredentialDefinitionRow(int id, String systemKey, String name, String abbreviation,
-            String description, String color, int sortOrder, boolean active, boolean deleted) {
-    }
-
-    public record AdministrationDefinitionRow(DefinitionCategory category, int id, Integer shaleClientId,
-            String systemKey, String name, String abbreviation, String description, String color, int sortOrder,
-            boolean active, boolean deleted, byte[] rowVer) {
-        public AdministrationDefinitionRow { rowVer = rowVer == null ? null : rowVer.clone(); }
-        @Override public byte[] rowVer() { return rowVer == null ? null : rowVer.clone(); }
-    }
-
-    public record AssignedDefinitionRow(long assignmentId, DefinitionRow definition, boolean historical, byte[] rowVer) {
-        public AssignedDefinitionRow { rowVer=rowVer==null?null:rowVer.clone(); }
-        @Override public byte[] rowVer(){return rowVer==null?null:rowVer.clone();}
-    }
-
-    public record AssignedCredentialRow(long assignmentId, CredentialDefinitionRow definition,
-            int displayOrder, boolean historical, byte[] rowVer) {
-        public AssignedCredentialRow { rowVer=rowVer==null?null:rowVer.clone(); }
-        @Override public byte[] rowVer(){return rowVer==null?null:rowVer.clone();}
-    }
-
-    public record ClassificationProfileRow(int contactId, int shaleClientId, String prefix,
-            String firstName, String middleName, String lastName, String preferredName, String suffix,
-            String legacyDisplayName, java.time.LocalDate dateOfBirth, String condition, String notes, boolean deceased,
-            Instant contactUpdatedAt, List<AssignedDefinitionRow> contactTypes,
-            List<AssignedDefinitionRow> specialties, List<AssignedCredentialRow> credentials,
-            List<ContactPhoneNumberRow> phoneNumbers, List<ContactEmailAddressRow> emailAddresses,
-            List<ContactAddressRow> addresses) {
-    }
-
-    public record ContactPhoneNumberRow(long id,String kind,String displayNumber,String normalizedNumber,
-            String extension,boolean primary,int sortOrder,boolean deleted,Instant createdAt,Instant updatedAt,byte[] rowVer){
-        public ContactPhoneNumberRow{rowVer=rowVer==null?null:rowVer.clone();}@Override public byte[] rowVer(){return rowVer==null?null:rowVer.clone();}}
-    public record ContactEmailAddressRow(long id,String kind,String emailAddress,String normalizedEmail,
-            boolean primary,int sortOrder,boolean deleted,Instant createdAt,Instant updatedAt,byte[] rowVer){
-        public ContactEmailAddressRow{rowVer=rowVer==null?null:rowVer.clone();}@Override public byte[] rowVer(){return rowVer==null?null:rowVer.clone();}}
-    public record ContactAddressRow(long id,String kind,String addressLine1,String addressLine2,String city,
-            String stateOrProvince,String postalCode,String countryCode,String legacyAddressText,boolean primary,
-            int sortOrder,boolean deleted,Instant createdAt,Instant updatedAt,byte[] rowVer){
-        public ContactAddressRow{rowVer=rowVer==null?null:rowVer.clone();}@Override public byte[] rowVer(){return rowVer==null?null:rowVer.clone();}}
 
 
-    public record RelatedCaseRow(
-            long id,
-            String name,
-            LocalDate intakeDate,
-            LocalDate statuteOfLimitationsDate,
-            LocalDate tortClaimsNoticeDeadline,
-            String responsibleAttorneyName,
-            String responsibleAttorneyColor,
-            Boolean nonEngagementLetterSent,
-            String primaryStatusName,
-            String primaryStatusColor,
-            String practiceAreaColor,
-            String partyRoleName,
-            String side,
-            boolean primary,
-            String notes
-    ) {
-    }
 
-    public record CreateContactRequest(
-            int shaleClientId,
-            Integer actorUserId,
-            String name,
-            String firstName,
-            String lastName,
-            String email,
-            String phone,
-            String address,
-            LocalDate dateOfBirth,
-            String condition,
-            boolean deceased,
-            boolean client
-    ) {
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     private final DbSessionProvider db;
     private final PhiAuditService phiAuditService;
@@ -326,9 +176,9 @@ public final class ContactDao {
                     activeFilter(schema.deletedColumn(), "c"),
                     globalSearchClause(schema, "c"));
 
-            try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : bounds.sql(sql, "DisplayName", "Id", List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone")))) {
+            try (PreparedStatement ps = con.prepareStatement(bounds == null ? sql : SuggestionSql.from(bounds).sql(sql, "DisplayName", "Id", List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone")))) {
                 int nextParameter = bindGlobalSearchQuery(ps, 1, shaleClientId, schema, query);
-                if (bounds != null) bounds.bind(ps, nextParameter, query, List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone"));
+                if (bounds != null) SuggestionSql.from(bounds).bind(ps, nextParameter, query, List.of("DisplayName", "FirstName", "LastName", "Email"), List.of("Phone"));
                 List<DirectoryContactRow> selected = new ArrayList<>();
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {

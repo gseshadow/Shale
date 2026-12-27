@@ -1,7 +1,9 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
-import com.shale.data.dao.CaseDao;
+import com.shale.contracts.CaseRecords;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -10,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /** Protects the user's three-way decision and safe multi-match disambiguation before mutation. */
 final class NewIntakeDuplicateDialogContractTest {
     @Test void singleAndMultipleMatchesHaveSafeExplicitMergeLabels() {
-        var match=new CaseDao.IntakeDuplicateCase(41,"Smith v Jones","2026-17","Open","Alex Smith",LocalDate.of(2026,9,1));
+        var match=new CaseRecords.IntakeDuplicateCase(41,"Smith v Jones","2026-17","Open","Alex Smith",LocalDate.of(2026,9,1));
         assertEquals("Merge Into Existing Case",NewIntakeController.mergeActionLabel(match,1));
         assertEquals("Merge Into Case 2026-17",NewIntakeController.mergeActionLabel(match,2));
         String details=NewIntakeController.duplicateDescription(match);
@@ -26,7 +28,7 @@ final class NewIntakeDuplicateDialogContractTest {
         String resolve=method(s,"private void resolveDuplicateAndSave");
         assertTrue(resolve.contains("Create Separate Case"));
         assertTrue(resolve.contains("DialogAction.cancel(\"Cancel\""));
-        assertTrue(resolve.contains("for(CaseDao.IntakeDuplicateCase duplicate:duplicates)"));
+        assertTrue(resolve.contains("for(CaseRecords.IntakeDuplicateCase duplicate:duplicates)"));
         assertTrue(resolve.contains("details,actions,640"),
                 "duplicate summary and all three actions need the dialog's intentional readable width");
         assertTrue(resolve.contains("setSaving(false)"),"cancel must stop without submitting a mutation");

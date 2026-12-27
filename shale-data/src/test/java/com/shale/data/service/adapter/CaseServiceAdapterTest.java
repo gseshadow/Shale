@@ -39,13 +39,13 @@ class CaseServiceAdapterTest {
 
     @Test
     void minimizedUnsupportedPortAndGatewayDefaultsCannotMimicSuccess() {
-        CaseServicePort port = (CaseServicePort) java.lang.reflect.Proxy.newProxyInstance(
-            CaseServicePort.class.getClassLoader(), new Class<?>[] {CaseServicePort.class},
+        com.shale.data.service.JdbcCaseServicePort port = (com.shale.data.service.JdbcCaseServicePort) java.lang.reflect.Proxy.newProxyInstance(
+            com.shale.data.service.JdbcCaseServicePort.class.getClassLoader(), new Class<?>[] {com.shale.data.service.JdbcCaseServicePort.class},
             (proxy, method, args) -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args));
-        for (CaseServicePort subject : List.of(port, new CaseServiceAdapter(new FakeCaseGateway(List.of())))) {
+        for (com.shale.data.service.JdbcCaseServicePort subject : List.of(port, new CaseServiceAdapter(new FakeCaseGateway(List.of())))) {
             assertThrows(UnsupportedOperationException.class, () -> subject.searchCaseUpdates(com.shale.core.dto.CaseUpdateQuery.newest(1,41,31,"",50)));
             assertThrows(UnsupportedOperationException.class, () -> subject.listCaseUpdateAuthors(1,41,31));
-            assertThrows(UnsupportedOperationException.class, () -> subject.updateCaseNote(new CaseServicePort.UpdateCaseNoteCommand(1,1,41,31,"draft",new byte[8])));
+            assertThrows(UnsupportedOperationException.class, () -> subject.updateCaseNote(new com.shale.data.service.JdbcCaseServicePort.UpdateCaseNoteCommand(1,1,41,31,"draft",new byte[8])));
             assertThrows(UnsupportedOperationException.class, () -> subject.searchMinimizedCases("x",41,31,0,25));
             assertThrows(UnsupportedOperationException.class, () -> subject.searchMinimizedCases(null,"x",41,31,0,10));
             assertThrows(UnsupportedOperationException.class, () -> subject.readMinimizedCaseOverview(null,1,41,31));

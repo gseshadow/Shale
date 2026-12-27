@@ -1,6 +1,6 @@
 package com.shale.server.oauth;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.security.ai.AiScope;
 import com.shale.data.security.ai.*;
 import com.shale.server.oauth.cimd.CimdMetadataService;

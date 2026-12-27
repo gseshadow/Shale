@@ -120,8 +120,8 @@ final class CaseMaterialsPhase4UiContractTest {
     assertTrue(requestController.contains("RequestedFromWorkflowDialog.show"));
     assertTrue(requestController.contains("caseDao.findSelectableContactsForTenant()"));
     assertTrue(requestController.contains("caseDao.findSelectableOrganizationsForTenant()"));
-    assertTrue(requestController.contains("contactDao.createContact(new ContactDao.CreateContactRequest"));
-    assertTrue(requestController.contains("organizationDao.create(new OrganizationDao.OrganizationCreateRequest"));
+    assertTrue(requestController.contains("contactDao.createContact(new ContactRecords.CreateContactRequest"));
+    assertTrue(requestController.contains("organizationDao.create(new OrganizationRows.OrganizationCreateRequest"));
     assertFalse(requestController.contains("caseDao.addCaseParty"));
     assertTrue(requestController.contains("createMaterialRequest"));
     assertTrue(requestController.contains("updateMaterialRequest"));

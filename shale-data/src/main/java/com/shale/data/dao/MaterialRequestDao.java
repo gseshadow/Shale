@@ -1,7 +1,9 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.MaterialRequestServicePort.CreateMaterialRequestCommand;
 import com.shale.core.service.MaterialRequestServicePort.AddMaterialRequestNoteCommand;
 import com.shale.core.service.MaterialRequestServicePort.MaterialTypeCommand;
@@ -15,7 +17,7 @@ import java.sql.*;
 import java.time.*;
 import java.util.*;
 
-public final class MaterialRequestDao {
+public final class MaterialRequestDao implements MaterialRequestRecords {
     private final DbSessionProvider db; private final EntityActionAuditDao actionDao=new EntityActionAuditDao(); private final PhiAuditService phi; private final NotificationDao notifications;
     public MaterialRequestDao(DbSessionProvider db) { this.db = Objects.requireNonNull(db); this.phi=new PhiAuditService(new AuditLogDao(db)); this.notifications=new NotificationDao(db); }
 
@@ -230,11 +232,9 @@ public final class MaterialRequestDao {
             """;
         try(Connection con=db.requireConnection();PreparedStatement ps=con.prepareStatement(sql)){verifyTenant(con,tenant);ps.setInt(1,tenant);setTs(ps,2,now);try(ResultSet rs=ps.executeQuery()){List<MaterialRequestFollowUpNotificationCandidate> out=new ArrayList<>();while(rs.next())out.add(new MaterialRequestFollowUpNotificationCandidate(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4),(Integer)rs.getObject(5),(Integer)rs.getObject(6),ldt(rs,"NextFollowUpAt"),(Integer)rs.getObject(8)));return out;}}catch(SQLException e){throw sqlFailure(e);}
     }
-    public record MaterialRequestFollowUpNotificationCandidate(long requestId,int shaleClientId,long caseId,String title,Integer assignedToUserId,Integer requestedByUserId,LocalDateTime nextFollowUpAt,Integer followUpIntervalDays){public Set<Integer> recipientUserIds(){return responsibleUsers(requestedByUserId,assignedToUserId);}}
 
-    public record MaterialRequestDueNotificationCandidate(long requestId,int shaleClientId,long caseId,String title,Integer assignedToUserId,Integer requestedByUserId,LocalDate dueAt,String statusSystemKey){
-        public Set<Integer> recipientUserIds(){return responsibleUsers(requestedByUserId,assignedToUserId);}
-    }
+
+
 
     public List<MaterialRequestUpdateDto> listUpdates(long caseId,long requestId,int tenant){
         String sql="SELECT mu.Id,mu.ShaleClientId,mu.CaseId,mu.MaterialRequestId,mu.UpdateType,mu.FieldKey,mu.Body,mu.ActorUserId,%s AS ActorDisplayName,mu.CreatedAt FROM dbo.MaterialRequestUpdates mu JOIN dbo.MaterialRequests mr ON mr.Id=mu.MaterialRequestId AND mr.ShaleClientId=mu.ShaleClientId AND mr.CaseId=mu.CaseId JOIN dbo.Users u ON u.Id=mu.ActorUserId AND u.ShaleClientId=mu.ShaleClientId WHERE mu.ShaleClientId=? AND mu.CaseId=? AND mu.MaterialRequestId=? ORDER BY mu.CreatedAt DESC,mu.Id DESC".formatted(userDisplayName("u"));

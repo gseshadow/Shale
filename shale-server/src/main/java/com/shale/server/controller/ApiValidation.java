@@ -117,8 +117,8 @@ final class ApiValidation {
         return optionalContactText(value, "Display name", MAX_CONTACT_NAME_LENGTH);
     }
 
-    static String optionalPhone(String value,String extension,String field){var parsed=com.shale.data.validation.ContactValues.INSTANCE.phone(value,extension,false,field);return parsed==null?null:parsed.displayInput()+(parsed.extension()==null?"":" ext. "+parsed.extension());}
-    static String optionalEmail(String value,String fieldName){var v=com.shale.data.validation.ContactValues.INSTANCE.email(value,false,"email");return v==null?null:v.displayInput();}
+    static String optionalPhone(String value,String extension,String field){var parsed=com.shale.contracts.ContactValues.INSTANCE.phone(value,extension,false,field);return parsed==null?null:parsed.displayInput()+(parsed.extension()==null?"":" ext. "+parsed.extension());}
+    static String optionalEmail(String value,String fieldName){var v=com.shale.contracts.ContactValues.INSTANCE.email(value,false,"email");return v==null?null:v.displayInput();}
 
     static String optionalContactText(String value, String fieldName, int maxLength) {
         String safeValue = value == null ? "" : value.trim();

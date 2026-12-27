@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -22,8 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.MaterialRequestServicePort;
-import com.shale.data.dao.UserDao;
-import com.shale.data.dao.UserPreferencesDao;
+import com.shale.contracts.UserRecords;
+import com.shale.contracts.UserPreferencesRecords;
 import com.shale.ui.notification.NotificationPreferencesService;
 import com.shale.ui.component.SettingsManagementRow;
 import com.shale.ui.services.UserPreferencesService;
@@ -178,15 +180,11 @@ final class SettingsFxmlLoadTest {
 
     private static NotificationPreferencesService notificationPreferences() {
         AppState appState = nonAdminState();
-        return new NotificationPreferencesService(appState, new UserPreferencesService(new UserPreferencesDao(() -> {
-            throw new AssertionError("Settings FXML compatibility validation must not open a database connection.");
-        }), appState));
+        return new NotificationPreferencesService(appState, new UserPreferencesService(NoAccess.port(UserPreferencesRecords.class), appState));
     }
 
-    private static UserDao noDatabaseUserDao() {
-        return new UserDao(() -> {
-            throw new AssertionError("Settings FXML compatibility validation must not open a database connection.");
-        });
+    private static UserRecords noDatabaseUserDao() {
+        return NoAccess.port(UserRecords.class);
     }
 
     private static CaseServicePort noDatabaseCaseService() {

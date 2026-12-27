@@ -1,6 +1,6 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.sql.SQLException;
 import java.util.Optional;
 

@@ -33,7 +33,7 @@ class MaterialRequestCardArchitectureTest {
         String factory = Files.readString(FACTORY);
         assertTrue(dao.contains("mt.Color AS MaterialTypeColor"));
         assertTrue(dao.contains("WHERE mr.ShaleClientId=? AND mr.CaseId=? AND (?=1 OR mr.IsDeleted=0)"));
-        assertFalse(factory.contains("MaterialRequestDao"));
+        assertFalse(factory.contains("MaterialRequestRecords"));
         assertFalse(factory.contains("MaterialRequestService"));
         assertFalse(factory.contains("createMaterialRequest"));
         assertFalse(factory.contains("updateMaterialRequest"));

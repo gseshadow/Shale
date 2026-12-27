@@ -1,5 +1,7 @@
 package com.shale.ui.document;
 
+import com.shale.contracts.*;
+
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -8,30 +10,30 @@ import java.util.Objects;
 import com.shale.core.dto.CaseDetailDto;
 import com.shale.core.dto.CaseOverviewDto;
 import com.shale.core.dto.CaseUpdateDto;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.ContactDao;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.ContactRecords;
 
 public final class CaseDocumentService {
-    private final CaseDao caseDao;
-    private com.shale.data.dao.CaseManagement remote;
+    private final CaseRecords caseDao;
+    private com.shale.contracts.CaseManagement remote;
 
-    public CaseDocumentService(com.shale.data.dao.CaseManagement service) {
+    public CaseDocumentService(com.shale.contracts.CaseManagement service) {
         remote=Objects.requireNonNull(service);
         caseDao=null;
         caseSummaryDao=null;
         contactDao=null;
         renderer=new CaseDocumentRenderer();
     }
-    private final CaseSummaryDao caseSummaryDao;
-    private final ContactDao contactDao;
+    private final CaseSummaryRecords caseSummaryDao;
+    private final ContactRecords contactDao;
     private final CaseDocumentRenderer renderer;
 
-    public CaseDocumentService(CaseDao caseDao, CaseSummaryDao caseSummaryDao, ContactDao contactDao) {
+    public CaseDocumentService(CaseRecords caseDao, CaseSummaryRecords caseSummaryDao, ContactRecords contactDao) {
         this(caseDao, caseSummaryDao, contactDao, new CaseDocumentRenderer());
     }
 
-    public CaseDocumentService(CaseDao caseDao, CaseSummaryDao caseSummaryDao, ContactDao contactDao, CaseDocumentRenderer renderer) {
+    public CaseDocumentService(CaseRecords caseDao, CaseSummaryRecords caseSummaryDao, ContactRecords contactDao, CaseDocumentRenderer renderer) {
         this.caseDao = Objects.requireNonNull(caseDao, "caseDao");
         this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
         this.contactDao = Objects.requireNonNull(contactDao, "contactDao");
@@ -69,15 +71,15 @@ public final class CaseDocumentService {
                     q.updates().stream().map(e->new CaseDocumentModel.UpdateEntry(
                             e.createdAt(),e.author(),e.body())).toList());
         }
-        CaseSummaryDao.DocumentCaseRow documentCase = caseSummaryDao.findActiveForDocuments(shaleClientId, caseId);
+        CaseSummaryRecords.DocumentCaseRow documentCase = caseSummaryDao.findActiveForDocuments(shaleClientId, caseId);
         if (documentCase == null) throw new IllegalStateException("Case is unavailable for document generation");
         var summary = documentCase.summary();
         CaseOverviewDto overview = caseDao.getOverview(caseId);
         CaseDetailDto detail = caseDao.getDetail(caseId);
         if (overview == null || detail == null) throw new IllegalStateException("Case not found for id=" + caseId);
 
-        ContactDao.ContactDetailRow caller = loadContact(overview.getPrimaryCallerContactId(), shaleClientId);
-        ContactDao.ContactDetailRow client = loadContact(overview.getPrimaryClientContactId(), shaleClientId);
+        ContactRecords.ContactDetailRow caller = loadContact(overview.getPrimaryCallerContactId(), shaleClientId);
+        ContactRecords.ContactDetailRow client = loadContact(overview.getPrimaryClientContactId(), shaleClientId);
 
         List<CaseDocumentModel.UpdateEntry> updates = caseDao.listCaseUpdates(caseId).stream()
                 .sorted(Comparator
@@ -108,14 +110,14 @@ public final class CaseDocumentService {
                 updates);
     }
 
-    private ContactDao.ContactDetailRow loadContact(Integer contactId, int shaleClientId) {
+    private ContactRecords.ContactDetailRow loadContact(Integer contactId, int shaleClientId) {
         if (contactId == null || contactId <= 0) {
             return null;
         }
         return contactDao.findById(contactId, shaleClientId);
     }
 
-    private String coalesceName(String preferredName, ContactDao.ContactDetailRow detail) {
+    private String coalesceName(String preferredName, ContactRecords.ContactDetailRow detail) {
         if (preferredName != null && !preferredName.isBlank()) {
             return preferredName;
         }

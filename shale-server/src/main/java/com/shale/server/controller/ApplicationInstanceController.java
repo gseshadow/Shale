@@ -31,7 +31,7 @@ public final class ApplicationInstanceController {
 
     @org.springframework.beans.factory.annotation.Autowired
     public ApplicationInstanceController(ApplicationInstanceServicePort service, ServerRuntimeSessionState sessions,
-            com.shale.core.runtime.DbSessionProvider db, com.shale.server.runtime.ShaleAuthTokenService tokens,
+            com.shale.data.runtime.DbSessionProvider db, com.shale.server.runtime.ShaleAuthTokenService tokens,
             jakarta.servlet.http.HttpServletRequest request) {
         this(service, sessions);
         this.binding = new com.shale.data.dao.ApplicationInstanceDao(db);

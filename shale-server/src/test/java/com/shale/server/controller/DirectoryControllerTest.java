@@ -3,8 +3,8 @@ package com.shale.server.controller;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.shale.core.runtime.DbSessionProvider;
-import com.shale.data.dao.Directory.*;
+import com.shale.data.runtime.DbSessionProvider;
+import com.shale.contracts.Directory.*;
 import com.shale.server.runtime.*;
 import java.sql.*;
 import java.util.UUID;

@@ -69,3 +69,4 @@ com.shale.server.oauth.DcrApplicationMetadataTest
 com.shale.data.security.ai.AiDcrApplicationStoreTest
 com.shale.server.oauth.DcrRegistrationEndpointTest
 com.shale.server.oauth.DcrConnectionConfigurationTest
+com.shale.desktop.ClientClasspathTest

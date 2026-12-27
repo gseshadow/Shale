@@ -1,10 +1,12 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.ReportCaseDetailRowDto;
 import com.shale.core.service.CaseServicePort;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.CaseSummaryDao.CaseGridRow;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.CaseSummaryRecords.CaseGridRow;
 import com.shale.ui.state.AppState;
 
 import java.time.LocalDate;
@@ -17,17 +19,17 @@ import java.util.Set;
 
 /** Authorization/tenant boundary for complete case and report export reads. */
 public final class CaseExportService {
-    private final CaseDao caseDao;
+    private final CaseRecords caseDao;
     private final AppState appState;
     private final PhiReadAuditService phiReadAuditService;
     private final CaseServicePort caseService;
-    private final CaseSummaryDao caseSummaryDao;
+    private final CaseSummaryRecords caseSummaryDao;
 
-    public CaseExportService(CaseDao caseDao, CaseServicePort caseService, AppState appState, PhiReadAuditService phiReadAuditService) {
+    public CaseExportService(CaseRecords caseDao, CaseServicePort caseService, AppState appState, PhiReadAuditService phiReadAuditService) {
 		this(caseDao, null, caseService, appState, phiReadAuditService);
 	}
 
-    public CaseExportService(CaseDao caseDao, CaseSummaryDao caseSummaryDao, CaseServicePort caseService,
+    public CaseExportService(CaseRecords caseDao, CaseSummaryRecords caseSummaryDao, CaseServicePort caseService,
             AppState appState, PhiReadAuditService phiReadAuditService) {
         this.caseDao = Objects.requireNonNull(caseDao, "caseDao");
 		this.caseSummaryDao = caseSummaryDao;
@@ -51,7 +53,7 @@ public final class CaseExportService {
         List<ReportExportRow> rows = new ArrayList<>();
         for (Integer statusId : criteria.statusIds()) {
             String statusName = statusNames.getOrDefault(statusId, "Unknown");
-            for (CaseSummaryDao.ReportCaseRow reportRow : caseSummaryDao.listActiveStatusReportCases(
+            for (CaseSummaryRecords.ReportCaseRow reportRow : caseSummaryDao.listActiveStatusReportCases(
                     criteria.tenantId(), statusId, criteria.startDate(), criteria.endDate())) {
                 rows.add(new ReportExportRow(statusName, reportRow.toDetailRow()));
             }
@@ -68,14 +70,14 @@ public final class CaseExportService {
         }
     }
 
-    public record CasesCriteria(int tenantId, CaseSummaryDao.GridOrder order, String query,
-			CaseSummaryDao.GridStatusMode statusMode, Set<Integer> statusIds) {
+    public record CasesCriteria(int tenantId, CaseSummaryRecords.GridOrder order, String query,
+			CaseSummaryRecords.GridStatusMode statusMode, Set<Integer> statusIds) {
         public CasesCriteria {
 			order = Objects.requireNonNull(order, "order");
 			statusMode = Objects.requireNonNull(statusMode, "statusMode");
             query = query == null ? "" : query.trim();
             statusIds = statusIds == null ? Set.of() : Set.copyOf(new LinkedHashSet<>(statusIds));
-			if (statusMode == CaseSummaryDao.GridStatusMode.SELECTED && statusIds.isEmpty())
+			if (statusMode == CaseSummaryRecords.GridStatusMode.SELECTED && statusIds.isEmpty())
 				throw new IllegalArgumentException("SELECTED status mode requires status IDs");
         }
     }

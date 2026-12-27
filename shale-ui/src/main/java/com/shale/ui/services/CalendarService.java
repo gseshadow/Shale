@@ -1,21 +1,23 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import com.shale.core.model.CalendarEvent;
 import com.shale.core.model.CalendarEventType;
 import com.shale.core.model.CalendarFeedItem;
-import com.shale.data.dao.CalendarEventDao;
-import com.shale.data.dao.CalendarEventTypeDao;
-import com.shale.data.dao.CalendarFeedDao;
-import com.shale.data.dao.NotificationDao;
+import com.shale.contracts.CalendarEventRecords;
+import com.shale.contracts.CalendarEventTypeRecords;
+import com.shale.contracts.CalendarFeedRecords;
+import com.shale.contracts.NotificationRecords;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
 public final class CalendarService {
-    private final com.shale.data.dao.CalendarWorkspace remote;
+    private final com.shale.contracts.CalendarWorkspace remote;
 
-    public CalendarService(com.shale.data.dao.CalendarWorkspace remote) {
+    public CalendarService(com.shale.contracts.CalendarWorkspace remote) {
         this.remote=Objects.requireNonNull(remote);
         this.calendarEventTypeDao=null;
         this.calendarEventDao=null;
@@ -23,16 +25,16 @@ public final class CalendarService {
         this.calendarAssignmentNotificationService=null;
     }
 
-    private final CalendarEventTypeDao calendarEventTypeDao;
-    private final CalendarEventDao calendarEventDao;
-    private final CalendarFeedDao calendarFeedDao;
+    private final CalendarEventTypeRecords calendarEventTypeDao;
+    private final CalendarEventRecords calendarEventDao;
+    private final CalendarFeedRecords calendarFeedDao;
     private final CalendarAssignmentNotificationService calendarAssignmentNotificationService;
 
     public CalendarService(
-            CalendarEventTypeDao calendarEventTypeDao,
-            CalendarEventDao calendarEventDao,
-            CalendarFeedDao calendarFeedDao,
-            NotificationDao notificationDao,
+            CalendarEventTypeRecords calendarEventTypeDao,
+            CalendarEventRecords calendarEventDao,
+            CalendarFeedRecords calendarFeedDao,
+            NotificationRecords notificationDao,
             UiRuntimeBridge runtimeBridge) {
         this.remote=null;
         this.calendarEventTypeDao = Objects.requireNonNull(calendarEventTypeDao, "calendarEventTypeDao");
@@ -72,17 +74,17 @@ public final class CalendarService {
     }
 
     public List<CalendarFeedItem> listCalendarFeed(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive) {
-        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,null,null)); }
+        if(remote!=null) { return remote.feed(new com.shale.contracts.CalendarWorkspace.Range(startInclusive,endExclusive,null,null)); }
         return calendarFeedDao.listCalendarFeed(shaleClientId, startInclusive, endExclusive);
     }
 
     public List<CalendarFeedItem> listCalendarFeedForCase(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, int caseId) {
-        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,caseId,null)); }
+        if(remote!=null) { return remote.feed(new com.shale.contracts.CalendarWorkspace.Range(startInclusive,endExclusive,caseId,null)); }
         return calendarFeedDao.listCalendarFeedForCase(shaleClientId, startInclusive, endExclusive, caseId);
     }
 
     public List<CalendarFeedItem> listCalendarFeedForUserSchedule(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, int viewedUserId) {
-        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,null,viewedUserId)); }
+        if(remote!=null) { return remote.feed(new com.shale.contracts.CalendarWorkspace.Range(startInclusive,endExclusive,null,viewedUserId)); }
         return calendarFeedDao.listCalendarFeedForUserSchedule(shaleClientId, startInclusive, endExclusive, viewedUserId);
     }
 

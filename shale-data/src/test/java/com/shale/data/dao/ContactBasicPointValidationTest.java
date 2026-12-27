@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.lang.reflect.*;
 import java.sql.*;
@@ -53,7 +55,7 @@ class ContactBasicPointValidationTest {
         for (String input : List.of("phone: (505) 903-3568 ext. 001", "1-505-903-3568 ext. 001", "Call: 9033568 ext. 001")) {
             List<Write> writes=new ArrayList<>(),reads=new ArrayList<>();
             save(connection("0",null,writes,reads),input,null,true);
-            var expected=com.shale.data.validation.ContactValues.INSTANCE.phone(input,null,true,"phone");
+            var expected=com.shale.contracts.ContactValues.INSTANCE.phone(input,null,true,"phone");
             assertEquals(expected.displayInput(),writes.getFirst().bindings.get(1));
             assertEquals(expected.normalizedNumber(),writes.getFirst().bindings.get(2));
             assertEquals("001",writes.getFirst().bindings.get(3));

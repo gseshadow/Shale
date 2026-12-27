@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Map;
@@ -8,9 +10,9 @@ import org.junit.jupiter.api.Test;
 final class AuditLogViewerEntityTypeTest {
     @Test
     void establishedOverviewReadRemainsRecognizableWithoutSchemaOrViewerEnhancement() throws Exception {
-        var row = new com.shale.data.dao.AuditLogDao.AuditLogEntryRow(null,31,1,5L,
+        var row = new com.shale.contracts.AuditLogRecords.AuditLogEntryRow(null,31,1,5L,
             "Case.Overview.Read","4","action=READ;screen=Case.Overview",null,null,null);
-        var derive=AuditLogViewerController.class.getDeclaredMethod("deriveAction",com.shale.data.dao.AuditLogDao.AuditLogEntryRow.class);
+        var derive=AuditLogViewerController.class.getDeclaredMethod("deriveAction",com.shale.contracts.AuditLogRecords.AuditLogEntryRow.class);
         derive.setAccessible(true);
         assertEquals("READ",derive.invoke(null,row));
     }

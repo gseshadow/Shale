@@ -27,9 +27,9 @@ class CaseOverviewCardEditorsTest {
                 "Case Status changes must reuse the typed card picker used by New Intake");
         assertTrue(editors.contains("saveStatusField(v.id())"));
         assertTrue(editors.contains("Variant.MINI"));
-        assertTrue(editors.contains("CaseDao.StatusRow::id"));
-        assertTrue(editors.contains("CaseDao.PracticeAreaRow::id"));
-        assertTrue(editors.contains("CaseDao.UserRow::id"));
+        assertTrue(editors.contains("CaseRecords.StatusRow::id"));
+        assertTrue(editors.contains("CaseRecords.PracticeAreaRow::id"));
+        assertTrue(editors.contains("CaseRecords.UserRow::id"));
         assertTrue(editors.contains("caseDao.listAttorneysForTenant"));
         assertTrue(editors.contains("caseDao.listUsersForTenant"));
         assertTrue(editors.contains("ControlStyles.Purpose.PRIMARY"));
@@ -45,9 +45,9 @@ class CaseOverviewCardEditorsTest {
         String source = Files.readString(SOURCE);
         String editors = source.substring(source.indexOf("private void onEditStatusField()"),
                 source.indexOf("private boolean ensureTenantAndCaseForFieldDialog"));
-        assertTrue(editors.contains("orElse(new CaseDao.StatusRow"));
-        assertTrue(editors.contains("orElse(new CaseDao.PracticeAreaRow"));
-        assertTrue(editors.contains("orElse(new CaseDao.UserRow"));
+        assertTrue(editors.contains("orElse(new CaseRecords.StatusRow"));
+        assertTrue(editors.contains("orElse(new CaseRecords.PracticeAreaRow"));
+        assertTrue(editors.contains("orElse(new CaseRecords.UserRow"));
         assertFalse(editors.contains("select(0)"), "a missing persisted value must not select the first option");
     }
 

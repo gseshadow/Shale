@@ -1,9 +1,9 @@
 package com.shale.server.controller;
 
 import com.shale.core.model.CalendarEventType;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.server.runtime.ServerRuntimeSessionState;
-import com.shale.data.dao.CalendarWorkspace.*;
+import com.shale.contracts.CalendarWorkspace.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;

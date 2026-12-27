@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -75,7 +77,7 @@ final class DefinitionManagementVisibilityTest {
         }
     }
     private static void assertHidden(FXMLLoader l,String id){SettingsManagementRow row=(SettingsManagementRow)l.getNamespace().get(id);assertFalse(row.getActionButton().isVisible());assertFalse(row.getActionButton().isManaged());assertFalse(row.isManaged());}
-    private static void installServices(SettingsController c)throws Exception {set(c,"userDao",new com.shale.data.dao.UserDao((com.shale.core.runtime.DbSessionProvider)()->{throw new AssertionError();}));
+    private static void installServices(SettingsController c)throws Exception {set(c,"userDao",NoAccess.port(com.shale.contracts.UserRecords.class));
         set(c,"runtimeBridge",Proxy.newProxyInstance(c.getClass().getClassLoader(),new Class<?>[]{com.shale.ui.services.UiRuntimeBridge.class},
             (p,m,a)->m.getName().equals("materials")?java.util.Optional.of(proxy(com.shale.core.service.MaterialItemServicePort.class)):
             m.getReturnType()==java.util.Optional.class?java.util.Optional.empty():defaultValue(m.getReturnType())));

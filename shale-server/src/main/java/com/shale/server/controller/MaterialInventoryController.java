@@ -1,7 +1,7 @@
 package com.shale.server.controller;
 
 import com.shale.core.dto.*;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort;
 import com.shale.core.service.MaterialItemServicePort;
 import com.shale.core.service.MaterialItemServicePort.*;

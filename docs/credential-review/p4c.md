@@ -149,6 +149,15 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P6 Desktop dependency removal
+
+Build the complete reactor from clean outputs including shale-contracts.
+Ship the matching server libraries together. Keep SQL Server JDBC and HikariCP
+on the server. No DDL, permission, credential, endpoint or mandatory policy
+changes. Preserve 1.1.139 access until separately retired. Run the [P6 checks](p6.md)
+before signing and repeat release inspection before publishing. Confirm
+native startup, updater and exports on both release platforms.
+
 ### P5 API-only startup and release acknowledgment
 
 No DDL, identity, grants, policy or release catalog changes. Verify the existing

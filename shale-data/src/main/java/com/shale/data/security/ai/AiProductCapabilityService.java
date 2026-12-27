@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import java.util.Objects;
 import java.util.UUID;
 import static com.shale.data.security.ai.AiIntegrationSecurityService.*;

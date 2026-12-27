@@ -1,10 +1,12 @@
 package com.shale.server.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.service.UserServicePort.*;
 import com.shale.data.dao.*;
-import com.shale.data.dao.Directory.Receipt;
-import com.shale.data.dao.EmployeeWorkspace.*;
-import com.shale.data.dao.UserDao.*;
+import com.shale.contracts.Directory.Receipt;
+import com.shale.contracts.EmployeeWorkspace.*;
+import com.shale.contracts.UserRecords.*;
 import com.shale.server.controller.DirectoryController.Unit;
 import java.util.*;
 import java.sql.SQLException;

@@ -180,7 +180,7 @@ class AiCimdProofLocalSqlServerTest extends AiApplicationConfinementV2LocalSqlSe
                 assertEquals(229,assertThrows(SQLException.class,()->sql(c,"SELECT * FROM dbo."+table)).getErrorCode(),table);
             assertEquals(229,assertThrows(SQLException.class,()->sql(c,"EXEC dbo.AiDataAuthenticateV1")).getErrorCode());
         }
-        com.shale.core.runtime.DbSessionProvider bootstrap=()->{try{return connection("bootstrap",null,null);}catch(SQLException failure){throw new IllegalStateException(failure);}};
+        com.shale.data.runtime.DbSessionProvider bootstrap=()->{try{return connection("bootstrap",null,null);}catch(SQLException failure){throw new IllegalStateException(failure);}};
         String internal;
         try(Connection c=owner(db);var p=c.prepareStatement("SELECT ClientId FROM dbo.AiCimdFamilyV1 WHERE SessionId=?")){
             p.setObject(1,a.session());try(var r=p.executeQuery()){assertTrue(r.next());internal=r.getString(1);}

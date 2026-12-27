@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
-import com.shale.data.dao.Reporting;
-import com.shale.data.dao.Reporting.*;
-import com.shale.data.dao.AuditLogDao;
-import com.shale.data.dao.EntityActionAuditDao;
-import com.shale.data.dao.EntityActionAuditViewerRow;
-import com.shale.data.dao.UserDao;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.contracts.Reporting;
+import com.shale.contracts.Reporting.*;
+import com.shale.contracts.AuditLogRecords;
+
+import com.shale.contracts.EntityActionAuditViewerRow;
+import com.shale.contracts.UserRecords;
+
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.services.LiveUpdateEvents;
 import com.shale.ui.services.UiRuntimeBridge;
@@ -74,10 +76,10 @@ public final class AuditLogViewerController {
     @FXML private TableColumn<AuditViewerRow, Integer> intValueColumn;
 
     private AppState appState;
-    private AuditLogDao auditLogDao;
-    private EntityActionAuditDao entityActionAuditDao;
-    private UserDao userDao;
-    private DbSessionProvider dbSessionProvider;
+
+
+
+
     private UiRuntimeBridge runtimeBridge;
     private final java.util.function.Consumer<UiRuntimeBridge.EntityUpdatedEvent> auditLiveHandler = this::handleAuditLiveEvent;
     private final Map<Integer, String> userDisplayNamesById = new HashMap<>();
@@ -111,17 +113,6 @@ public final class AuditLogViewerController {
     public void disposeWorkspace() {
         requestGeneration.incrementAndGet();
         auditTable.setItems(FXCollections.emptyObservableList());
-    }
-
-    public void init(AppState appState, AuditLogDao auditLogDao, EntityActionAuditDao entityActionAuditDao, UserDao userDao, DbSessionProvider dbSessionProvider, UiRuntimeBridge runtimeBridge) {
-        this.appState = Objects.requireNonNull(appState, "appState");
-        this.auditLogDao = Objects.requireNonNull(auditLogDao, "auditLogDao");
-        this.entityActionAuditDao = Objects.requireNonNull(entityActionAuditDao, "entityActionAuditDao");
-        this.userDao = Objects.requireNonNull(userDao, "userDao");
-        this.dbSessionProvider = Objects.requireNonNull(dbSessionProvider, "dbSessionProvider");
-        this.runtimeBridge = runtimeBridge;
-        if (this.runtimeBridge != null) this.runtimeBridge.subscribeEntityUpdated(auditLiveHandler);
-        initialLoadPending = true; runInitialLoadIfReady();
     }
 
     private void handleAuditLiveEvent(UiRuntimeBridge.EntityUpdatedEvent event) {
@@ -191,16 +182,12 @@ public final class AuditLogViewerController {
                         r.id() == null ? 0 : r.id()));
             }
             result.events().forEach(event -> rows.add(fromEntity(event)));
-        } else {
-            loadUserDisplayNames(tenant);
-        if (selectedMode != ViewerMode.ENTITY_ACTIVITY) rows.addAll(auditLogDao.listAuditLogEntries(tenant, f.userId, f.objectId, f.fieldName, f.objectTypeId, f.startDate, f.endDate, VIEWER_LIMIT).stream().map(this::fromPhi).toList());
-        if (selectedMode != ViewerMode.PHI_AUDIT) rows.addAll(entityActionAuditDao.listViewerRows(dbSessionProvider, tenant, f.userId, f.startDate, f.endDate, VIEWER_LIMIT).stream().map(this::fromEntity).toList());
         }
         rows.sort(Comparator.comparing(AuditViewerRow::sortInstant, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(r -> r.source().name()).thenComparing(AuditViewerRow::sourceId, Comparator.reverseOrder()));
         return rows.size() > VIEWER_LIMIT ? new ArrayList<>(rows.subList(0, VIEWER_LIMIT)) : rows;
     }
 
-    private AuditViewerRow fromPhi(AuditLogDao.AuditLogEntryRow r) { LocalDateTime dt = r.entryDate(); return new AuditViewerRow(RowSource.PHI_FIELD_AUDIT, dt, dt == null ? java.time.Instant.EPOCH : dt.atZone(DISPLAY_ZONE).toInstant(), formatUserDisplay(r.userId()), "PHI Audit", r.fieldName(), deriveAction(r), "ObjectType " + r.objectTypeId() + " / Object #" + r.objectId(), r.objectId() == null ? 0 : r.objectId()); }
+
     private AuditViewerRow fromEntity(EntityActionAuditViewerRow r) { LocalDateTime local = LocalDateTime.ofInstant(r.occurredAtUtc(), DISPLAY_ZONE); String entity = friendlyEntity(r.entityType()); return new AuditViewerRow(RowSource.ENTITY_ACTIVITY, local, r.occurredAtUtc(), r.actorDisplayName(), "Entity Activity", entityHeading(r, entity), entityDetail(r), parentContext(r), r.auditEventId()); }
     private String entityHeading(EntityActionAuditViewerRow r, String entity) { String action = friendlyAction(r.entityType(), r.action()); if ("PRIMARY_SET".equals(r.action())) return "Primary Link changed"; if ("OVERRIDE_RESET".equals(r.action())) return "Tenant customization reset for " + entity + " #" + r.entityId(); if ("CASE_LINK_SHARE".equals(r.entityType()) && r.safeMetadata().containsKey("CONTACT_ID")) return "Contact #" + r.safeMetadata().get("CONTACT_ID") + " " + switch (r.action()) { case "ADDED" -> "shared with"; case "REMOVED" -> "unshared from"; default -> "updated for"; } + " Case Link #" + r.safeMetadata().getOrDefault("CASE_LINK_ID", String.valueOf(r.parentEntityId())); return entity + " #" + r.entityId() + " " + action.toLowerCase(Locale.ROOT); }
     private String entityDetail(EntityActionAuditViewerRow r) { return friendlyAction(r.entityType(), r.action()) + safeSource(r.source()); }
@@ -210,8 +197,8 @@ public final class AuditLogViewerController {
     static String friendlyAction(String entityType, String action) { return switch ((entityType == null ? "" : entityType) + ":" + (action == null ? "" : action)) { case "LINK_TYPE:OVERRIDE_CREATED" -> "Tenant customization created"; case "LINK_TYPE:ACTIVATED" -> "Activated"; case "LINK_TYPE:DEACTIVATED" -> "Deactivated"; case "LINK_TYPE:OVERRIDE_RESET" -> "Tenant customization reset"; case "CASE_LINK:PRIMARY_SET" -> "Primary Link changed"; case "CASE_LINK:REORDERED" -> "Links reordered"; case "CASE_LINK_SHARE:ADDED" -> "Contact shared"; case "CASE_LINK_SHARE:UPDATED" -> "Sharing details updated"; case "CASE_LINK_SHARE:REMOVED" -> "Contact unshared"; case "MATERIAL_REQUEST:STATUS_CHANGED" -> "Status changed"; case "MATERIAL_REQUEST:FOLLOW_UP_ADDED" -> "Follow-up added"; case "MATERIAL_ITEM:LINKED" -> "Linked"; case "MATERIAL_ITEM:UNLINKED" -> "Unlinked"; case "MATERIAL_ITEM:LOCATION_UPDATED" -> "Location updated"; case "MATERIAL_ITEM:RELEASED" -> "Released"; default -> switch (action == null ? "" : action) { case "CREATED" -> "Created"; case "UPDATED" -> "Updated"; case "DELETED" -> "Deleted"; case "RESTORED" -> "Restored"; default -> "Action (" + (action == null ? "unknown" : action) + ")"; }; }; }
 
     private ParsedFilters parseFilters(ViewerMode selectedMode) { Integer userId = parseOptionalInt(userIdFilterField, "UserId"); if (userId == null && hasText(userIdFilterField.getText())) return null; Integer objectTypeId = selectedMode == ViewerMode.ENTITY_ACTIVITY ? null : parseOptionalInt(objectTypeIdFilterField, "ObjectTypeId"); if (objectTypeId == null && selectedMode != ViewerMode.ENTITY_ACTIVITY && hasText(objectTypeIdFilterField.getText())) return null; Long objectId = selectedMode == ViewerMode.ENTITY_ACTIVITY ? null : parseOptionalLong(objectIdFilterField, "ObjectId"); if (objectId == null && selectedMode != ViewerMode.ENTITY_ACTIVITY && hasText(objectIdFilterField.getText())) return null; LocalDate startDate = parseOptionalDate(startDateFilterField, "StartDate"); if (startDate == null && hasText(startDateFilterField.getText())) return null; LocalDate endDate = parseOptionalDate(endDateFilterField, "EndDate"); if (endDate == null && hasText(endDateFilterField.getText())) return null; return new ParsedFilters(userId, objectTypeId, objectId, selectedMode == ViewerMode.ENTITY_ACTIVITY ? null : trimToNull(fieldNameFilterField.getText()), startDate, endDate); }
-    private void loadUserDisplayNames(int tenant) { if (userDao == null || !userDisplayNamesById.isEmpty()) return; try { for (UserDao.DirectoryUserRow u : userDao.listUsersForTenant(tenant)) if (u != null && u.id() > 0 && trimToNull(u.displayName()) != null) userDisplayNamesById.put(u.id(), trimToNull(u.displayName())); } catch (RuntimeException ignored) {} }
-    private String formatUserDisplay(Integer userId) { if (userId == null || userId <= 0) return ""; String n = userDisplayNamesById.get(userId); return n == null ? "User #" + userId : n + " (#" + userId + ")"; }
+
+
     private boolean isAdminUser() { if (appState == null || appState.isAdmin()) return true; AppDialogs.showError(dialogOwner(), "Audit Log", "Only admin users can view audit logs."); return false; }
     private Integer parseOptionalInt(TextField f, String label) { String v = f == null ? null : trimToNull(f.getText()); if (v == null) return null; try { return Integer.valueOf(v); } catch (NumberFormatException ex) { AppDialogs.showError(dialogOwner(), "Audit Log", label + " must be a whole number."); return null; } }
     private Long parseOptionalLong(TextField f, String label) { String v = f == null ? null : trimToNull(f.getText()); if (v == null) return null; try { return Long.valueOf(v); } catch (NumberFormatException ex) { AppDialogs.showError(dialogOwner(), "Audit Log", label + " must be a whole number."); return null; } }
@@ -221,7 +208,7 @@ public final class AuditLogViewerController {
     private Window dialogOwner() { return auditTable == null || auditTable.getScene() == null ? null : auditTable.getScene().getWindow(); }
     private static boolean hasText(String v) { return v != null && !v.isBlank(); }
     private static String trimToNull(String v) { return v == null || v.isBlank() ? null : v.trim(); }
-    private static String deriveAction(AuditLogDao.AuditLogEntryRow row) {
+    private static String deriveAction(AuditLogRecords.AuditLogEntryRow row) {
         return Reporting.action(row);
     }
 }

@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import com.shale.core.dto.UserSessionView;
 import com.shale.core.model.ClientType;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 
 /** Tenant- and owner-qualified persistence for durable user sessions. */
 public final class UserSessionDao {

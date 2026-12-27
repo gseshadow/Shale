@@ -81,7 +81,7 @@ final class CaseUpdatesNarrativeEditorTest {
                 "Discarding the isolated popup draft must leave the inline value unchanged");
         assertTrue(ENHANCED_TEXT_AREA.contains("isSpellCheckEnabled(), this::setText"),
                 "The embedded popup Apply callback must target the control value, not Case persistence");
-        assertFalse(ENHANCED_TEXT_AREA.contains("CaseDao"),
+        assertFalse(ENHANCED_TEXT_AREA.contains("CaseRecords"),
                 "The shared form editor must remain independent from Case Update persistence");
     }
 

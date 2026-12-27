@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.core.dto.CaseStatusReportRowDto;
 import com.shale.core.dto.ReportCaseDetailRowDto;
 import com.shale.core.dto.CaseStatusDto;
-import com.shale.data.dao.Reporting;
-import com.shale.data.dao.Reporting.*;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseSummaryDao;
+import com.shale.contracts.Reporting;
+import com.shale.contracts.Reporting.*;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseSummaryRecords;
 import com.shale.ui.component.StatisticCard;
 import com.shale.ui.state.AppState;
 import com.shale.ui.services.CaseExportService;
@@ -95,8 +97,8 @@ public final class ReportsController {
     private final Map<Integer, CheckMenuItem> statusMenuItemsById = new LinkedHashMap<>();
     private final Map<String, CaseStatusReportRowDto> reportRowsBySliceName = new LinkedHashMap<>();
     private AppState appState;
-    private CaseDao caseDao;
-    private CaseSummaryDao caseSummaryDao;
+    private CaseRecords caseDao;
+    private CaseSummaryRecords caseSummaryDao;
     private CaseExportService caseExportService;
     private final CaseXlsxExporter xlsxExporter = new CaseXlsxExporter();
     private boolean exportInProgress;
@@ -119,7 +121,7 @@ public final class ReportsController {
         executor.shutdownNow();
     }
 
-    public void init(AppState appState, CaseDao caseDao, CaseSummaryDao caseSummaryDao, CaseExportService caseExportService) {
+    public void init(AppState appState, CaseRecords caseDao, CaseSummaryRecords caseSummaryDao, CaseExportService caseExportService) {
         this.appState = Objects.requireNonNull(appState, "appState");
         this.caseDao = Objects.requireNonNull(caseDao, "caseDao");
         this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
@@ -359,7 +361,7 @@ public final class ReportsController {
                                 List.of(row.statusId()))).details().stream().map(ReportDetail::row).toList()
                         : caseSummaryDao.listActiveStatusReportCases(
                         shaleClientId, row.statusId(), startDate, endDate).stream()
-                        .map(CaseSummaryDao.ReportCaseRow::toDetailRow).toList();
+                        .map(CaseSummaryRecords.ReportCaseRow::toDetailRow).toList();
                 Platform.runLater(() -> { if (isCurrentLoad(generation, shaleClientId))
                     showCaseDetailsDialog(row.caseStatus(), startDate, endDate, rows, criteria); });
             } catch (RuntimeException ex) {

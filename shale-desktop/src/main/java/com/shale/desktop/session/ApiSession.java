@@ -1,7 +1,9 @@
 package com.shale.desktop.session;
 
-import com.shale.data.dao.RolePermission;
-import com.shale.data.dao.CaseProfile;
+import com.shale.contracts.*;
+
+import com.shale.contracts.RolePermission;
+import com.shale.contracts.CaseProfile;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.shale.core.platform.AppPaths;
@@ -52,7 +54,7 @@ public final class ApiSession implements UiAuthService {
     String directoryPayload(Object value) { return gson.toJson(value); }
 
     synchronized <T> T directory(String route,Object input,Class<T> type,
-                                com.shale.data.dao.Directory.Cursor cursor,int position) throws Exception {
+                                com.shale.contracts.Directory.Cursor cursor,int position) throws Exception {
         verifyOwner();
         var revision=new java.util.concurrent.atomic.AtomicReference<String>();
         var result = gson.fromJson(send("/api/workspace/directory/"+route,input!=null,input,null,revision::set),type);
@@ -74,7 +76,7 @@ public final class ApiSession implements UiAuthService {
                           java.util.Set<String> features) {}
     public record Notice(long id, String title, boolean read, int shaleClientId, int userId, String createdAt, String body, String entityType, Long entityId) {}
     public record Workspace(Snapshot session, Context context, WorkspacePolicy policy, java.util.List<Notice> notices,
-            com.shale.data.dao.DashboardSnapshot dashboard) {}
+            com.shale.contracts.DashboardSnapshot dashboard) {}
     public record BoardQuery(boolean created, boolean descending, boolean completed) {}
     public static final class BoardTooLarge extends IOException {}
 
@@ -280,13 +282,13 @@ public final class ApiSession implements UiAuthService {
                 Boolean.parseBoolean(context.preferences().get("my_shale_tasks.show_completed")));
         var board = gson.fromJson(request("/api/workspace/dashboard?paged=true&today=" + java.time.LocalDate.now()
                 + "&created=" + query.created() + "&descending=" + query.descending()
-                + "&completed=" + query.completed(), false), com.shale.data.dao.DashboardSnapshot.class);
+                + "&completed=" + query.completed(), false), com.shale.contracts.DashboardSnapshot.class);
         if (board.taskCount() < board.tasks().size() || board.taskCount() > 5000) throw new IOException();
         while (board.tasks().size() < board.taskCount()) {
             var page = request("/api/workspace/dashboard/tasks?offset=" + board.tasks().size()
                     + "&created=" + query.created() + "&descending=" + query.descending()
                     + "&completed=" + query.completed(), false);
-            board = board.append(gson.fromJson(page, com.shale.data.dao.DashboardSnapshot.Page.class));
+            board = board.append(gson.fromJson(page, com.shale.contracts.DashboardSnapshot.Page.class));
         }
         if (board.employee() != current.userId() || board.tenant() != current.shaleClientId()
                 || board.tasks().stream().anyMatch(row -> row.shaleClientId() != current.shaleClientId())
@@ -346,7 +348,7 @@ public final class ApiSession implements UiAuthService {
         return send(path, post, null);
     }
 
-    synchronized com.shale.data.dao.SuggestionDao.Result suggestions(com.shale.data.dao.Directory.Query input,
+    synchronized com.shale.contracts.SuggestionRecords.Result suggestions(com.shale.contracts.Directory.Query input,
             java.util.function.BooleanSupplier current, java.util.function.Consumer<Runnable> cancellation) throws Exception {
         if (!current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
         verifyOwner();
@@ -354,7 +356,7 @@ public final class ApiSession implements UiAuthService {
         var result=send("/api/workspace/directory/suggestions",true,input,cancellation);
         if (!current.getAsBoolean()) throw new java.util.concurrent.CancellationException();
         verifyOwner();
-        return gson.fromJson(result,com.shale.data.dao.SuggestionDao.Result.class);
+        return gson.fromJson(result,com.shale.contracts.SuggestionRecords.Result.class);
     }
 
     private static boolean materialPath(String path) {
@@ -402,7 +404,7 @@ public final class ApiSession implements UiAuthService {
                     && !path.matches("/api/workspace/directory/calendar/[a-zA-Z]+/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/activity/(add|edit|delete)/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/participants/(party|team|primary|restore|contact|lookup|role(/(REMOVE|RESTORE|RESET))?)/[0-9a-f-]{36}")
-                    && (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null))
+                    && (!(body instanceof com.shale.contracts.TaskEditor.Command cmd) || cmd.requestId() == null))
                 throw transport;
             response = http.send(outgoing, HttpResponse.BodyHandlers.ofString());
         }
@@ -434,7 +436,7 @@ public final class ApiSession implements UiAuthService {
         if (path.startsWith("/api/workspace/task-editor/")
                 && (response.statusCode() == 400 || response.statusCode() == 404)) throw new RejectedTask();
         if (path.startsWith("/api/workspace/directory/")) {
-            if(response.statusCode()==412) throw new com.shale.data.dao.Directory.Changed();
+            if(response.statusCode()==412) throw new com.shale.contracts.Directory.Changed();
             if(revision!=null)revision.accept(response.headers().firstValue("X-Shale-Directory-Revision").orElse(null));
             if (response.statusCode()==409) throw new Conflict();
             if (response.statusCode()==400 || response.statusCode()==404 || response.statusCode()==413)
@@ -530,11 +532,11 @@ public final class ApiSession implements UiAuthService {
     public static final class Conflict extends IOException {}
     public static final class RejectedTask extends IOException {}
 
-    public synchronized com.shale.data.dao.TaskEditor.Result task(long id, boolean create,
-            com.shale.data.dao.TaskEditor.Command command) throws Exception {
+    public synchronized com.shale.contracts.TaskEditor.Result task(long id, boolean create,
+            com.shale.contracts.TaskEditor.Command command) throws Exception {
         var actor = verifyOwner();
         var raw = send("/api/workspace/task-editor/" + (create ? "case/" : "") + id, command != null, command);
-        var result = gson.fromJson(raw, com.shale.data.dao.TaskEditor.Result.class);
+        var result = gson.fromJson(raw, com.shale.contracts.TaskEditor.Result.class);
         if (result == null || !create && result.taskId() != id
                 || result.editor() != null && (create && result.editor().caseId() != id
                 || result.editor().detail() != null && (result.editor().detail().shaleClientId() != actor.shaleClientId()

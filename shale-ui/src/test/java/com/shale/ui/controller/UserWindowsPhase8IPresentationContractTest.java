@@ -39,7 +39,7 @@ final class UserWindowsPhase8IPresentationContractTest {
     void migrationPreservesAuthoritativeIdentityTenantRolesAndSecurityBoundaries() throws Exception {
         String pane = production("java/com/shale/ui/controller/UserManagementPane.java");
 
-        assertTrue(pane.contains("new UserDao.UserUpdateRequest(row.id(), row.rowVer()"),
+        assertTrue(pane.contains("new UserRecords.UserUpdateRequest(row.id(), row.rowVer()"),
                 "Administrator edits must retain the stable User ID and RowVer.");
         assertTrue(pane.contains("RoleSemantics.ROLE_ADMIN"));
         assertTrue(pane.contains("RoleSemantics.ROLE_ATTORNEY"));
@@ -48,8 +48,8 @@ final class UserWindowsPhase8IPresentationContractTest {
         assertFalse(pane.contains("Default Organization"));
         assertFalse(pane.contains("MFA"));
         assertTrue(pane.contains("tenantId") && pane.contains("actorUserId"));
-        assertTrue(pane.contains("userDao.resetPassword(selected.id(), newPassword)"),
-                "Password mutation remains on its existing dedicated DAO path.");
+        assertTrue(pane.contains("remote.reset(new EmployeeWorkspace.Version(selected.id(),selected.rowVer()), newPassword)"),
+                "Password mutation uses the dedicated authenticated operation and version.");
     }
 
     @Test

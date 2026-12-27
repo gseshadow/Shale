@@ -1,6 +1,6 @@
 package com.shale.data.security.ai;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.*;
 import java.sql.*;

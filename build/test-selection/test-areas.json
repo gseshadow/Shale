@@ -2,6 +2,8 @@
   "schema_version": 3,
   "modules": [
     "shale-core",
+    "shale-contracts",
+    "shale-integration-tests",
     "shale-data",
     "shale-ui",
     "shale-desktop",

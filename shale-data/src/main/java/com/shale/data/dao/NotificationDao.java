@@ -1,6 +1,8 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.semantics.RoleSemantics;
 import com.shale.core.service.NotificationServicePort.NotificationRetrievalException;
 import com.shale.core.service.NotificationServicePort.RetrievalFailureKind;
@@ -16,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-public final class NotificationDao {
+public final class NotificationDao implements NotificationRecords {
 	private static final int ROLE_RESPONSIBLE_ATTORNEY = RoleSemantics.ROLE_RESPONSIBLE_ATTORNEY;
 
 	private final DbSessionProvider db;
@@ -615,32 +617,8 @@ public final class NotificationDao {
 		return new NotificationRetrievalException(authorization?RetrievalFailureKind.AUTHORIZATION:RetrievalFailureKind.TRANSIENT,error);
 	}
 
-	public record NotificationRow(
-			long id,
-			String category,
-			String severity,
-			String title,
-			String message,
-			String entityType,
-			Long entityId,
-			String actionType,
-			String actorDisplayName,
-			String entityTitle,
-			Long caseId,
-			String caseName,
-			String caseResponsibleAttorney,
-			String caseResponsibleAttorneyColor,
-			Boolean caseNonEngagementLetterSent,
-			String casePrimaryStatusName,
-			String casePrimaryStatusColor,
-			String casePracticeAreaColor,
-			boolean isRead,
-			Instant createdAt,
-			String eventKey) {
-	}
 
-	public record NotificationPageRow(List<NotificationRow> items,boolean hasMore,long nextScannedId) {
-		public NotificationPageRow(List<NotificationRow> items,boolean hasMore){this(items,hasMore,items.isEmpty()?0:items.get(items.size()-1).id());}
-	}
-	public record NotificationActivationRow(long notificationId,String entityType,long entityId,Long parentCaseId,String actionType) {}
+
+
+
 }

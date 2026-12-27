@@ -9,7 +9,7 @@ import java.util.*;
 
 import com.shale.core.dto.CaseTeamMemberRoleDto;
 import com.shale.core.dto.CaseTeamMembershipDto;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort.*;
 
 /** Owns atomic membership/role mutations. CaseUsers remains membership authority. */

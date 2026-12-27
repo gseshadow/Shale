@@ -1,13 +1,15 @@
 package com.shale.ui.controller;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import com.shale.core.validation.PhoneUnavailableReason;
 import com.shale.core.validation.FieldValidationException;
 import com.google.gson.Gson;
 import com.shale.core.platform.AppPaths;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseManagement;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseManagement;
+import com.shale.contracts.OrganizationRows;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.EnhancedTextArea;
 import com.shale.ui.component.PracticeAreaSelector;
@@ -75,7 +77,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.sql.SQLException;
+
 import java.util.stream.Collectors;
 
 public final class NewIntakeController {
@@ -178,8 +180,8 @@ public final class NewIntakeController {
         remote=java.util.Objects.requireNonNull(api);
         init(state,null,null,null,window,open,dates,api);
     }
-	private CaseDao caseDao;
-	private OrganizationDao organizationDao;
+	private CaseRecords caseDao;
+	private OrganizationRows organizationDao;
 	private UiRuntimeBridge runtimeBridge;
 	private Stage stage;
 	private Consumer<Integer> onCaseCreated;
@@ -202,8 +204,8 @@ public final class NewIntakeController {
 	private boolean caseNameManuallyOverridden;
 	private boolean updatingCaseNameProgrammatically;
 
-	private CaseDao.PracticeAreaRow selectedPracticeArea;
-	private CaseDao.StatusRow selectedStatus;
+	private CaseRecords.PracticeAreaRow selectedPracticeArea;
+	private CaseRecords.StatusRow selectedStatus;
 	private PracticeAreaCardFactory practiceAreaCardFactory;
 	private StatusCardFactory statusCardFactory;
 	private List<PartyAddWorkflowDialog.AddPartyDraft> pendingParties = new java.util.ArrayList<>();
@@ -215,15 +217,15 @@ public final class NewIntakeController {
 
 	public void init(
 			AppState appState,
-			CaseDao caseDao,
-			OrganizationDao organizationDao,
+			CaseRecords caseDao,
+			OrganizationRows organizationDao,
 			UiRuntimeBridge runtimeBridge,
 			Stage stage,
 			Consumer<Integer> onCaseCreated) {
 		init(appState, caseDao, organizationDao, runtimeBridge, stage, onCaseCreated, null, null);
 	}
 
-	public void init(AppState appState, CaseDao caseDao, OrganizationDao organizationDao,
+	public void init(AppState appState, CaseRecords caseDao, OrganizationRows organizationDao,
 			UiRuntimeBridge runtimeBridge, Stage stage, Consumer<Integer> onCaseCreated,
 			CaseServicePort caseService, FormConfigurationServicePort formConfigurationService) {
 		this.appState = appState;
@@ -530,7 +532,7 @@ public final class NewIntakeController {
 	private void initializePartyMetadata() {
 		try {
 			Map<Long, String> roleLabels = new LinkedHashMap<>();
-			for (CaseDao.PartyRoleRow role : (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles())) {
+			for (CaseRecords.PartyRoleRow role : (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles())) {
 				roleLabels.put(role.id(), toPartyRoleLabel(role.name(), role.id()));
 			}
 			this.partyRoleLabelsById = Map.copyOf(roleLabels);
@@ -551,10 +553,10 @@ public final class NewIntakeController {
 
 	private void onAddParty() {
 		try {
-			List<CaseDao.PartyRoleRow> partyRoles = (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles());
-			List<CaseDao.SelectableContactRow> contacts = (remote!=null ? remote.contacts() : caseDao.findSelectableContactsForTenant());
-			List<CaseDao.SelectableOrganizationRow> organizations = (remote!=null ? remote.organizations() : caseDao.findSelectableOrganizationsForTenant());
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes = remote!=null ? remote.defaults().types() : organizationDao == null ? List.of() : organizationDao.findOrganizationTypes();
+			List<CaseRecords.PartyRoleRow> partyRoles = (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles());
+			List<CaseRecords.SelectableContactRow> contacts = (remote!=null ? remote.contacts() : caseDao.findSelectableContactsForTenant());
+			List<CaseRecords.SelectableOrganizationRow> organizations = (remote!=null ? remote.organizations() : caseDao.findSelectableOrganizationsForTenant());
+			List<OrganizationRows.OrganizationTypeRow> organizationTypes = remote!=null ? remote.defaults().types() : organizationDao == null ? List.of() : organizationDao.findOrganizationTypes();
 			PartyAddWorkflowDialog.AddPartyDraft draft = PartyAddWorkflowDialog.show(
 					stage,
 					partyRoles,
@@ -575,9 +577,9 @@ public final class NewIntakeController {
 
 	private List<PartyAddWorkflowDialog.PartySideOption> loadPartySideOptions() {
 		try {
-			List<CaseDao.PartySideRow> sides = (remote!=null ? remote.defaults().sides() : caseDao.listPartySides());
+			List<CaseRecords.PartySideRow> sides = (remote!=null ? remote.defaults().sides() : caseDao.listPartySides());
 			List<PartyAddWorkflowDialog.PartySideOption> out = new java.util.ArrayList<>();
-			for (CaseDao.PartySideRow side : sides) {
+			for (CaseRecords.PartySideRow side : sides) {
 				if (side == null || side.systemKey() == null || side.systemKey().isBlank()) continue;
 				String key = side.systemKey().trim().toLowerCase();
 				String label = side.name() == null || side.name().isBlank() ? switch (key) {
@@ -734,22 +736,22 @@ public final class NewIntakeController {
 
 	private void onSelectPracticeArea() {
 		try {
-			List<CaseDao.PracticeAreaRow> areas = (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()));
+			List<CaseRecords.PracticeAreaRow> areas = (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()));
 			if (areas.isEmpty()) {
 				showValidation("No practice areas are available for this tenant.");
 				return;
 			}
 
-			Optional<CaseDao.PracticeAreaRow> picked = PracticeAreaSelector.showPicker(
+			Optional<CaseRecords.PracticeAreaRow> picked = PracticeAreaSelector.showPicker(
                     selectPracticeAreaButton.getScene().getWindow(), areas, selectedPracticeArea,
-                    CaseDao.PracticeAreaRow::id, CaseDao.PracticeAreaRow::name, CaseDao.PracticeAreaRow::color);
+                    CaseRecords.PracticeAreaRow::id, CaseRecords.PracticeAreaRow::name, CaseRecords.PracticeAreaRow::color);
             picked.ifPresent(this::applyPracticeAreaSelection);
 		} catch (RuntimeException ex) {
 			showValidation("Unable to load practice areas.");
 		}
 	}
 
-    void applyPracticeAreaSelection(CaseDao.PracticeAreaRow selected) {
+    void applyPracticeAreaSelection(CaseRecords.PracticeAreaRow selected) {
         selectedPracticeArea = selected;
         renderPracticeAreaMini(selected.id(), selected.name(), selected.color());
         hideValidation();
@@ -763,17 +765,17 @@ public final class NewIntakeController {
         }
     }
 
-    void selectStatusFromCandidates(List<CaseDao.StatusRow> statuses) {
+    void selectStatusFromCandidates(List<CaseRecords.StatusRow> statuses) {
         if (statuses.isEmpty()) {
             showValidation("No statuses are available for this tenant.");
             return;
         }
         CaseStatusSelector.showPicker(selectStatusButton.getScene().getWindow(), statuses, selectedStatus,
-                CaseDao.StatusRow::id, CaseDao.StatusRow::name, CaseDao.StatusRow::color)
+                CaseRecords.StatusRow::id, CaseRecords.StatusRow::name, CaseRecords.StatusRow::color)
                 .ifPresent(this::applyStatusSelection);
     }
 
-    void applyStatusSelection(CaseDao.StatusRow selected) {
+    void applyStatusSelection(CaseRecords.StatusRow selected) {
         selectedStatus = selected;
         renderStatusMini(selected.id(), selected.name(), selected.color());
         hideValidation();
@@ -790,11 +792,11 @@ public final class NewIntakeController {
         }
     }
 
-    void applyDefaultStatusIfAvailable(List<CaseDao.StatusRow> statuses) {
+    void applyDefaultStatusIfAvailable(List<CaseRecords.StatusRow> statuses) {
         if (selectedStatus != null) return;
-        Optional<CaseDao.StatusRow> defaultOpenStatus = statuses.stream()
+        Optional<CaseRecords.StatusRow> defaultOpenStatus = statuses.stream()
                 .filter(Objects::nonNull)
-                .filter(status -> !CaseDao.isTerminalStatus(status))
+                .filter(status -> !CaseRecords.isTerminalStatus(status))
                 .findFirst();
         if (defaultOpenStatus.isPresent()) {
             selectedStatus = defaultOpenStatus.get();
@@ -905,10 +907,10 @@ public final class NewIntakeController {
 	}
 
 	private void startPrimaryIntakeSave(int tenantId) {
-		CaseDao.NewIntakeCreateRequest request = buildCreateRequest();
+		CaseRecords.NewIntakeCreateRequest request = buildCreateRequest();
 		intakeSaveExecutor.submit(() -> {
 			try {
-				List<CaseDao.IntakeDuplicateCase> duplicates=(remote!=null ? remote.duplicates(request.caseName()) : caseDao.findIntakeDuplicateCases(tenantId,request.caseName()));
+				List<CaseRecords.IntakeDuplicateCase> duplicates=(remote!=null ? remote.duplicates(request.caseName()) : caseDao.findIntakeDuplicateCases(tenantId,request.caseName()));
 				Platform.runLater(() -> resolveDuplicateAndSave(tenantId,request,duplicates));
 			} catch (RuntimeException ex) {
 				logCreateFailure(tenantId, ex);
@@ -917,11 +919,11 @@ public final class NewIntakeController {
 		});
 	}
 
-	private void resolveDuplicateAndSave(int tenantId, CaseDao.NewIntakeCreateRequest request,
-			List<CaseDao.IntakeDuplicateCase> duplicates) {
+	private void resolveDuplicateAndSave(int tenantId, CaseRecords.NewIntakeCreateRequest request,
+			List<CaseRecords.IntakeDuplicateCase> duplicates) {
 		if (duplicates == null || duplicates.isEmpty()) { submitIntakeMutation(tenantId,request,null); return; }
 		List<AppDialogs.DialogAction<DuplicateChoice>> actions=new ArrayList<>();
-		for(CaseDao.IntakeDuplicateCase duplicate:duplicates) actions.add(AppDialogs.DialogAction.of(
+		for(CaseRecords.IntakeDuplicateCase duplicate:duplicates) actions.add(AppDialogs.DialogAction.of(
 				mergeActionLabel(duplicate,duplicates.size()),new DuplicateChoice(true,duplicate.caseId()),
 				AppDialogs.DialogActionKind.PRIMARY,false,false));
 		actions.add(AppDialogs.DialogAction.of("Create Separate Case",new DuplicateChoice(false,0),AppDialogs.DialogActionKind.SECONDARY,false,false));
@@ -933,22 +935,22 @@ public final class NewIntakeController {
 		DuplicateChoice selected=choice.get(); submitIntakeMutation(tenantId,request,selected.merge()?selected.caseId():null);
 	}
 
-	private void submitIntakeMutation(int tenantId,CaseDao.NewIntakeCreateRequest request,Long mergeCaseId){
+	private void submitIntakeMutation(int tenantId,CaseRecords.NewIntakeCreateRequest request,Long mergeCaseId){
 		intakeSaveExecutor.submit(()->{try{if(remote!=null) {
                 long saved=remote.submit(new CaseManagement.Submit(mergeCaseId,request));
                 Platform.runLater(() -> { if(stage.isShowing()) finishIntake(saved,mergeCaseId!=null); });
                 return;
             }
-            CaseDao.NewIntakeCreateResult result=mergeCaseId==null?caseDao.createIntake(request):caseDao.mergeIntake(mergeCaseId,request);
+            CaseRecords.NewIntakeCreateResult result=mergeCaseId==null?caseDao.createIntake(request):caseDao.mergeIntake(mergeCaseId,request);
 			Platform.runLater(()->handleCreateSuccess(tenantId,result,mergeCaseId!=null));}catch(RuntimeException ex){logCreateFailure(tenantId,ex);Platform.runLater(()->handleCreateFailure(ex));}});
 	}
 
 	record DuplicateChoice(boolean merge,long caseId) { }
-	static String mergeActionLabel(CaseDao.IntakeDuplicateCase duplicate,int count){return count==1?"Merge Into Existing Case":"Merge Into Case "+caseReference(duplicate);}
-	static String duplicateDescription(CaseDao.IntakeDuplicateCase d){return String.join(" · ",List.of(
+	static String mergeActionLabel(CaseRecords.IntakeDuplicateCase duplicate,int count){return count==1?"Merge Into Existing Case":"Merge Into Case "+caseReference(duplicate);}
+	static String duplicateDescription(CaseRecords.IntakeDuplicateCase d){return String.join(" · ",List.of(
 			nonblank(d.caseName(),"Unnamed Case"),caseReference(d),"Status: "+nonblank(d.status(),"Unknown"),
 			"Client: "+nonblank(d.clientName(),"Not shown"),"Intake: "+(d.intakeDate()==null?"Not recorded":d.intakeDate().toString())));}
-	private static String caseReference(CaseDao.IntakeDuplicateCase d){return nonblank(d.caseNumber(),"Case ID "+d.caseId());}
+	private static String caseReference(CaseRecords.IntakeDuplicateCase d){return nonblank(d.caseNumber(),"Case ID "+d.caseId());}
 	private static String nonblank(String value,String fallback){return value==null||value.isBlank()?fallback:value.trim();}
 
 	private RuntimeException normalizePreflightException(Throwable throwable) {
@@ -978,7 +980,7 @@ public final class NewIntakeController {
 		offerCreateFailureActions(message);
 	}
 
-	private CaseDao.NewIntakeCreateRequest buildCreateRequest() {
+	private CaseRecords.NewIntakeCreateRequest buildCreateRequest() {
 		FormConfigurationDto configuration = loadedDatesConfiguration;
 		long configurationId = configuration == null ? 0 : configuration.id();
 		byte[] configurationRowVer = configuration == null ? null : configuration.rowVer();
@@ -986,7 +988,7 @@ public final class NewIntakeController {
 				: configuredDateInputs.values().stream()
 						.filter(input -> input.caseDateTypeId() == intakeCaseDateTypeId.intValue())
 						.findFirst().orElse(null);
-		return new CaseDao.NewIntakeCreateRequest(
+		return new CaseRecords.NewIntakeCreateRequest(
 				requireClientId(),
 				safeTrim(caseNameField.getText()),
 				intakeInput == null ? null : intakeInput.value(),
@@ -1015,7 +1017,7 @@ public final class NewIntakeController {
 				safeTrim(callerPhoneField.getText()),
 				safeTrim(callerAddressField.getText()),
 				safeTrim(callerEmailField.getText()),
-				pendingParties.stream().map(party -> new CaseDao.NewIntakePendingParty(
+				pendingParties.stream().map(party -> new CaseRecords.NewIntakePendingParty(
 						party.entityType(),
 						party.entityId(),
 						party.partyRoleId(),
@@ -1030,7 +1032,7 @@ public final class NewIntakeController {
 				appState == null ? null : appState.getUserId(),
 				configurationId,
 				configurationRowVer == null ? null : configurationRowVer.clone(),
-				configuredDateInputs.values().stream().map(input -> new CaseDao.ConfiguredDateValue(
+				configuredDateInputs.values().stream().map(input -> new CaseRecords.ConfiguredDateValue(
 						input.fieldKey(), input.caseDateTypeId(), input.required(), input.value())).toList(),
                 clientPhoneUnavailableCheckBox.isSelected()?clientPhoneUnavailableReasonBox.getValue():null,
                 callerPhoneUnavailableCheckBox.isSelected()?callerPhoneUnavailableReasonBox.getValue():null,
@@ -1038,9 +1040,9 @@ public final class NewIntakeController {
 		);
 	}
 
-	private void handleCreateSuccess(int tenantId, CaseDao.NewIntakeCreateResult result) { handleCreateSuccess(tenantId,result,false); }
+	private void handleCreateSuccess(int tenantId, CaseRecords.NewIntakeCreateResult result) { handleCreateSuccess(tenantId,result,false); }
 
-	private void handleCreateSuccess(int tenantId, CaseDao.NewIntakeCreateResult result, boolean merged) {
+	private void handleCreateSuccess(int tenantId, CaseRecords.NewIntakeCreateResult result, boolean merged) {
 		successfulCompletion = true;
 		deleteLocalDraftIfPresent();
 		System.out.println("[NewIntakeController] create succeeded tenant=" + tenantId + " caseId=" + result.caseId());
@@ -1065,7 +1067,7 @@ public final class NewIntakeController {
 
 	private void handleCreateFailure(RuntimeException ex) {
 		knownOnlineState = isConnectivityFailure(ex) ? Boolean.FALSE : knownOnlineState;
-		boolean configurationFailure = ex instanceof CaseDao.IntakeConfigurationException;
+		boolean configurationFailure = ex instanceof CaseRecords.IntakeConfigurationException;
 		if (configurationFailure) datesReloadRequired = true;
 		String message = isConnectivityFailure(ex)
 				? (remote!=null ? "Intake save could not be confirmed. Retry the same intake after reconnecting."
@@ -1263,7 +1265,7 @@ public final class NewIntakeController {
 			return;
 		}
 		try {
-			for (CaseDao.PracticeAreaRow row : (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()))) {
+			for (CaseRecords.PracticeAreaRow row : (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()))) {
 				if (row != null && row.id() == practiceAreaId) {
 					selectedPracticeArea = row;
 					break;
@@ -1286,7 +1288,7 @@ public final class NewIntakeController {
 			return;
 		}
 		try {
-			for (CaseDao.StatusRow row : (remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(requireClientId()))) {
+			for (CaseRecords.StatusRow row : (remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(requireClientId()))) {
 				if (row != null && row.id() == statusId) {
 					selectedStatus = row;
 					break;
@@ -1318,13 +1320,8 @@ public final class NewIntakeController {
 	private boolean isConnectivityFailure(Throwable throwable) {
 		Throwable current = throwable;
 		while (current != null) {
-			if (current instanceof SQLException sqlEx) {
-				String state = sqlEx.getSQLState();
-				if (state != null && (state.startsWith("08") || state.equals("HYT00") || state.equals("HYT01"))) return true;
-			}
-			String name = current.getClass().getName().toLowerCase();
 			String msg = String.valueOf(current.getMessage()).toLowerCase();
-			if (name.contains("sqlserverexception") && (msg.contains("connection") || msg.contains("network") || msg.contains("socket") || msg.contains("timeout"))) return true;
+
 			if (msg.contains("connection") || msg.contains("network") || msg.contains("socket") || msg.contains("timed out") || msg.contains("timeout")) return true;
 			current = current.getCause();
 		}
@@ -2097,7 +2094,7 @@ public final class NewIntakeController {
 	}
 
 	private record PracticeAreaValidationResult(
-			List<CaseDao.PracticeAreaRow> practiceAreas,
+			List<CaseRecords.PracticeAreaRow> practiceAreas,
 			boolean unverifiedDueToConnectivity) {
 	}
 

@@ -224,7 +224,7 @@ class OAuthFailureDiagnosticsTest {
         return store(runtime.scoped("browser", new AiOAuthExchangeStore.Owner(7, 71)));
     }
 
-    private static AiCimdOAuthStore store(com.shale.core.runtime.DbSessionProvider db) {
+    private static AiCimdOAuthStore store(com.shale.data.runtime.DbSessionProvider db) {
         return new AiCimdOAuthStore(db, "https://shale.example/oauth/mcp", "https://shale.example/mcp",
                 AiExternalContract.UNTIL_REVOKED_V1);
     }

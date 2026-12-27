@@ -1,5 +1,7 @@
 package com.shale.data.dao;
 
+import com.shale.contracts.SuggestionBounds;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Files;

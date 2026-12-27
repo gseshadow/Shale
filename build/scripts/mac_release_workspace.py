@@ -14,6 +14,8 @@ GENERATED_POMS = (
     "pom.xml",
     "shale-core/pom.xml",
     "shale-data/pom.xml",
+    "shale-contracts/pom.xml",
+    "shale-integration-tests/pom.xml",
     "shale-desktop/pom.xml",
     "shale-server/pom.xml",
     "shale-ui/pom.xml",

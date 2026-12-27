@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -97,9 +99,9 @@ final class SettingsControllerLifecycleTest {
         assertFalse(fxml.contains("fx:id=\"userAdministrationSection\""));
         assertTrue(source.contains("\"Add User\""));
         assertTrue(source.contains("tenantId") && source.contains("actorUserId"));
-        assertTrue(containsCode(addHandler, "userDao.createUser(request)"));
-        assertTrue(containsCode(addDialog, "new UserDao.UserCreateRequest("));
-        assertTrue(Arrays.stream(com.shale.data.dao.UserDao.UserCreateRequest.class.getRecordComponents())
+        assertTrue(containsCode(addHandler, "remote.create(request)"));
+        assertTrue(containsCode(addDialog, "new UserRecords.UserCreateRequest("));
+        assertTrue(Arrays.stream(com.shale.contracts.UserRecords.UserCreateRequest.class.getRecordComponents())
                 .noneMatch(component -> component.getName().equalsIgnoreCase("shaleClientId")),
                 "The request type itself must make a client-controlled tenant ID impossible.");
         assertTrue(!containsCode(addDialog, "ShaleClientId"),
@@ -162,12 +164,12 @@ final class SettingsControllerLifecycleTest {
     void tenantSessionAdministrationIsLazyAndAdminGuarded() throws Exception {
         String source = Files.readString(Path.of("src/main/java/com/shale/ui/controller/SettingsController.java"));
         String fxml = Files.readString(Path.of("src/main/resources/fxml/settings.fxml"));
-        String handler = methodSource(source, "onManageAdminSessions");
+        String handler = methodSource(source, "openWorkspaceSessions");
         assertTrue(fxml.contains("fx:id=\"adminSessionsRow\" title=\"Sessions\""));
-        assertTrue(containsCode(source, "bind(adminSessionsRow, this::onManageAdminSessions)"));
+        assertTrue(containsCode(source, "bind(adminSessionsRow, this::openWorkspaceSessions)"));
         assertTrue(containsCode(source, "setVisibleManaged(adminSessionsRow, hasAdminContext() && runtimeBridge != null)"));
-        assertTrue(containsCode(handler, "if (!hasAdminContext() || runtimeBridge == null || userDao == null) return;"));
-        assertTrue(containsCode(handler, "new AdminSessionsLauncher("));
+        assertTrue(containsCode(handler, "if (!hasAdminContext() || runtimeBridge == null || disposed || sessionsPane != null) return;"));
+        assertTrue(containsCode(handler, "new AdminSessionsPane("));
         assertFalse(methodSource(source, "initialize").contains("AdminSessionsPane"),
                 "Opening Settings must not construct or load the sensitive admin session view.");
     }

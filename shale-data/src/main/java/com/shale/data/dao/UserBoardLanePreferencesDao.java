@@ -1,6 +1,8 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -11,7 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
-public final class UserBoardLanePreferencesDao {
+public final class UserBoardLanePreferencesDao implements UserBoardLanePreferencesRecords {
 	private final DbSessionProvider db;
 
 	public UserBoardLanePreferencesDao(DbSessionProvider db) {

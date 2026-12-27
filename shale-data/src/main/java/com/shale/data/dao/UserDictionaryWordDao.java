@@ -1,6 +1,6 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.UserDictionaryServicePort.UserDictionaryWord;
 import com.shale.core.util.DictionaryWordNormalizer;
 

@@ -87,6 +87,7 @@ FormConfigurationServiceAdapter,shale-data/src/main/java/com/shale/data/service/
 FormConfigurationServicePort,shale-core/src/main/java/com/shale/core/service/FormConfigurationServicePort.java
 InstallService,shale-updater/src/main/java/com/shale/updater/InstallService.java
 IntegrationCaseReadService,shale-data/src/main/java/com/shale/data/security/ai/IntegrationCaseReadService.java
+JdbcCaseServicePort,shale-data/src/main/java/com/shale/data/service/JdbcCaseServicePort.java
 LinkTypeDto,shale-core/src/main/java/com/shale/core/dto/LinkTypeDto.java
 LoginErrorResponse,shale-server/src/main/java/com/shale/server/dto/LoginErrorResponse.java
 LoginRequest,shale-server/src/main/java/com/shale/server/dto/LoginRequest.java
@@ -101,6 +102,7 @@ MaterialRequestCardFactory,shale-ui/src/main/java/com/shale/ui/component/factory
 MaterialRequestDao,shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java
 MaterialRequestDetailDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestDetailDto.java
 MaterialRequestFollowUpDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestFollowUpDto.java
+MaterialRequestRecords,shale-contracts/src/main/java/com/shale/contracts/MaterialRequestRecords.java
 MaterialRequestServiceAdapter,shale-data/src/main/java/com/shale/data/service/adapter/MaterialRequestServiceAdapter.java
 MaterialRequestServicePort,shale-core/src/main/java/com/shale/core/service/MaterialRequestServicePort.java
 MaterialRequestStatusHistoryDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestStatusHistoryDto.java

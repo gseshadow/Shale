@@ -1,8 +1,8 @@
 package com.shale.server.controller;
 
-import com.shale.data.dao.AuditLogDao.AuditLogEntryRow;
-import com.shale.data.dao.Reporting;
-import com.shale.data.dao.Reporting.*;
+import com.shale.contracts.AuditLogRecords.AuditLogEntryRow;
+import com.shale.contracts.Reporting;
+import com.shale.contracts.Reporting.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

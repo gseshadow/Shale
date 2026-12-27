@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import static com.shale.ui.testutil.JavaFxTestSupport.runAndWait;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -7,7 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javafx.application.Platform;
 import org.junit.jupiter.api.Test;
 
-import com.shale.data.dao.UserDao;
+import com.shale.contracts.UserRecords;
 import com.shale.ui.component.CommittedChangeTracker;
 
 class FirmWideRoleDefinitionRefreshTest {
@@ -16,9 +18,9 @@ class FirmWideRoleDefinitionRefreshTest {
     @Test void reopeningPanesLoadsOncePerMatchingTenantAndNeverAfterClose() {
         runAndWait(() -> {
             AtomicInteger loads = new AtomicInteger();
-            UserDao dao = new UserDao(() -> { throw new AssertionError("No SQL expected"); });
+            UserRecords dao = NoAccess.port(UserRecords.class);
             for (int i = 0; i < 3; i++) {
-                var pane = new UserManagementPane(dao, task -> loads.incrementAndGet(),
+                var pane = new UserManagementPane(NoAccess.employees(), task -> loads.incrementAndGet(),
                         new CommittedChangeTracker(), TENANT, 11);
                 try {
                     FirmWideRoleDefinitionRefresh.publish(TENANT + 1);

@@ -1,4 +1,6 @@
 package com.shale.ui.util;
+
+import com.shale.contracts.*;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
@@ -17,8 +19,8 @@ class ContactExternalActionsTest {
   assertThrows(IllegalArgumentException.class,()->ContactExternalActions.telephone("not a number",null));
  }
  @Test void validLocalSubscriberCannotConstructAmbiguousInternationalUri(){
-  assertTrue(com.shale.data.validation.ContactValues.INSTANCE.usablePhone("555-0123","001"));
-  assertFalse(com.shale.data.validation.ContactValues.INSTANCE.dialablePhone("555-0123","001"));
+  assertTrue(com.shale.contracts.ContactValues.INSTANCE.usablePhone("555-0123","001"));
+  assertFalse(com.shale.contracts.ContactValues.INSTANCE.dialablePhone("555-0123","001"));
   var failure=assertThrows(IllegalArgumentException.class,()->ContactExternalActions.telephone("555-0123","001"));
   assertEquals("Add an area code before calling a US local number.",failure.getMessage());
  }

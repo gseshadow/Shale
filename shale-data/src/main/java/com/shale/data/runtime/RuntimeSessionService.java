@@ -65,7 +65,7 @@ public final class RuntimeSessionService {
 
 		long started = com.shale.core.util.PerformanceLogging.start();
 		Connection c = runtimeDs.getConnection();
-		com.shale.data.dao.SearchPerformance.log(LOG, "connection_acquisition", 0, "runtime", 0,
+		com.shale.contracts.SearchPerformance.log(LOG, "connection_acquisition", 0, "runtime", 0,
 				com.shale.core.util.PerformanceLogging.elapsedMs(started));
 		started = com.shale.core.util.PerformanceLogging.start();
 		try {
@@ -81,7 +81,7 @@ public final class RuntimeSessionService {
 				ps.setInt(1, userId);
 				ps.execute();
 			}
-			com.shale.data.dao.SearchPerformance.log(LOG, "session_context_setup", 0, "runtime", 0,
+			com.shale.contracts.SearchPerformance.log(LOG, "session_context_setup", 0, "runtime", 0,
 					com.shale.core.util.PerformanceLogging.elapsedMs(started));
 			return c;
 		} catch (SQLException | RuntimeException ex) {

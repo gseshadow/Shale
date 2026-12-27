@@ -1,6 +1,8 @@
 package com.shale.ui.controller;
 
-import com.shale.data.dao.RolePermission;
+import com.shale.contracts.*;
+
+import com.shale.contracts.RolePermission;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

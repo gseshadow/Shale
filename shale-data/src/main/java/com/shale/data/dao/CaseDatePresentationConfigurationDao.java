@@ -2,7 +2,7 @@ package com.shale.data.dao;
 
 import com.shale.core.dto.*;
 import com.shale.core.model.CaseDatePresentationPurpose;
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.CaseServicePort.ReplaceCaseDatePresentationConfigurationCommand;
 import java.sql.*;
 import java.util.*;

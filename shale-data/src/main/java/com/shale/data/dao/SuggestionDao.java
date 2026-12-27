@@ -1,6 +1,8 @@
 package com.shale.data.dao;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.contracts.*;
+
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.util.PerformanceLogging;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -16,13 +18,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** A single runtime connection and one bounded batch; no cards, dates, directory points or child loads. */
-public final class SuggestionDao {
+public final class SuggestionDao implements SuggestionRecords {
     private static final Logger LOG = LoggerFactory.getLogger(SuggestionDao.class);
-    public enum Category { CASE, CONTACT, ORGANIZATION, USER, TASK, CALENDAR_EVENT, DELETED_CASE }
-    public record Row(Category category, long id, String name, String detail, int rank) { }
-    public record Result(List<Row> rows, boolean failed) {
-        public Result { rows = List.copyOf(rows); }
-    }
+
+
+
     private final DbSessionProvider db;
 
     public SuggestionDao(DbSessionProvider db) { this.db = Objects.requireNonNull(db); }

@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
@@ -23,11 +25,11 @@ import java.util.function.Consumer;
 
 import com.shale.core.dto.TaskPriorityOptionDto;
 import com.shale.ui.services.LiveUpdateEvents;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseManagement;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.CaseSummaryDao.CaseGridRow;
-import com.shale.data.dao.CaseDao.CaseSort;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseManagement;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.CaseSummaryRecords.CaseGridRow;
+import com.shale.contracts.CaseRecords.CaseSort;
 import com.shale.ui.component.factory.CaseCardFactory;
 import com.shale.ui.component.TransientPopupSupport;
 import com.shale.ui.component.factory.CaseCardFactory.CaseCardModel;
@@ -143,8 +145,8 @@ public final class CasesController {
         unsubscribeLiveCaseUpdates();
         dbExec.shutdownNow();
     }
-	private CaseDao caseDao;
-	private CaseSummaryDao caseSummaryDao;
+	private CaseRecords caseDao;
+	private CaseSummaryRecords caseSummaryDao;
 	private CaseTaskService caseTaskService;
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
@@ -193,8 +195,8 @@ public final class CasesController {
 
 	public void init(AppState appState,
 			UiRuntimeBridge runtimeBridge,
-			CaseDao caseDao,
-			CaseSummaryDao caseSummaryDao,
+			CaseRecords caseDao,
+			CaseSummaryRecords caseSummaryDao,
 			CaseTaskService caseTaskService, CaseExportService caseExportService,
 			Consumer<Integer> onOpenCase) {
 		System.out.println("CasesController.init()");
@@ -892,7 +894,7 @@ public final class CasesController {
 		final int generationAtSubmit = loadGeneration;
 		final String queryAtSubmit = normalizedSearchQuery();
 		final Set<Integer> statusesAtSubmit = new LinkedHashSet<>(selectedStatusIds);
-		final CaseSummaryDao.GridStatusMode statusModeAtSubmit = statusMode(statusesAtSubmit, statusFilterOptions);
+		final CaseSummaryRecords.GridStatusMode statusModeAtSubmit = statusMode(statusesAtSubmit, statusFilterOptions);
 		final Long knownTotalAtSubmit = knownResultsTotal(queryAtSubmit, statusesAtSubmit);
 		final boolean gridAtSubmit = isGridViewActive();
 		final CaseSort sortAtSubmit = selectedSort();
@@ -1110,31 +1112,31 @@ public final class CasesController {
 		return tenant;
 	}
 
-	private static CaseSummaryDao.GridOrder gridOrder(CaseSort sort) {
+	private static CaseSummaryRecords.GridOrder gridOrder(CaseSort sort) {
 		return switch (sort) {
-			case INTAKE_NEWEST -> CaseSummaryDao.GridOrder.INTAKE_NEWEST;
-			case INTAKE_OLDEST -> CaseSummaryDao.GridOrder.INTAKE_OLDEST;
-			case STATUTE_SOONEST -> CaseSummaryDao.GridOrder.STATUTE_SOONEST;
-			case STATUTE_LATEST -> CaseSummaryDao.GridOrder.STATUTE_LATEST;
-			case CASE_NAME_ASC -> CaseSummaryDao.GridOrder.CASE_NAME_ASC;
-			case CASE_NAME_DESC -> CaseSummaryDao.GridOrder.CASE_NAME_DESC;
-			case RESPONSIBLE_ATTORNEY_ASC -> CaseSummaryDao.GridOrder.RESPONSIBLE_ATTORNEY_ASC;
-			case RESPONSIBLE_ATTORNEY_DESC -> CaseSummaryDao.GridOrder.RESPONSIBLE_ATTORNEY_DESC;
-			case CASE_STATUS_ASC -> CaseSummaryDao.GridOrder.CASE_STATUS_ASC;
-			case CASE_STATUS_DESC -> CaseSummaryDao.GridOrder.CASE_STATUS_DESC;
+			case INTAKE_NEWEST -> CaseSummaryRecords.GridOrder.INTAKE_NEWEST;
+			case INTAKE_OLDEST -> CaseSummaryRecords.GridOrder.INTAKE_OLDEST;
+			case STATUTE_SOONEST -> CaseSummaryRecords.GridOrder.STATUTE_SOONEST;
+			case STATUTE_LATEST -> CaseSummaryRecords.GridOrder.STATUTE_LATEST;
+			case CASE_NAME_ASC -> CaseSummaryRecords.GridOrder.CASE_NAME_ASC;
+			case CASE_NAME_DESC -> CaseSummaryRecords.GridOrder.CASE_NAME_DESC;
+			case RESPONSIBLE_ATTORNEY_ASC -> CaseSummaryRecords.GridOrder.RESPONSIBLE_ATTORNEY_ASC;
+			case RESPONSIBLE_ATTORNEY_DESC -> CaseSummaryRecords.GridOrder.RESPONSIBLE_ATTORNEY_DESC;
+			case CASE_STATUS_ASC -> CaseSummaryRecords.GridOrder.CASE_STATUS_ASC;
+			case CASE_STATUS_DESC -> CaseSummaryRecords.GridOrder.CASE_STATUS_DESC;
 			default -> throw new IllegalArgumentException("Unsupported Cases grid sort: " + sort);
 		};
 	}
 
-	static CaseSummaryDao.GridStatusMode statusMode(Set<Integer> selected,
+	static CaseSummaryRecords.GridStatusMode statusMode(Set<Integer> selected,
 			List<CaseListUiSupport.StatusFilterOption> available) {
 		Set<Integer> chosen = selected == null ? Set.of() : selected;
-		if (chosen.isEmpty()) return CaseSummaryDao.GridStatusMode.NO_STATUS;
+		if (chosen.isEmpty()) return CaseSummaryRecords.GridStatusMode.NO_STATUS;
 		Set<Integer> all = available == null ? Set.of() : available.stream().filter(Objects::nonNull)
 				.map(CaseListUiSupport.StatusFilterOption::id).collect(java.util.stream.Collectors.toSet());
 		if (!all.isEmpty() && chosen.size() == all.size() && chosen.containsAll(all))
-			return CaseSummaryDao.GridStatusMode.UNRESTRICTED;
-		return CaseSummaryDao.GridStatusMode.SELECTED;
+			return CaseSummaryRecords.GridStatusMode.UNRESTRICTED;
+		return CaseSummaryRecords.GridStatusMode.SELECTED;
 	}
 
 	private void initializeStatusFilter() {
@@ -1154,7 +1156,7 @@ public final class CasesController {
 		dbExec.submit(() -> {
 			long daoStartNanos = PerfLog.start();
 			PerfLog.log("DAO", "start", "method=listStatusesForTenant page=cases_list organizationId=" + tenantId);
-			List<CaseDao.StatusRow> statuses = remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(tenantId);
+			List<CaseRecords.StatusRow> statuses = remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(tenantId);
 			PerfLog.logDone("DAO", "method=listStatusesForTenant page=cases_list organizationId=" + tenantId + " rows=" + (statuses == null ? 0 : statuses.size()), daoStartNanos);
 			List<CaseListUiSupport.StatusFilterOption> options = statuses == null
 					? List.of()
@@ -1163,7 +1165,7 @@ public final class CasesController {
 							.map(status -> new CaseListUiSupport.StatusFilterOption(
 									status.id(),
 									safe(status.name()).isBlank() ? ("Status #" + status.id()) : safe(status.name()),
-									CaseDao.isTerminalStatus(status)))
+									CaseRecords.isTerminalStatus(status)))
 							.toList();
 
 			Platform.runLater(() -> {

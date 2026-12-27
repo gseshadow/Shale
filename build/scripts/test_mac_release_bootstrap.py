@@ -69,7 +69,7 @@ class MacReleaseBootstrapTest(unittest.TestCase):
         run(self.repo, "git", "config", "user.email", "test@example.com")
         run(self.repo, "git", "config", "user.name", "Test")
         run(self.repo, "git", "remote", "add", "origin", str(self.remote))
-        for pom in ("pom.xml", "shale-core/pom.xml", "shale-data/pom.xml",
+        for pom in ("pom.xml", "shale-core/pom.xml", "shale-data/pom.xml", "shale-contracts/pom.xml", "shale-integration-tests/pom.xml",
                     "shale-ui/pom.xml", "shale-desktop/pom.xml",
                     "shale-updater/pom.xml", "shale-server/pom.xml"):
             path = self.repo / pom
@@ -128,7 +128,7 @@ class MacReleaseBootstrapTest(unittest.TestCase):
 
     def test_requested_script_overrides_stale_checkout_and_repairs_generated_poms(self):
         self.assertFalse((self.repo / "build/scripts/mac_release_workspace.py").exists())
-        for pom in ("pom.xml", "shale-core/pom.xml", "shale-data/pom.xml",
+        for pom in ("pom.xml", "shale-core/pom.xml", "shale-data/pom.xml", "shale-contracts/pom.xml", "shale-integration-tests/pom.xml",
                     "shale-ui/pom.xml", "shale-desktop/pom.xml",
                     "shale-updater/pom.xml", "shale-server/pom.xml"):
             (self.repo / pom).write_text("release-generated\n", encoding="utf-8")

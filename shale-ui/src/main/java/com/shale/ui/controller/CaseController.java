@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.component.richtext.NarrativeMarkdownCodec;
 import com.shale.ui.controller.support.CaseUpdatesWorkspaceController;
 import com.shale.core.dto.CaseUpdateQuery;
@@ -77,14 +79,14 @@ import com.shale.core.model.CompatibilityCaseDateEditor;
 import com.shale.core.model.CompatibilityCaseDateState;
 import com.shale.core.model.MigratedCaseDateKey;
 import com.shale.core.semantics.RoleSemantics;
-import com.shale.data.dao.CalendarEventDao;
-import com.shale.data.dao.CalendarEventTypeDao;
-import com.shale.data.dao.CalendarFeedDao;
-import com.shale.data.dao.CaseDao;
-import com.shale.data.dao.CaseProfile;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.OrganizationDao;
+import com.shale.contracts.CalendarEventRecords;
+import com.shale.contracts.CalendarEventTypeRecords;
+import com.shale.contracts.CalendarFeedRecords;
+import com.shale.contracts.CaseRecords;
+import com.shale.contracts.CaseProfile;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.OrganizationRows;
 import com.shale.ui.component.ContactCard;
 import com.shale.ui.component.CaseDateConfirmationView;
 import com.shale.ui.component.CaseOverviewDateRow;
@@ -722,7 +724,7 @@ public class CaseController {
 	private Consumer<Long> onOpenTask;
 
 	private CalendarService calendarService;
-	private CalendarFeedDao calendarFeedDao;
+	private CalendarFeedRecords calendarFeedDao;
 	private CaseServicePort caseService;
 	private MaterialRequestServicePort materialRequestService;
 	private final CaseMaterialRequestsTabController caseMaterialRequestsTabController = new CaseMaterialRequestsTabController();
@@ -765,11 +767,11 @@ public class CaseController {
 	private OrganizationCardFactory organizationCardFactory;
 	private Consumer<Integer> onOpenOrganization;
 
-	private CaseDao caseDao;
+	private CaseRecords caseDao;
 	private CaseDetailService caseDetailService;
 	private CaseTaskService caseTaskService;
-	private OrganizationDao organizationDao;
-	private ContactDao contactDao;
+	private OrganizationRows organizationDao;
+	private ContactRecords contactDao;
 	private AppState appState;
 	private UiRuntimeBridge runtimeBridge;
 	private CaseDocumentService caseDocumentService;
@@ -831,13 +833,13 @@ public class CaseController {
 	private String draftPrimaryOpposingCounselName;
 
 	// Team drafts
-	private List<CaseDao.TeamAssignmentRow> draftTeamAssignments;
+	private List<CaseRecords.TeamAssignmentRow> draftTeamAssignments;
 
 	private LocalDate draftIncidentDate;
 	private LocalDate draftSolDate;
-	private java.util.Map<Integer, CaseDao.UserRow> tenantUserById; // used to render team from draft
+	private java.util.Map<Integer, CaseRecords.UserRow> tenantUserById; // used to render team from draft
 	private List<CasePartyDto> caseParties = List.of();
-	private Map<Integer, OrganizationDao.OrganizationCardPresentation> casePartyOrganizationPresentations = Map.of();
+	private Map<Integer, OrganizationRows.OrganizationCardPresentation> casePartyOrganizationPresentations = Map.of();
 	private int casePartiesLoadGeneration;
 	private boolean partiesLoadedOnce = false;
 	private List<CaseTaskListItemDto> caseTasks = List.of();
@@ -880,8 +882,8 @@ public class CaseController {
 	private CaseDetailsDraft detailsLocalViewOverride;
 	private long pageLoadStartNanos;
 
-	private static final Map<Integer, List<CaseDao.StatusRow>> statusesByTenantCache = new ConcurrentHashMap<>();
-	private static final Map<Integer, List<CaseDao.PracticeAreaRow>> practiceAreasByTenantCache = new ConcurrentHashMap<>();
+	private static final Map<Integer, List<CaseRecords.StatusRow>> statusesByTenantCache = new ConcurrentHashMap<>();
+	private static final Map<Integer, List<CaseRecords.PracticeAreaRow>> practiceAreasByTenantCache = new ConcurrentHashMap<>();
 
 	private record PartySideOption(String label, String value) {
 	}
@@ -907,8 +909,8 @@ public class CaseController {
         void unavailable(String feature);
     }
 
-    private com.shale.data.dao.ParticipantView.Remote participantRemote;
-    private com.shale.data.dao.CaseActivity.Remote activityRemote;
+    private com.shale.contracts.ParticipantView.Remote participantRemote;
+    private com.shale.contracts.CaseActivity.Remote activityRemote;
     private CaseServicePort remoteUpdates;
     private int timelineGeneration;
     private boolean refreshActivity;
@@ -920,7 +922,7 @@ public class CaseController {
         if(isSectionActive("Calendar")) loadCaseCalendarAsync();
     }
 
-    public void attachCalendar(com.shale.data.dao.CalendarWorkspace workspace) {
+    public void attachCalendar(com.shale.contracts.CalendarWorkspace workspace) {
         calendarService=new CalendarService(workspace);
         caseService=workspace.dates();
         this.linkTypeManagementLauncher = caseService == null ? null : new LinkTypeManagementLauncher(caseService, caseDateExecutor,
@@ -937,7 +939,7 @@ public class CaseController {
 				typeId -> { if (this.runtimeBridge != null && this.appState != null && this.appState.getShaleClientId() != null && this.appState.getUserId() != null) this.runtimeBridge.publishCaseDateTypeChanged(typeId, this.appState.getShaleClientId(), this.appState.getUserId()); });
     }
 
-    public void attachActivity(com.shale.data.dao.CaseActivity.Remote remote) {
+    public void attachActivity(com.shale.contracts.CaseActivity.Remote remote) {
         activityRemote=Objects.requireNonNull(remote);
         remoteUpdates=remote.updates();
     }
@@ -974,7 +976,7 @@ public class CaseController {
         caseLinkExecutor.shutdownNow();
     }
 
-    public void attachParticipants(com.shale.data.dao.ParticipantView.Remote remote) {
+    public void attachParticipants(com.shale.contracts.ParticipantView.Remote remote) {
         participantRemote = Objects.requireNonNull(remote);
         remoteCaseTeam = remote.participantService();
         participantOrganizations = remote.organizations();
@@ -982,16 +984,16 @@ public class CaseController {
     }
 
     private ProfileActions api;
-    private com.shale.data.dao.CaseManagement management;
+    private com.shale.contracts.CaseManagement management;
     private final List<Button> overviewDetailActions=new ArrayList<>();
     private byte[] openedDetailsVersion;
     private boolean editingDetailField;
-    public void attachLookupManagement(com.shale.data.dao.ConfigurationWorkspace remote) {
+    public void attachLookupManagement(com.shale.contracts.ConfigurationWorkspace remote) {
         practiceAreaManagementLauncher=new PracticeAreaManagementLauncher(remote.lookups(),caseDateExecutor);
         caseStatusManagementLauncher=new CaseStatusManagementLauncher(remote.lookups(),caseDateExecutor);
     }
 
-    public void attachManagement(com.shale.data.dao.CaseManagement service,Runnable deleted) {
+    public void attachManagement(com.shale.contracts.CaseManagement service,Runnable deleted) {
         management=service;
         caseDocumentService=new CaseDocumentService(service);
         caseDocumentExportService=new CaseDocumentExportService(caseDocumentService);
@@ -1114,7 +1116,7 @@ public class CaseController {
             taskCount = showCompletedCaseTasks ? value.total() : value.incomplete();
             caseTasks = value.tasks();
             caseTaskAssignedUsers = value.assignees().stream().collect(java.util.stream.Collectors.groupingBy(
-                    com.shale.data.dao.TaskDao.TaskAssignedTaskUserRow::taskId, java.util.stream.Collectors.mapping(
+                    com.shale.contracts.TaskRecords.TaskAssignedTaskUserRow::taskId, java.util.stream.Collectors.mapping(
                     row -> new TaskCardFactory.AssignedUserModel(row.userId(), row.displayName(), row.color()), java.util.stream.Collectors.toList())));
             caseTaskCardDates = value.cardDates();
             caseTasksLoadedOnce = true;
@@ -1147,8 +1149,8 @@ public class CaseController {
 		refreshOverviewPlaceholders();
 	}
 
-	public void init(Integer caseId, CaseDao caseDao,
-			CaseSummaryDao caseSummaryDao, CaseDetailService caseDetailService, CaseTaskService caseTaskService, CalendarService calendarService, CalendarFeedDao calendarFeedDao, CaseServicePort caseService, OrganizationDao organizationDao, ContactDao contactDao,
+	public void init(Integer caseId, CaseRecords caseDao,
+			CaseSummaryRecords caseSummaryDao, CaseDetailService caseDetailService, CaseTaskService caseTaskService, CalendarService calendarService, CalendarFeedRecords calendarFeedDao, CaseServicePort caseService, OrganizationRows organizationDao, ContactRecords contactDao,
 			AppState appState, UiRuntimeBridge runtimeBridge, Runnable onCaseDeleted, PhiReadAuditService phiReadAuditService) {
 		documentGeneration++;
 		synchronized (receivedDateRefreshEventIds) { receivedDateRefreshEventIds.clear(); }
@@ -1183,8 +1185,7 @@ public class CaseController {
 		this.practiceAreaManagementLauncher = caseService == null ? null : new PracticeAreaManagementLauncher(caseService, caseDateExecutor);
 		this.caseStatusManagementLauncher = caseService == null ? null : new CaseStatusManagementLauncher(caseService, caseDateExecutor);
 		this.organizationDao = organizationDao;
-        this.participantOrganizations = organizationDao==null || caseSummaryDao==null ? null :
-                new com.shale.data.service.adapter.OrganizationServiceAdapter(organizationDao,caseSummaryDao);
+
 		this.contactDao = contactDao;
 		this.appState = appState;
 		refreshContextualDefinitionManagementActions();
@@ -2742,7 +2743,7 @@ public class CaseController {
     private com.shale.core.service.MaterialItemServicePort remoteInventory;
 
     public void attachMaterials(com.shale.core.service.MaterialItemServicePort items,
-                                com.shale.data.dao.MaterialWorkspace requests) {
+                                com.shale.contracts.MaterialWorkspace requests) {
         remoteInventory=items;
         setMaterialRequestService(requests);
     }
@@ -3806,10 +3807,10 @@ public class CaseController {
 		String body = safeText(event.getBody()).trim();
 		if (title.isBlank()) title = friendlyTimelineType(event.getEventType());
 		String phrase = switch (safeText(event.getEventType())) {
-			case CaseDao.CaseTimelineEventTypes.STATUS_CHANGED -> "changed Status";
-			case CaseDao.CaseTimelineEventTypes.RESPONSIBLE_ATTORNEY_CHANGED -> "changed Responsible Attorney";
-			case CaseDao.CaseTimelineEventTypes.CASE_DELETED -> "deleted the Case";
-			case CaseDao.CaseTimelineEventTypes.CASE_RESTORED -> "restored the Case";
+			case CaseRecords.CaseTimelineEventTypes.STATUS_CHANGED -> "changed Status";
+			case CaseRecords.CaseTimelineEventTypes.RESPONSIBLE_ATTORNEY_CHANGED -> "changed Responsible Attorney";
+			case CaseRecords.CaseTimelineEventTypes.CASE_DELETED -> "deleted the Case";
+			case CaseRecords.CaseTimelineEventTypes.CASE_RESTORED -> "restored the Case";
 			default -> title;
 		};
 		return actor + " " + phrase + (body.isBlank() ? "." : " " + body + ".");
@@ -4002,7 +4003,7 @@ public class CaseController {
 		return fallback;
 	}
 
-	private Map<Integer, OrganizationDao.OrganizationCardPresentation> loadCasePartyOrganizationPresentations(List<CasePartyDto> parties) {
+	private Map<Integer, OrganizationRows.OrganizationCardPresentation> loadCasePartyOrganizationPresentations(List<CasePartyDto> parties) {
 		if (organizationDao == null || appState == null || appState.getShaleClientId() == null || parties == null) return Map.of();
 		List<Integer> organizationIds = parties.stream().filter(Objects::nonNull)
 				.filter(p -> "organization".equalsIgnoreCase(safeText(p.getEntityType())))
@@ -4040,9 +4041,9 @@ public class CaseController {
 			return defaults;
 		}
 		try {
-			List<CaseDao.PartySideRow> sides = caseDao.listPartySides();
+			List<CaseRecords.PartySideRow> sides = caseDao.listPartySides();
 			List<PartySideOption> out = new java.util.ArrayList<>();
-			for (CaseDao.PartySideRow side : sides) {
+			for (CaseRecords.PartySideRow side : sides) {
 				if (side == null)
 					continue;
 				String key = safeText(side.systemKey()).trim().toLowerCase(Locale.ROOT);
@@ -4071,26 +4072,26 @@ public class CaseController {
 		return normalized.isEmpty() ? "unclassified" : normalized;
 	}
 
-	private List<CaseDao.StatusRow> statusesForTenantCached(int tenantId) {
+	private List<CaseRecords.StatusRow> statusesForTenantCached(int tenantId) {
         if (api != null) { return profile.statuses(); }
 		if (tenantId <= 0 || caseDao == null) {
 			return List.of();
 		}
 		return statusesByTenantCache.computeIfAbsent(tenantId, key ->
 		{
-			List<CaseDao.StatusRow> statuses = caseDao.listStatusesForTenant(key);
+			List<CaseRecords.StatusRow> statuses = caseDao.listStatusesForTenant(key);
 			return statuses == null ? List.of() : List.copyOf(statuses);
 		});
 	}
 
-	private List<CaseDao.PracticeAreaRow> practiceAreasForTenantCached(int tenantId) {
+	private List<CaseRecords.PracticeAreaRow> practiceAreasForTenantCached(int tenantId) {
         if (api != null) { return profile.practices(); }
 		if (tenantId <= 0 || caseDao == null) {
 			return List.of();
 		}
 		return practiceAreasByTenantCache.computeIfAbsent(tenantId, key ->
 		{
-			List<CaseDao.PracticeAreaRow> areas = caseDao.listPracticeAreasForTenant(key);
+			List<CaseRecords.PracticeAreaRow> areas = caseDao.listPracticeAreasForTenant(key);
 			return areas == null ? List.of() : List.copyOf(areas);
 		});
 	}
@@ -4195,13 +4196,13 @@ public class CaseController {
 		{
 			try {
 				List<CasePartyDto> refreshed = caseDao.listCaseParties(activeCaseId);
-				Map<Integer, OrganizationDao.OrganizationCardPresentation> loadedPresentations = Map.of();
+				Map<Integer, OrganizationRows.OrganizationCardPresentation> loadedPresentations = Map.of();
 				try {
 					loadedPresentations = loadCasePartyOrganizationPresentations(refreshed);
 				} catch (RuntimeException ex) {
 					LOG.warn("Case party Organization presentation refresh failed caseId={}", activeCaseId, ex);
 				}
-				Map<Integer, OrganizationDao.OrganizationCardPresentation> organizationPresentations = loadedPresentations;
+				Map<Integer, OrganizationRows.OrganizationCardPresentation> organizationPresentations = loadedPresentations;
 				runOnFx(() ->
 				{
 					if (caseId == null || caseId.longValue() != activeCaseId || generation != casePartiesLoadGeneration) return;
@@ -4895,7 +4896,7 @@ public class CaseController {
 			}
 			final List<CasePartyDto> parties = loadedParties;
 			final boolean partiesReady = partiesLoadSucceeded;
-			Map<Integer, OrganizationDao.OrganizationCardPresentation> loadedOrganizationPresentations = Map.of();
+			Map<Integer, OrganizationRows.OrganizationCardPresentation> loadedOrganizationPresentations = Map.of();
 			if (partiesReady) {
 				try {
 					loadedOrganizationPresentations = loadCasePartyOrganizationPresentations(parties);
@@ -4903,7 +4904,7 @@ public class CaseController {
 					LOG.warn("Case party Organization presentation load failed caseId={}", activeCaseId, ex);
 				}
 			}
-			final Map<Integer, OrganizationDao.OrganizationCardPresentation> organizationPresentations = loadedOrganizationPresentations;
+			final Map<Integer, OrganizationRows.OrganizationCardPresentation> organizationPresentations = loadedOrganizationPresentations;
 
 			runOnFx(() ->
 			{
@@ -5620,7 +5621,7 @@ public class CaseController {
 			try {
 				boolean deleted;
                 if(management!=null) {
-                    management.delete(new com.shale.data.dao.CaseManagement.Delete(activeCaseId,deleteVersion));
+                    management.delete(new com.shale.contracts.CaseManagement.Delete(activeCaseId,deleteVersion));
                     deleted=true;
                 } else deleted = caseDetailService.softDeleteCase(activeCaseId, tenantId);
 				runOnFx(() ->
@@ -6055,17 +6056,17 @@ public class CaseController {
         if (api != null) { editingVersion = profile.version(); }
 		if (!ensureTenantAndCaseForFieldDialog("status")) return;
         final int tenantId = appState.getShaleClientId();
-		List<CaseDao.StatusRow> options = statusesForTenantCached(appState.getShaleClientId());
-		CaseDao.StatusRow currentValue = currentOverview == null ? null : options.stream()
+		List<CaseRecords.StatusRow> options = statusesForTenantCached(appState.getShaleClientId());
+		CaseRecords.StatusRow currentValue = currentOverview == null ? null : options.stream()
 				.filter(v -> Objects.equals(v.id(), currentOverview.getPrimaryStatusId())).findFirst()
-				.orElse(new CaseDao.StatusRow(currentOverview.getPrimaryStatusId(), currentOverview.getCaseStatus(), 0,
+				.orElse(new CaseRecords.StatusRow(currentOverview.getPrimaryStatusId(), currentOverview.getCaseStatus(), 0,
 						currentOverview.getPrimaryStatusColor(), null, null, true, false));
 		StatusCardFactory cards = new StatusCardFactory(id -> { });
 		showCardChoiceFieldDialog("Edit Case Status", "Case Status", currentValue, options,
-				CaseDao.StatusRow::id, v -> cards.create(new StatusCardModel(v.id(), v.name(), v.sortOrder(), v.color()), StatusCardFactory.Variant.MINI),
+				CaseRecords.StatusRow::id, v -> cards.create(new StatusCardModel(v.id(), v.name(), v.sortOrder(), v.color()), StatusCardFactory.Variant.MINI),
 				false, null, changeStatusButton,
                 (owner, field) -> CaseStatusSelector.showPicker(owner, field.getCandidates(), field.getSelectedUser(),
-                        CaseDao.StatusRow::id, CaseDao.StatusRow::name, CaseDao.StatusRow::color),
+                        CaseRecords.StatusRow::id, CaseRecords.StatusRow::name, CaseRecords.StatusRow::color),
                 () -> api!=null && management!=null ? management.statuses() : statusesForTenantCached(tenantId))
                 .ifPresent(v -> saveStatusField(v.id()));
 	}
@@ -6074,17 +6075,17 @@ public class CaseController {
         if (api != null) { editingVersion = profile.version(); }
 		if (!ensureTenantAndCaseForFieldDialog("practice area")) return;
         final int tenantId = appState.getShaleClientId();
-		List<CaseDao.PracticeAreaRow> options = practiceAreasForTenantCached(appState.getShaleClientId());
-		CaseDao.PracticeAreaRow currentValue = currentOverview == null ? null : options.stream()
+		List<CaseRecords.PracticeAreaRow> options = practiceAreasForTenantCached(appState.getShaleClientId());
+		CaseRecords.PracticeAreaRow currentValue = currentOverview == null ? null : options.stream()
 				.filter(v -> Objects.equals(v.id(), currentOverview.getPracticeAreaId())).findFirst()
-				.orElse(new CaseDao.PracticeAreaRow(currentOverview.getPracticeAreaId(), currentOverview.getPracticeArea(),
+				.orElse(new CaseRecords.PracticeAreaRow(currentOverview.getPracticeAreaId(), currentOverview.getPracticeArea(),
 						currentOverview.getPracticeAreaColor(), null));
 		PracticeAreaCardFactory cards = new PracticeAreaCardFactory(id -> { });
 		showCardChoiceFieldDialog("Edit Practice Area", "Practice Area", currentValue, options,
-				CaseDao.PracticeAreaRow::id, v -> cards.create(new PracticeAreaCardModel(v.id(), v.name(), v.color()), PracticeAreaCardFactory.Variant.MINI),
+				CaseRecords.PracticeAreaRow::id, v -> cards.create(new PracticeAreaCardModel(v.id(), v.name(), v.color()), PracticeAreaCardFactory.Variant.MINI),
 				false, null, changePracticeAreaButton,
                 (owner, field) -> PracticeAreaSelector.showPicker(owner, field.getCandidates(), field.getSelectedUser(),
-                        CaseDao.PracticeAreaRow::id, CaseDao.PracticeAreaRow::name, CaseDao.PracticeAreaRow::color),
+                        CaseRecords.PracticeAreaRow::id, CaseRecords.PracticeAreaRow::name, CaseRecords.PracticeAreaRow::color),
                 () -> api!=null && management!=null ? management.defaults().areas() : practiceAreasForTenantCached(tenantId))
                 .ifPresent(v -> savePracticeAreaField(v.id()));
 	}
@@ -6107,21 +6108,21 @@ public class CaseController {
         chooseResponsibleAttorney(caseDao.listAttorneysForTenant(appState.getShaleClientId()));
     }
 
-    private void chooseResponsibleAttorney(List<CaseDao.UserRow> eligibleAttorneys) {
-		CaseDao.UserRow currentValue = currentOverview == null ? null : resolveResponsibleAttorneySelection(
+    private void chooseResponsibleAttorney(List<CaseRecords.UserRow> eligibleAttorneys) {
+		CaseRecords.UserRow currentValue = currentOverview == null ? null : resolveResponsibleAttorneySelection(
 				currentOverview.getResponsibleAttorneyUserId(), currentOverview.getResponsibleAttorney(),
 				currentOverview.getResponsibleAttorneyColor(), eligibleAttorneys);
 		showUserCardChoice("Edit Responsible Attorney", "Responsible Attorney", currentValue, eligibleAttorneys, currentValue != null,
 				() -> saveResponsibleAttorneyField(null), changeResponsibleAttorneyButton).ifPresent(v -> saveResponsibleAttorneyField(v.id()));
 	}
 
-	static CaseDao.UserRow resolveResponsibleAttorneySelection(Integer currentUserId, String displayName, String color,
-			List<CaseDao.UserRow> eligibleAttorneys) {
+	static CaseRecords.UserRow resolveResponsibleAttorneySelection(Integer currentUserId, String displayName, String color,
+			List<CaseRecords.UserRow> eligibleAttorneys) {
 		if (currentUserId == null) return null;
 		return eligibleAttorneys.stream()
 				.filter(v -> Objects.equals(v.id(), currentUserId))
 				.findFirst()
-				.orElse(new CaseDao.UserRow(currentUserId, displayName, color));
+				.orElse(new CaseRecords.UserRow(currentUserId, displayName, color));
 	}
 
 	private void onEditPrimaryLegalAssistantField() {
@@ -6140,20 +6141,20 @@ public class CaseController {
         choosePrimaryLegalAssistant(caseDao.listUsersForTenant(appState.getShaleClientId()));
     }
 
-    private void choosePrimaryLegalAssistant(List<CaseDao.UserRow> options) {
-		CaseDao.UserRow currentValue = currentOverview == null || currentOverview.getPrimaryLegalAssistantUserId() == null ? null : options.stream()
+    private void choosePrimaryLegalAssistant(List<CaseRecords.UserRow> options) {
+		CaseRecords.UserRow currentValue = currentOverview == null || currentOverview.getPrimaryLegalAssistantUserId() == null ? null : options.stream()
 				.filter(v -> Objects.equals(v.id(), currentOverview.getPrimaryLegalAssistantUserId())).findFirst()
-				.orElse(new CaseDao.UserRow(currentOverview.getPrimaryLegalAssistantUserId(), currentOverview.getPrimaryLegalAssistant(),
+				.orElse(new CaseRecords.UserRow(currentOverview.getPrimaryLegalAssistantUserId(), currentOverview.getPrimaryLegalAssistant(),
 						currentOverview.getPrimaryLegalAssistantColor()));
-		Optional<CaseDao.UserRow> selected = showUserCardChoice("Edit Primary Legal Assistant", "Primary Legal Assistant",
+		Optional<CaseRecords.UserRow> selected = showUserCardChoice("Edit Primary Legal Assistant", "Primary Legal Assistant",
 				currentValue, options, true, this::removePrimaryLegalAssistantField, changePrimaryLegalAssistantButton);
 		if (selected.isPresent()) savePrimaryLegalAssistantField(selected.get().id());
 	}
 
-	private Optional<CaseDao.UserRow> showUserCardChoice(String title, String label, CaseDao.UserRow currentValue,
-			List<CaseDao.UserRow> options, boolean clearable, Runnable removeAction, Button ownerButton) {
+	private Optional<CaseRecords.UserRow> showUserCardChoice(String title, String label, CaseRecords.UserRow currentValue,
+			List<CaseRecords.UserRow> options, boolean clearable, Runnable removeAction, Button ownerButton) {
 		UserCardFactory cards = new UserCardFactory(id -> { });
-		return showCardChoiceFieldDialog(title, label, currentValue, options, CaseDao.UserRow::id,
+		return showCardChoiceFieldDialog(title, label, currentValue, options, CaseRecords.UserRow::id,
 				v -> cards.create(new UserCardModel(v.id(), v.displayName(), v.color(), null), Variant.MINI), clearable, removeAction, ownerButton);
 	}
 
@@ -6683,7 +6684,7 @@ public class CaseController {
 		}, "case-team-load-" + activeCaseId).start();
 	}
 
-	private static String participantCardColor(CaseDao.UserRow user) {
+	private static String participantCardColor(CaseRecords.UserRow user) {
         String color = user == null ? null : com.shale.ui.util.ColorUtil.toCssBackgroundColorOrNull(user.color());
         return color == null ? "#E2E8F0" : color;
     }
@@ -6693,7 +6694,7 @@ public class CaseController {
 		teamFlow.getChildren().clear();
 		if (rows == null || rows.isEmpty()) { teamFlow.getChildren().add(new Label("—")); return; }
 		for (CaseTeamMembershipDto member : rows.stream().sorted(java.util.Comparator.comparing(CaseTeamMembershipDto::displayName,String.CASE_INSENSITIVE_ORDER)).toList()) {
-			CaseDao.UserRow user = tenantUserById == null ? null : tenantUserById.get(member.userId());
+			CaseRecords.UserRow user = tenantUserById == null ? null : tenantUserById.get(member.userId());
 			Node card = userCardFactory.create(new UserCardModel(member.userId(), safeText(member.displayName()).isBlank()?"User #"+member.userId():member.displayName(), participantCardColor(user), null), Variant.MINI);
 			var keys = new java.util.HashSet<String>();
             List<String> labels=new java.util.ArrayList<>();
@@ -6736,11 +6737,11 @@ public class CaseController {
         host.getChildren().add(chip);
     }
 
-    private void renderTeamCardsFromTeamRows(List<CaseDao.CaseUserTeamRow> rows) {
+    private void renderTeamCardsFromTeamRows(List<CaseRecords.CaseUserTeamRow> rows) {
 		teamCoordinator.renderTeamCardsFromTeamRows(rows);
 	}
 
-	private void renderTeamCardsFromTeamRowsInternal(List<CaseDao.CaseUserTeamRow> rows) {
+	private void renderTeamCardsFromTeamRowsInternal(List<CaseRecords.CaseUserTeamRow> rows) {
 		if (teamFlow == null)
 			return;
 		long renderStartNanos = PerfLog.start();
@@ -6751,7 +6752,7 @@ public class CaseController {
 		if (rows == null)
 			rows = List.of();
 
-		List<CaseDao.CaseUserTeamRow> filtered = deduplicatePracticeTeamRowsForDisplay(rows);
+		List<CaseRecords.CaseUserTeamRow> filtered = deduplicatePracticeTeamRowsForDisplay(rows);
 
 		if (filtered.isEmpty()) {
 			teamFlow.getChildren().add(new Label("—"));
@@ -6769,30 +6770,30 @@ public class CaseController {
 		PerfLog.logDone("RENDER", "panel=team page=case_view caseId=" + caseId + " childCount=" + teamFlow.getChildren().size(), renderStartNanos);
 	}
 
-	private List<CaseDao.CaseUserTeamRow> deduplicatePracticeTeamRowsForDisplay(List<CaseDao.CaseUserTeamRow> rows) {
+	private List<CaseRecords.CaseUserTeamRow> deduplicatePracticeTeamRowsForDisplay(List<CaseRecords.CaseUserTeamRow> rows) {
 		if (rows == null || rows.isEmpty())
 			return List.of();
-		List<CaseDao.CaseUserTeamRow> ordered = rows.stream()
+		List<CaseRecords.CaseUserTeamRow> ordered = rows.stream()
 				.filter(r -> r != null && TEAM_ROLE_IDS.contains(r.roleId()))
 				.sorted(java.util.Comparator
-						.comparing((CaseDao.CaseUserTeamRow r) -> !isPrimaryResponsibleAttorney(r))
+						.comparing((CaseRecords.CaseUserTeamRow r) -> !isPrimaryResponsibleAttorney(r))
 						.thenComparing(r -> !isPrimaryLegalAssistant(r))
-						.thenComparingInt(CaseDao.CaseUserTeamRow::roleId)
+						.thenComparingInt(CaseRecords.CaseUserTeamRow::roleId)
 						.thenComparing(r -> safeText(r.displayName()), String.CASE_INSENSITIVE_ORDER)
-						.thenComparingInt(CaseDao.CaseUserTeamRow::userId))
+						.thenComparingInt(CaseRecords.CaseUserTeamRow::userId))
 				.toList();
-		java.util.LinkedHashMap<Integer, CaseDao.CaseUserTeamRow> byUserId = new java.util.LinkedHashMap<>();
-		for (CaseDao.CaseUserTeamRow row : ordered) {
+		java.util.LinkedHashMap<Integer, CaseRecords.CaseUserTeamRow> byUserId = new java.util.LinkedHashMap<>();
+		for (CaseRecords.CaseUserTeamRow row : ordered) {
 			byUserId.putIfAbsent(row.userId(), row);
 		}
 		return new ArrayList<>(byUserId.values());
 	}
 
-	private static boolean isPrimaryResponsibleAttorney(CaseDao.CaseUserTeamRow row) {
+	private static boolean isPrimaryResponsibleAttorney(CaseRecords.CaseUserTeamRow row) {
 		return row != null && RoleSemantics.isResponsibleAttorneyRoleId(row.roleId()) && row.isPrimary();
 	}
 
-	private static boolean isPrimaryLegalAssistant(CaseDao.CaseUserTeamRow row) {
+	private static boolean isPrimaryLegalAssistant(CaseRecords.CaseUserTeamRow row) {
 		return row != null && row.roleId() == ROLE_LEGAL_ASSISTANT && row.isPrimary();
 	}
 
@@ -6829,7 +6830,7 @@ public class CaseController {
 		{
 			try {
 				var remoteView=participantRemote==null ? null : participantRemote.participants(Math.toIntExact(activeCaseId));
-                List<CaseDao.UserRow> allUsers = remoteView!=null ? remoteView.users() : caseDao.listUsersForTenant(tId);
+                List<CaseRecords.UserRow> allUsers = remoteView!=null ? remoteView.users() : caseDao.listUsersForTenant(tId);
 				int actorId = appState.getUserId();
 				List<CaseTeamMembershipDto> baseline = remoteView!=null ? remoteView.team() : caseService.listCaseTeamMemberships(tId, actorId, activeCaseId);
 				List<CaseTeamRoleDefinitionDto> roles = remoteView!=null ? remoteView.roles() : caseService.listAssignableTeamRoles(tId, actorId);
@@ -6884,17 +6885,17 @@ public class CaseController {
 			tenantUserById = java.util.Map.of();
 
 		// Convert draft -> display rows using cached tenant users
-		List<CaseDao.CaseUserTeamRow> rows = new java.util.ArrayList<>();
+		List<CaseRecords.CaseUserTeamRow> rows = new java.util.ArrayList<>();
 		for (var a : draftTeamAssignments) {
 			if (a == null)
 				continue;
-			CaseDao.UserRow u = tenantUserById.get(a.userId());
+			CaseRecords.UserRow u = tenantUserById.get(a.userId());
 			String name = (u == null) ? ("User #" + a.userId()) : u.displayName();
 			String color = (u == null) ? null : u.color();
 			String initials = null; // if you have initials in UserRow, use it; otherwise leave null
 
 			boolean isPrimary = RoleSemantics.isResponsibleAttorneyRoleId(a.roleId());
-			rows.add(new CaseDao.CaseUserTeamRow(a.userId(), name, color, initials, a.roleId(), isPrimary));
+			rows.add(new CaseRecords.CaseUserTeamRow(a.userId(), name, color, initials, a.roleId(), isPrimary));
 		}
 
 		renderTeamCardsFromTeamRows(rows);
@@ -7772,14 +7773,14 @@ public class CaseController {
 		}
 	}
 
-	private static Optional<CaseDao.ContactRow> showSearchPickerDialog(
+	private static Optional<CaseRecords.ContactRow> showSearchPickerDialog(
 			String title,
 			String headerText,
 			String searchPrompt,
-			List<CaseDao.ContactRow> items,
-			CaseDao.ContactRow preselectOrNull) {
+			List<CaseRecords.ContactRow> items,
+			CaseRecords.ContactRow preselectOrNull) {
 
-		javafx.scene.control.Dialog<CaseDao.ContactRow> dialog = new javafx.scene.control.Dialog<>();
+		javafx.scene.control.Dialog<CaseRecords.ContactRow> dialog = new javafx.scene.control.Dialog<>();
 		dialog.setTitle(title);
 		dialog.setHeaderText(headerText);
 
@@ -7789,20 +7790,20 @@ public class CaseController {
 		javafx.scene.control.TextField searchField = new javafx.scene.control.TextField();
 		searchField.setPromptText(searchPrompt);
 
-		javafx.scene.control.ListView<CaseDao.ContactRow> listView = new javafx.scene.control.ListView<>();
+		javafx.scene.control.ListView<CaseRecords.ContactRow> listView = new javafx.scene.control.ListView<>();
 		listView.setFixedCellSize(24);
 		listView.setPrefHeight(420);
 
 		listView.setCellFactory(lv -> new javafx.scene.control.ListCell<>() {
 			@Override
-			protected void updateItem(CaseDao.ContactRow item, boolean empty) {
+			protected void updateItem(CaseRecords.ContactRow item, boolean empty) {
 				super.updateItem(item, empty);
 				setText(empty || item == null ? null : (item.displayName() + "  (#" + item.id() + ")"));
 			}
 		});
 
-		javafx.collections.ObservableList<CaseDao.ContactRow> all = javafx.collections.FXCollections.observableArrayList(items);
-		javafx.collections.ObservableList<CaseDao.ContactRow> filtered = javafx.collections.FXCollections.observableArrayList(items);
+		javafx.collections.ObservableList<CaseRecords.ContactRow> all = javafx.collections.FXCollections.observableArrayList(items);
+		javafx.collections.ObservableList<CaseRecords.ContactRow> filtered = javafx.collections.FXCollections.observableArrayList(items);
 
 		listView.setItems(filtered);
 
@@ -7832,7 +7833,7 @@ public class CaseController {
 		listView.setOnMouseClicked(e ->
 		{
 			if (e.getClickCount() == 2) {
-				CaseDao.ContactRow sel = listView.getSelectionModel().getSelectedItem();
+				CaseRecords.ContactRow sel = listView.getSelectionModel().getSelectedItem();
 				if (sel != null) {
 					dialog.setResult(sel);
 					dialog.close();
@@ -8288,7 +8289,7 @@ public class CaseController {
 							request.saveCaseId(),
 							request.tenantId(),
 							request.userId(),
-							CaseDao.CaseTimelineEventTypes.CALLER_CHANGED,
+							CaseRecords.CaseTimelineEventTypes.CALLER_CHANGED,
 							"Caller changed",
 							baseOverview == null ? null : baseOverview.getPrimaryCallerContactId(),
 							baseOverview == null ? null : baseOverview.getCaller(),
@@ -8310,7 +8311,7 @@ public class CaseController {
 							request.saveCaseId(),
 							request.tenantId(),
 							request.userId(),
-							CaseDao.CaseTimelineEventTypes.OPPOSING_COUNSEL_CHANGED,
+							CaseRecords.CaseTimelineEventTypes.OPPOSING_COUNSEL_CHANGED,
 							"Opposing counsel changed",
 							baseOverview == null ? null : baseOverview.getPrimaryOpposingCounselContactId(),
 							baseOverview == null ? null : baseOverview.getOpposingCounsel(),
@@ -8518,11 +8519,11 @@ public class CaseController {
 				publishCaseFieldUpdated(request.saveCaseId(), "teamChanged", 1);
 		}
 
-		private static java.util.Set<String> normalizeTeamRoleRows(List<CaseDao.CaseUserRoleRow> rows) {
+		private static java.util.Set<String> normalizeTeamRoleRows(List<CaseRecords.CaseUserRoleRow> rows) {
 			java.util.Set<String> out = new java.util.HashSet<>();
 			if (rows == null)
 				return out;
-			for (CaseDao.CaseUserRoleRow r : rows) {
+			for (CaseRecords.CaseUserRoleRow r : rows) {
 				if (r == null)
 					continue;
 				out.add(r.userId() + ":" + r.roleId());
@@ -8530,11 +8531,11 @@ public class CaseController {
 			return out;
 		}
 
-		private static java.util.Set<String> normalizeTeamAssignments(List<CaseDao.TeamAssignmentRow> rows) {
+		private static java.util.Set<String> normalizeTeamAssignments(List<CaseRecords.TeamAssignmentRow> rows) {
 			java.util.Set<String> out = new java.util.HashSet<>();
 			if (rows == null)
 				return out;
-			for (CaseDao.TeamAssignmentRow r : rows) {
+			for (CaseRecords.TeamAssignmentRow r : rows) {
 				if (r == null)
 					continue;
 				out.add(r.userId() + ":" + r.roleId());
@@ -8592,7 +8593,7 @@ public class CaseController {
 			LocalDate desiredIncidentDate,
 			LocalDate desiredSolDate,
 			LocalDate desiredTortNoticeDeadline,
-			List<CaseDao.TeamAssignmentRow> desiredTeamAssignments
+			List<CaseRecords.TeamAssignmentRow> desiredTeamAssignments
 	) {
 	}
 
@@ -8624,9 +8625,9 @@ public class CaseController {
 			new Thread(() ->
 			{
 				try {
-					List<CaseDao.UserRow> users = caseDao.listAttorneysForTenant(tenantId);
+					List<CaseRecords.UserRow> users = caseDao.listAttorneysForTenant(tenantId);
 					java.util.Set<Integer> attorneyIds = caseDao.listAttorneyUserIdsForTenant(tenantId);
-					List<CaseDao.UserRow> attorneyUsers = (users == null ? List.<CaseDao.UserRow>of() : users).stream()
+					List<CaseRecords.UserRow> attorneyUsers = (users == null ? List.<CaseRecords.UserRow>of() : users).stream()
 							.filter(java.util.Objects::nonNull)
 							.filter(u -> attorneyIds.contains(u.id()))
 							.toList();
@@ -8662,7 +8663,7 @@ public class CaseController {
 			new Thread(() ->
 			{
 				try {
-					List<CaseDao.StatusRow> statuses = statusesForTenantCached(tenantId);
+					List<CaseRecords.StatusRow> statuses = statusesForTenantCached(tenantId);
 					runOnFx(() -> handleStatusLoaded(statuses, detailsMode));
 				} catch (Exception ex) {
 					runOnFx(() ->
@@ -8702,7 +8703,7 @@ public class CaseController {
 			new Thread(() ->
 			{
 				try {
-					List<CaseDao.ContactRow> contacts = caseDao.listContactsForTenant(tenantId);
+					List<CaseRecords.ContactRow> contacts = caseDao.listContactsForTenant(tenantId);
 					runOnFx(() -> handleClientsLoaded(contacts));
 				} catch (Exception ex) {
 					runOnFx(() ->
@@ -8735,7 +8736,7 @@ public class CaseController {
 			new Thread(() ->
 			{
 				try {
-					List<CaseDao.PracticeAreaRow> areas = practiceAreasForTenantCached(tenantId);
+					List<CaseRecords.PracticeAreaRow> areas = practiceAreasForTenantCached(tenantId);
 					runOnFx(() -> handlePracticeAreaLoaded(areas, detailsMode));
 				} catch (Exception ex) {
 					runOnFx(() ->
@@ -8780,19 +8781,19 @@ public class CaseController {
 			return true;
 		}
 
-		private void handleResponsibleAttorneyLoaded(List<CaseDao.UserRow> users) {
+		private void handleResponsibleAttorneyLoaded(List<CaseRecords.UserRow> users) {
 			setBusy(false);
 			if (users == null || users.isEmpty()) {
 				showError("No attorneys are configured for this tenant.");
 				return;
 			}
 
-			Map<String, CaseDao.UserRow> labelToRow = new LinkedHashMap<>();
+			Map<String, CaseRecords.UserRow> labelToRow = new LinkedHashMap<>();
 			Integer currentId = (editMode && draftResponsibleAttorneyUserId != null)
 					? draftResponsibleAttorneyUserId
 					: (currentOverview == null ? null : currentOverview.getResponsibleAttorneyUserId());
 			String preselect = null;
-			for (CaseDao.UserRow u : users) {
+			for (CaseRecords.UserRow u : users) {
 				String label = u.displayName();
 				if (label == null || label.isBlank())
 					continue;
@@ -8818,7 +8819,7 @@ public class CaseController {
 					labelToRow.keySet());
 			if (chosen.isEmpty())
 				return;
-			CaseDao.UserRow picked = labelToRow.get(chosen.get());
+			CaseRecords.UserRow picked = labelToRow.get(chosen.get());
 			if (picked == null)
 				return;
 
@@ -8826,14 +8827,14 @@ public class CaseController {
 			renderResponsibleAttorneyMini(picked.id(), picked.displayName(), picked.color());
 		}
 
-		private void handleStatusLoaded(List<CaseDao.StatusRow> statuses, boolean detailsMode) {
+		private void handleStatusLoaded(List<CaseRecords.StatusRow> statuses, boolean detailsMode) {
 			setBusy(false);
 			if (statuses == null || statuses.isEmpty()) {
 				showError("No statuses are configured for this tenant.");
 				return;
 			}
 
-			Map<String, CaseDao.StatusRow> labelToRow = new LinkedHashMap<>();
+			Map<String, CaseRecords.StatusRow> labelToRow = new LinkedHashMap<>();
 			String preselect = null;
 			Integer currentId = detailsMode
 					? ((detailsEditMode && detailsDraft != null && detailsDraft.primaryStatusId != null)
@@ -8842,8 +8843,8 @@ public class CaseController {
 					: ((editMode && draftPrimaryStatusId != null)
 							? draftPrimaryStatusId
 							: (currentOverview == null ? null : currentOverview.getPrimaryStatusId()));
-			for (CaseDao.StatusRow s : statuses) {
-				String label = s.name() + (CaseDao.isTerminalStatus(s) ? " (Terminal)" : "");
+			for (CaseRecords.StatusRow s : statuses) {
+				String label = s.name() + (CaseRecords.isTerminalStatus(s) ? " (Terminal)" : "");
 				labelToRow.put(label, s);
 				if (currentId != null && currentId == s.id())
 					preselect = label;
@@ -8859,7 +8860,7 @@ public class CaseController {
 					labelToRow.keySet());
 			if (chosen.isEmpty())
 				return;
-			CaseDao.StatusRow picked = labelToRow.get(chosen.get());
+			CaseRecords.StatusRow picked = labelToRow.get(chosen.get());
 			if (picked == null)
 				return;
 
@@ -8874,14 +8875,14 @@ public class CaseController {
 			}
 		}
 
-		private void handlePracticeAreaLoaded(List<CaseDao.PracticeAreaRow> areas, boolean detailsMode) {
+		private void handlePracticeAreaLoaded(List<CaseRecords.PracticeAreaRow> areas, boolean detailsMode) {
 			setBusy(false);
 			if (areas == null || areas.isEmpty()) {
 				showError("No practice areas are configured for this tenant.");
 				return;
 			}
 
-			Map<String, CaseDao.PracticeAreaRow> labelToRow = new LinkedHashMap<>();
+			Map<String, CaseRecords.PracticeAreaRow> labelToRow = new LinkedHashMap<>();
 			String preselect = null;
 			Integer currentId = detailsMode
 					? ((detailsEditMode && detailsDraft != null && detailsDraft.practiceAreaId != null)
@@ -8890,7 +8891,7 @@ public class CaseController {
 					: ((editMode && draftPracticeAreaId != null)
 							? draftPracticeAreaId
 							: (currentOverview == null ? null : currentOverview.getPracticeAreaId()));
-			for (CaseDao.PracticeAreaRow pa : areas) {
+			for (CaseRecords.PracticeAreaRow pa : areas) {
 				String label = (pa.name() == null || pa.name().isBlank()) ? ("PracticeArea #" + pa.id()) : pa.name();
 				labelToRow.put(label, pa);
 				if (currentId != null && currentId == pa.id())
@@ -8907,7 +8908,7 @@ public class CaseController {
 					labelToRow.keySet());
 			if (chosen.isEmpty())
 				return;
-			CaseDao.PracticeAreaRow picked = labelToRow.get(chosen.get());
+			CaseRecords.PracticeAreaRow picked = labelToRow.get(chosen.get());
 			if (picked == null)
 				return;
 
@@ -8930,7 +8931,7 @@ public class CaseController {
 				String dialogHeader,
 				String threadPrefix,
 				java.util.function.Supplier<Integer> currentIdSupplier,
-				java.util.function.Consumer<CaseDao.ContactRow> applySelection) {
+				java.util.function.Consumer<CaseRecords.ContactRow> applySelection) {
 			if (!requirePickerContext(unavailableMessage))
 				return;
 			Integer tenantId = appState.getShaleClientId();
@@ -8943,7 +8944,7 @@ public class CaseController {
 			new Thread(() ->
 			{
 				try {
-					List<CaseDao.ContactRow> contacts = caseDao.listContactsForTenant(tenantId);
+					List<CaseRecords.ContactRow> contacts = caseDao.listContactsForTenant(tenantId);
 					runOnFx(() -> handleContactLoaded(contacts, dialogTitle, dialogHeader, currentIdSupplier, applySelection));
 				} catch (Exception ex) {
 					runOnFx(() ->
@@ -8956,18 +8957,18 @@ public class CaseController {
 		}
 
 		private void handleContactLoaded(
-				List<CaseDao.ContactRow> contacts,
+				List<CaseRecords.ContactRow> contacts,
 				String dialogTitle,
 				String dialogHeader,
 				java.util.function.Supplier<Integer> currentIdSupplier,
-				java.util.function.Consumer<CaseDao.ContactRow> applySelection) {
+				java.util.function.Consumer<CaseRecords.ContactRow> applySelection) {
 			setBusy(false);
 			if (contacts == null || contacts.isEmpty()) {
 				showError("No contacts are configured for this tenant.");
 				return;
 			}
 
-			List<CaseDao.ContactRow> cleaned = contacts.stream()
+			List<CaseRecords.ContactRow> cleaned = contacts.stream()
 					.filter(c -> c != null && c.displayName() != null && !c.displayName().isBlank())
 					.toList();
 			if (cleaned.isEmpty()) {
@@ -8975,8 +8976,8 @@ public class CaseController {
 				return;
 			}
 
-			CaseDao.ContactRow preselectRow = findContactById(cleaned, currentIdSupplier.get());
-			Optional<CaseDao.ContactRow> chosen = showSearchPickerDialog(
+			CaseRecords.ContactRow preselectRow = findContactById(cleaned, currentIdSupplier.get());
+			Optional<CaseRecords.ContactRow> chosen = showSearchPickerDialog(
 					dialogTitle,
 					dialogHeader,
 					"Search...",
@@ -8987,23 +8988,23 @@ public class CaseController {
 			applySelection.accept(chosen.get());
 		}
 
-		private CaseDao.ContactRow findContactById(List<CaseDao.ContactRow> contacts, Integer contactId) {
+		private CaseRecords.ContactRow findContactById(List<CaseRecords.ContactRow> contacts, Integer contactId) {
 			if (contactId == null)
 				return null;
-			for (CaseDao.ContactRow c : contacts) {
+			for (CaseRecords.ContactRow c : contacts) {
 				if (c.id() == contactId.intValue())
 					return c;
 			}
 			return null;
 		}
 
-		private void handleClientsLoaded(List<CaseDao.ContactRow> contacts) {
+		private void handleClientsLoaded(List<CaseRecords.ContactRow> contacts) {
 			setBusy(false);
 			if (contacts == null || contacts.isEmpty()) {
 				showError("No contacts are configured for this tenant.");
 				return;
 			}
-			List<CaseDao.ContactRow> cleaned = contacts.stream()
+			List<CaseRecords.ContactRow> cleaned = contacts.stream()
 					.filter(c -> c != null && c.displayName() != null && !c.displayName().isBlank())
 					.toList();
 			if (cleaned.isEmpty()) {
@@ -9030,7 +9031,7 @@ public class CaseController {
 					{
 						if (contactDao == null || appState == null || appState.getShaleClientId() == null || appState.getShaleClientId() <= 0)
 							throw new IllegalStateException("Cannot create contact without an active tenant.");
-						int createdId = contactDao.createContact(new ContactDao.CreateContactRequest(
+						int createdId = contactDao.createContact(new ContactRecords.CreateContactRequest(
 								appState.getShaleClientId(),
 								null,
 								null,
@@ -9046,7 +9047,7 @@ public class CaseController {
 						String displayName = ((firstName == null ? "" : firstName) + " " + (lastName == null ? "" : lastName)).trim();
 						if (displayName.isBlank())
 							displayName = "Contact #" + createdId;
-						return new CaseDao.ContactRow(createdId, displayName);
+						return new CaseRecords.ContactRow(createdId, displayName);
 					});
 			Optional<ClientAssignmentDialog.Result> result = dialog.showAndWait();
 			if (result.isEmpty())
@@ -9433,7 +9434,7 @@ public class CaseController {
 			loadTeamSectionAsyncInternal();
 		}
 
-		void renderTeamCardsFromTeamRows(List<CaseDao.CaseUserTeamRow> rows) {
+		void renderTeamCardsFromTeamRows(List<CaseRecords.CaseUserTeamRow> rows) {
 			renderTeamCardsFromTeamRowsInternal(rows);
 		}
 
@@ -9645,7 +9646,7 @@ public class CaseController {
 		private void runSaveWorker(DetailsSaveRequest request) {
 			try {
 				if(management!=null) {
-                    var saved=management.edit(new com.shale.data.dao.CaseManagement.Edit(
+                    var saved=management.edit(new com.shale.contracts.CaseManagement.Edit(
                             request.caseId(),
                             request.baselinePrimaryStatusId(),
                             request.primaryStatusId(),
@@ -9961,11 +9962,11 @@ public class CaseController {
 		LocalDate effectiveAcceptedDate = acceptedDate;
 		LocalDate effectiveClosedDate = closedDate;
 		LocalDate effectiveDeniedDate = deniedDate;
-		if (CaseDao.LIFECYCLE_KEY_ACCEPTED.equals(lifecycleKey) && effectiveAcceptedDate == null)
+		if (CaseRecords.LIFECYCLE_KEY_ACCEPTED.equals(lifecycleKey) && effectiveAcceptedDate == null)
 			effectiveAcceptedDate = today;
-		if (CaseDao.LIFECYCLE_KEY_CLOSED.equals(lifecycleKey) && effectiveClosedDate == null)
+		if (CaseRecords.LIFECYCLE_KEY_CLOSED.equals(lifecycleKey) && effectiveClosedDate == null)
 			effectiveClosedDate = today;
-		if (CaseDao.LIFECYCLE_KEY_DENIED.equals(lifecycleKey) && effectiveDeniedDate == null)
+		if (CaseRecords.LIFECYCLE_KEY_DENIED.equals(lifecycleKey) && effectiveDeniedDate == null)
 			effectiveDeniedDate = today;
 		return new LifecycleDates(effectiveAcceptedDate, effectiveClosedDate, effectiveDeniedDate);
 	}
@@ -9996,7 +9997,7 @@ public class CaseController {
 		caseDao.addCaseTimelineEvent(
 				(int) caseId,
 				tenantId,
-				CaseDao.CaseTimelineEventTypes.STATUS_CHANGED,
+				CaseRecords.CaseTimelineEventTypes.STATUS_CHANGED,
 				actorUserId,
 				"Status changed",
 				body
@@ -10010,9 +10011,9 @@ public class CaseController {
 		if (statusId == null)
 			return "none";
 		if (caseDao != null && tenantId != null && tenantId > 0) {
-			List<CaseDao.StatusRow> statuses = statusesForTenantCached(tenantId);
+			List<CaseRecords.StatusRow> statuses = statusesForTenantCached(tenantId);
 			if (statuses != null) {
-				for (CaseDao.StatusRow status : statuses) {
+				for (CaseRecords.StatusRow status : statuses) {
 					if (status == null || status.id() != statusId)
 						continue;
 					String name = safeText(status.name()).trim();
@@ -10044,7 +10045,7 @@ public class CaseController {
 		caseDao.addCaseTimelineEvent(
 				(int) caseId,
 				tenantId,
-				CaseDao.CaseTimelineEventTypes.RESPONSIBLE_ATTORNEY_CHANGED,
+				CaseRecords.CaseTimelineEventTypes.RESPONSIBLE_ATTORNEY_CHANGED,
 				actorUserId,
 				"Responsible attorney changed",
 				body
@@ -10058,9 +10059,9 @@ public class CaseController {
 		if (userId == null)
 			return "none";
 		if (caseDao != null && tenantId != null && tenantId > 0) {
-			List<CaseDao.UserRow> users = caseDao.listUsersForTenant(tenantId);
+			List<CaseRecords.UserRow> users = caseDao.listUsersForTenant(tenantId);
 			if (users != null) {
-				for (CaseDao.UserRow user : users) {
+				for (CaseRecords.UserRow user : users) {
 					if (user == null || user.id() != userId)
 						continue;
 					String displayName = safeText(user.displayName()).trim();
@@ -10134,7 +10135,7 @@ public class CaseController {
 		caseDao.addCaseTimelineEvent(
 				(int) caseId,
 				tenantId,
-				CaseDao.CaseTimelineEventTypes.CLIENT_CHANGED,
+				CaseRecords.CaseTimelineEventTypes.CLIENT_CHANGED,
 				actorUserId,
 				"Clients updated",
 				body.toString()
@@ -10164,9 +10165,9 @@ public class CaseController {
 		if (contactId == null)
 			return "none";
 		if (caseDao != null) {
-			List<CaseDao.RelatedContactRow> contacts = caseDao.findRelatedContacts(caseId);
+			List<CaseRecords.RelatedContactRow> contacts = caseDao.findRelatedContacts(caseId);
 			if (contacts != null) {
-				for (CaseDao.RelatedContactRow contact : contacts) {
+				for (CaseRecords.RelatedContactRow contact : contacts) {
 					if (contact == null || contact.id() != contactId)
 						continue;
 					String displayName = safeText(contact.displayName()).trim();
@@ -10281,7 +10282,7 @@ public class CaseController {
 		caseDao.addCaseTimelineEvent(
 				(int) caseId,
 				tenantId,
-				CaseDao.CaseTimelineEventTypes.PRACTICE_AREA_CHANGED,
+				CaseRecords.CaseTimelineEventTypes.PRACTICE_AREA_CHANGED,
 				actorUserId,
 				"Practice area changed",
 				body
@@ -10295,9 +10296,9 @@ public class CaseController {
 		if (practiceAreaId == null)
 			return "none";
 		if (caseDao != null && tenantId != null && tenantId > 0) {
-			List<CaseDao.PracticeAreaRow> areas = practiceAreasForTenantCached(tenantId);
+			List<CaseRecords.PracticeAreaRow> areas = practiceAreasForTenantCached(tenantId);
 			if (areas != null) {
-				for (CaseDao.PracticeAreaRow area : areas) {
+				for (CaseRecords.PracticeAreaRow area : areas) {
 					if (area == null || area.id() != practiceAreaId)
 						continue;
 					String name = safeText(area.name()).trim();
@@ -10323,7 +10324,7 @@ public class CaseController {
 		caseDao.addCaseTimelineEvent(
 				(int) caseId,
 				tenantId,
-				CaseDao.CaseTimelineEventTypes.TEAM_CHANGED,
+				CaseRecords.CaseTimelineEventTypes.TEAM_CHANGED,
 				actorUserId,
 				"Team changed",
 				"updated assigned team"

@@ -86,7 +86,7 @@ class TaskCardSharedUsageRegressionTest {
         assertTrue(calendarDao.contains("t.Description"));
         assertTrue(calendarDao.contains("rs.getString(\"Description\")"));
         assertTrue(calendarController.contains("row.title(), row.description(), row.createdByDisplayName()"));
-        assertFalse(taskCard.contains("TaskDao"));
+        assertFalse(taskCard.contains("TaskRecords"));
         assertFalse(taskCard.contains("Service"));
     }
 }

@@ -1,12 +1,14 @@
 package com.shale.ui.controller;
 
+import com.shale.contracts.*;
+
 import com.shale.ui.util.ContactFieldFeedback;
 import com.shale.core.validation.FieldValidationException;
-import com.shale.data.validation.ContactValues;
-import com.shale.data.dao.CaseDao.CaseRow;
-import com.shale.data.dao.TaskDao.AssignedUserTaskRow;
-import com.shale.data.dao.UserDao.UserDetailRow;
-import com.shale.data.dao.UserDao.UserProfileUpdateRequest;
+import com.shale.contracts.ContactValues;
+import com.shale.contracts.CaseRecords.CaseRow;
+import com.shale.contracts.TaskRecords.AssignedUserTaskRow;
+import com.shale.contracts.UserRecords.UserDetailRow;
+import com.shale.contracts.UserRecords.UserProfileUpdateRequest;
 import com.shale.ui.services.UserDetailService.RoleMembership;
 import com.shale.ui.services.UserDetailService.RoleSnapshot;
 import com.shale.core.dto.TaskDetailDto;
@@ -761,7 +763,7 @@ public final class UserController {
 				PerfLog.log("DAO", "start", "method=loadAssignedUsersForTasks page=user_view userId=" + targetUserId + " organizationId=" + tenantId);
 				java.util.Map<Long, List<TaskCardFactory.AssignedUserModel>> usersByTask = caseTaskService == null
 						? userDetailService.taskAssignees().stream().collect(java.util.stream.Collectors.groupingBy(
-                            com.shale.data.dao.TaskDao.TaskAssignedTaskUserRow::taskId,
+                            com.shale.contracts.TaskRecords.TaskAssignedTaskUserRow::taskId,
                             java.util.stream.Collectors.mapping(r->new TaskCardFactory.AssignedUserModel(r.userId(),r.displayName(),r.color()),java.util.stream.Collectors.toList())))
                         : caseTaskService.loadAssignedUsersForTasks(taskIds, tenantId).stream()
 								.collect(java.util.stream.Collectors.groupingBy(
@@ -811,7 +813,7 @@ public final class UserController {
     }
 
     /** Reuse the employee profile's existing schedule without starting the other profile loaders. */
-    public VBox attachSchedule(AppState state,com.shale.data.dao.CalendarWorkspace remote,int employee,
+    public VBox attachSchedule(AppState state,com.shale.contracts.CalendarWorkspace remote,int employee,
                                Consumer<Integer> openCase,Consumer<Long> openTask,
                                java.util.function.BiConsumer<Integer,Long> openDate) {
         this.appState=state;

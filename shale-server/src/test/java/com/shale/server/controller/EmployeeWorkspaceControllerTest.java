@@ -1,9 +1,9 @@
 package com.shale.server.controller;
 
-import com.shale.core.runtime.DbSessionProvider;
+import com.shale.data.runtime.DbSessionProvider;
 import com.shale.core.service.UserServicePort.FirmWideRoleAssignment;
 import com.shale.server.runtime.ServerRuntimeSessionState;
-import com.shale.data.dao.EmployeeWorkspace.*;
+import com.shale.contracts.EmployeeWorkspace.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;

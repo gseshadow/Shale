@@ -1,5 +1,7 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -50,14 +52,14 @@ public final class LatestSearchRunner {
         long submitted = com.shale.core.util.PerformanceLogging.start();
         pending = () -> {
             if (!isCurrent(token)) return;
-            com.shale.data.dao.SearchPerformance.log(LOG, "executor_queue", token, "all", 0,
+            com.shale.contracts.SearchPerformance.log(LOG, "executor_queue", token, "all", 0,
                     com.shale.core.util.PerformanceLogging.elapsedMs(submitted));
             try {
-                T result = com.shale.data.dao.SearchPerformance.withRequest(token, loader);
+                T result = com.shale.contracts.SearchPerformance.withRequest(token, loader);
                 long dispatched = com.shale.core.util.PerformanceLogging.start();
                 dispatcher.execute(() -> {
                     if (isCurrent(token)) {
-                        com.shale.data.dao.SearchPerformance.log(LOG, "fx_dispatch", token, "all", 0,
+                        com.shale.contracts.SearchPerformance.log(LOG, "fx_dispatch", token, "all", 0,
                                 com.shale.core.util.PerformanceLogging.elapsedMs(dispatched));
                         success.accept(result);
                     }

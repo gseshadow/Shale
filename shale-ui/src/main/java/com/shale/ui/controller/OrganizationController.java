@@ -1,6 +1,8 @@
 package com.shale.ui.controller;
 
-import com.shale.data.validation.ContactValues;
+import com.shale.contracts.*;
+
+import com.shale.contracts.ContactValues;
 import com.shale.ui.component.richtext.NarrativeMarkdownCodec;
 
 import java.time.ZoneId;
@@ -17,9 +19,9 @@ import java.util.function.Consumer;
 import com.shale.core.model.Organization;
 import com.shale.core.service.OrganizationServicePort;
 import com.shale.core.service.OrganizationServicePort.OrganizationAggregateResult;
-import com.shale.data.dao.OrganizationDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.CaseSummaryDao.RelatedCaseRow;
+import com.shale.contracts.OrganizationRows;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.CaseSummaryRecords.RelatedCaseRow;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.ClassificationChipGroup;
 import com.shale.ui.component.ContactMethodDisplayCard;
@@ -85,11 +87,11 @@ public final class OrganizationController {
 	@FXML private VBox profileRelatedColumn;
 
 	private Integer organizationId;
-	private com.shale.data.dao.Directory.OrganizationRecords organizationDao;
+	private com.shale.contracts.Directory.OrganizationRecords organizationDao;
 	private OrganizationServicePort organizationService;
-	private CaseSummaryDao caseSummaryDao;
-    private java.util.function.Supplier<com.shale.data.dao.Directory.Related> apiRelated;
-    public void bindRelated(java.util.function.Supplier<com.shale.data.dao.Directory.Related> value) {
+	private CaseSummaryRecords caseSummaryDao;
+    private java.util.function.Supplier<com.shale.contracts.Directory.Related> apiRelated;
+    public void bindRelated(java.util.function.Supplier<com.shale.contracts.Directory.Related> value) {
         apiRelated = value;
     }
 	private java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> relatedCaseDates = java.util.Map.of();
@@ -120,9 +122,9 @@ public final class OrganizationController {
 
 	public void init(
 			int organizationId,
-			com.shale.data.dao.Directory.OrganizationRecords organizationDao,
+			com.shale.contracts.Directory.OrganizationRecords organizationDao,
 			OrganizationServicePort organizationService,
-			CaseSummaryDao caseSummaryDao,
+			CaseSummaryRecords caseSummaryDao,
 			AppState appState,
 			UiRuntimeBridge runtimeBridge,
 			Consumer<Integer> onOpenCase,
@@ -357,7 +359,7 @@ public final class OrganizationController {
 			} catch (Exception ex) {
 				Platform.runLater(() -> { if(directoryDisposed)return;
 					setBusy(false);
-					if (ex instanceof com.shale.data.dao.DirectoryDeletion.Linked linked) {
+					if (ex instanceof com.shale.contracts.DirectoryConflict.Linked linked) {
                         DirectoryDeletionDialog.show(dialogOwner(deleteOrganizationButton), linked,
                                 appState.getShaleClientId(), appState.getUserId(), onOpenCase);
                         return;

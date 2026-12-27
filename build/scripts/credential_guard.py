@@ -417,8 +417,18 @@ class Guard:
 
     def content(self, name, data, depth=0):
         self.files += 1
-        name = name.casefold()
-        require(name != "application.properties", "desktop-resource")
+        path = name.replace("\\", "/").casefold()
+        name = path.rsplit("/", 1)[-1]
+        require(name not in ("application.properties", "application.properties.example"), "desktop-resource")
+        forbidden = ("com/shale/data/", "com/microsoft/sqlserver/", "com/zaxxer/hikari/")
+        require(not (name.endswith(".jar") and name.startswith(("shale-data", "mssql-jdbc", "hikaricp"))),
+                "database-library")
+        require(not path.endswith("meta-inf/services/java.sql.driver"), "database-driver")
+        if name.endswith(".class"):
+            require(not any(prefix in path for prefix in forbidden), "database-class")
+            if "com/shale/" in path or b"com/shale/" in data:
+                require(not any(prefix.encode() in data for prefix in (*forbidden, "java/sql/", "javax/sql/")),
+                        "database-linkage")
         require(not name.endswith(UNSUPPORTED), "unsupported")
         require(data[257:262] != b"ustar", "unsupported")
         require(not data.startswith((b"MSCF", b"7z\xbc\xaf", b"Rar!", b"\x1f\x8b",
@@ -437,8 +447,6 @@ class Guard:
             if name == "modules":
                 for label in (b"InvalidElementSchemeToken =", b"InvalidXPointerToken ="):
                     data = data.replace(label, b"=")
-            if name == "materialitemdao.class":
-                data = data.replace(b"ReceiptToken=CONVERT(", b"(")
             require(not BINARY.search(data), "credential")
             if b"\x00" in data and len(data) <= 16*MIB and data[:2] in (b"\xff\xfe", b"\xfe\xff"):
                 inspect_text(data.decode("utf-16", errors="replace"))
@@ -498,7 +506,7 @@ class Guard:
                 if item.is_dir():
                     require(not body)
                 else:
-                    self.content(key.split("/")[-1], body, depth)
+                    self.content(key, body, depth)
         require(end == offset)
         if name.startswith("shale-desktop-") and name.endswith(".jar"):
             require("desktop-production.properties" in seen, "origin")
@@ -520,7 +528,7 @@ class Guard:
                 data = stream.read(info.st_size+1)
             require(len(data) == info.st_size)
             inspect_text(path.name)
-            self.content(path.name, data)
+            self.content(path.as_posix(), data)
 
     def dmg(self, path):
         require(sys.platform == "darwin" and path.is_file() and path.stat().st_size <= FILE)

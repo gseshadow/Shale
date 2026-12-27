@@ -1,5 +1,7 @@
 package com.shale.ui.services;
 
+import com.shale.contracts.*;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -7,11 +9,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.shale.ui.util.PerfLog;
 
-import com.shale.data.dao.ContactDao;
-import com.shale.data.dao.CaseSummaryDao;
-import com.shale.data.dao.ContactDao.ContactDetailRow;
-import com.shale.data.dao.ContactDao.ContactProfileUpdateRequest;
-import com.shale.data.dao.CaseSummaryDao.RelatedCaseRow;
+import com.shale.contracts.ContactRecords;
+import com.shale.contracts.CaseSummaryRecords;
+import com.shale.contracts.ContactRecords.ContactDetailRow;
+import com.shale.contracts.ContactRecords.ContactProfileUpdateRequest;
+import com.shale.contracts.CaseSummaryRecords.RelatedCaseRow;
 
 public final class ContactDetailService {
 
@@ -34,11 +36,11 @@ public final class ContactDetailService {
         caseSummaryDao = null;
     }
 
-    private final ContactDao contactDao;
-    private final CaseSummaryDao caseSummaryDao;
+    private final ContactRecords contactDao;
+    private final CaseSummaryRecords caseSummaryDao;
     private final Map<CacheKey, ContactDetailSnapshot> sessionCache = new ConcurrentHashMap<>();
 
-    public ContactDetailService(ContactDao contactDao, CaseSummaryDao caseSummaryDao) {
+    public ContactDetailService(ContactRecords contactDao, CaseSummaryRecords caseSummaryDao) {
         this.contactDao = Objects.requireNonNull(contactDao, "contactDao");
         this.caseSummaryDao = Objects.requireNonNull(caseSummaryDao, "caseSummaryDao");
     }

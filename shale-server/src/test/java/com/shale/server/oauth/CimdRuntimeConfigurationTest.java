@@ -52,7 +52,7 @@ class CimdRuntimeConfigurationTest {
         for(var contract:List.of(AiExternalContract.DCR_V3,AiExternalContract.REMEMBERED_V1,AiExternalContract.UNTIL_REVOKED_V1)) {
             var connections=mock(CimdRuntimeConnections.class);
             when(connections.contract()).thenReturn(contract);
-            var provider=mock(com.shale.core.runtime.DbSessionProvider.class);
+            var provider=mock(com.shale.data.runtime.DbSessionProvider.class);
             when(connections.neutral("dcr-endpoint")).thenReturn(provider);
             when(connections.neutral("dcr-metadata")).thenReturn(provider);
             var capabilities=new CimdRuntimeConfiguration().dcrCapabilities(connections,IDENTITY);
