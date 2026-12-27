@@ -1016,7 +1016,7 @@ public class CaseController {
         caseTaskActivityPane.getStyleClass().setAll("case-main-surface");
         if (caseTaskActivityPane.getChildren().get(0) instanceof Label heading)
             heading.setStyle("-fx-font-weight: bold;");
-        for (String id : List.of("editButton","editOverviewButton",
+        for (String id : List.of("editButton",
                 "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton")) {
             if (caseRootPane.lookup("#" + id) instanceof javafx.scene.control.ButtonBase button) {
                 button.setDisable(true);
@@ -1080,6 +1080,7 @@ public class CaseController {
         else if (changed) onCaseUpdatesChanged();
         if (isSectionActive("Timeline")) loadCaseTimelineEventsAsync();
         generateSummaryMenuButton.setDisable(caseDocumentExportService==null);
+        refreshOverviewAdminAction();
         boolean readOnly = !value.canEditOverview();
         overviewDetailActions.forEach(action -> action.setDisable(readOnly));
         editCaseNameButton.setDisable(readOnly);
@@ -4823,6 +4824,7 @@ public class CaseController {
 	}
 
 	private void loadOverviewConfigurationAsync(){
+        if(api!=null){api.refresh();return;}
 		if(caseService==null||appState==null||caseId==null||appState.getShaleClientId()==null||appState.getUserId()==null)return;
 		long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId(),generation=++overviewConfigurationGeneration;
 		configuredOverviewDates.getChildren().setAll(new Label("Loading overview dates…"));
@@ -4834,8 +4836,8 @@ public class CaseController {
 	private void openOverviewDate(EffectiveCaseDateTypeDto type,CaseDateDto value){if(value!=null){openCaseDateDialog(value);return;}List<EffectiveCaseDateTypeDto> ordered=new ArrayList<>();ordered.add(type);effectiveCaseDateTypes.stream().filter(t->t.id()!=type.id()).forEach(ordered::add);effectiveCaseDateTypes=List.copyOf(ordered);openCaseDateDialog(null);}
 
 	private void openOverviewEditor(){
-		if(appState==null||!appState.isAdmin()||caseService==null||caseDao==null||caseId==null)return;long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId();
-		caseDateExecutor.submit(()->{try{CaseOverviewAdministrationDto baseline=caseService.getCaseOverviewAdministration(activeCase,tenant,actor);List<CaseOverviewEditorDialog.UserOption> users=caseDao.listUsersForTenant(tenant).stream().map(u->new CaseOverviewEditorDialog.UserOption(u.id(),u.displayName(),u.color(),true)).toList();Platform.runLater(()->{if(caseId==null||caseId.longValue()!=activeCase)return;CaseOverviewEditorDialog.show(caseOverviewOwner(),baseline,users,s->saveOverviewSubmission(baseline,s,tenant,actor,activeCase),this::loadOverviewConfigurationAsync);});}catch(RuntimeException ex){LOG.error("Edit Overview load failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);Platform.runLater(()->AppDialogs.showError(caseOverviewOwner(),"Edit Overview",rootMessage(ex)));}});
+		if(appState==null||!appState.isAdmin()||caseService==null||(caseDao==null&&management==null)||caseId==null)return;long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId();
+		caseDateExecutor.submit(()->{try{CaseOverviewAdministrationDto baseline=caseService.getCaseOverviewAdministration(activeCase,tenant,actor);List<CaseOverviewEditorDialog.UserOption> users=(management!=null ? management.intakeUsers(activeCase) : caseDao.listUsersForTenant(tenant)).stream().map(u->new CaseOverviewEditorDialog.UserOption(u.id(),u.displayName(),u.color(),true)).toList();Platform.runLater(()->{if(caseId==null||caseId.longValue()!=activeCase)return;CaseOverviewEditorDialog.show(caseOverviewOwner(),baseline,users,s->saveOverviewSubmission(baseline,s,tenant,actor,activeCase),this::loadOverviewConfigurationAsync);});}catch(RuntimeException ex){LOG.error("Edit Overview load failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);Platform.runLater(()->AppDialogs.showError(caseOverviewOwner(),"Edit Overview",rootMessage(ex)));}});
 	}
 
 	private java.util.concurrent.CompletionStage<String> saveOverviewSubmission(CaseOverviewAdministrationDto baseline,CaseOverviewEditorDialog.Submission s,int tenant,int actor,long activeCase){return java.util.concurrent.CompletableFuture.supplyAsync(()->{try{var command=new CaseServicePort.UpdateCaseOverviewCommand(tenant,actor,activeCase,s.orderedTypeIds(),s.intakeUserId(),baseline.configuration().rowVer(),baseline.caseRowVer(),s.layoutChanged(),s.intakeChanged());var result=caseService.updateCaseOverview(command);Platform.runLater(()->{overviewDateConfiguration=result.overview().configuration();latestCaseRowVer=result.overview().caseRowVer();renderConfiguredOverviewDates();if(result.changed())publishCaseFieldUpdated(activeCase,"overviewChanged",1);reloadCurrentCaseForViewMode();});return null;}catch(RuntimeException ex){LOG.warn("Edit Overview save failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);return rootMessage(ex);}},caseDateExecutor);}

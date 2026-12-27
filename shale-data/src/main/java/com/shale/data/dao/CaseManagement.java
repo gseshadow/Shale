@@ -150,4 +150,5 @@ public interface CaseManagement extends FormConfigurationServicePort {
     Set<String> confirmations();
     record Rows<T>(List<T> items) {}
     record Total(long value) {}
+    List<CaseDao.UserRow> intakeUsers(long caseId);
 }

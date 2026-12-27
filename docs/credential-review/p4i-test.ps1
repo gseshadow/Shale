@@ -44,6 +44,9 @@ try{
  $profile=Invoke-CaseCheck "workspace/cases/$lumen" $null 2
  if($profile.tenant -ne 2){throw 'tenant'}
  $null=Invoke-CaseCheck "workspace/cases/1" $null 2 @(403,404)
+ $null=Invoke-CaseCheck "$m/presentation/1" $null 0 @(403)
+ $null=Invoke-CaseCheck "$m/presentation/1" $null 1
+ $null=Invoke-CaseCheck "$m/intake-users/1" $null 1
  'profile and grid OK'
 $defaults=Invoke-CaseCheck "$m/defaults"
 $statuses=(Invoke-CaseCheck "$m/statuses").items

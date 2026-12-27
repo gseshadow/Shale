@@ -475,4 +475,30 @@ public final class CaseManagementController {
                 .map(FieldConfirmationPolicyDto::caseDateTypePolicyKey).toList()));
     }
 
+
+    @GetMapping("/intake-users/{id}")
+    public ResponseEntity<Rows<CaseDao.UserRow>> intakeUsers(@PathVariable("id") int id) {
+        return directory.run(u -> {
+            if(!u.admin) throw new SecurityException();
+            return new Rows<>(access(u,id,false).listUsersForTenant(u.tenant));
+        });
+    }
+
+    @GetMapping("/presentation/{id}")
+    public ResponseEntity<CaseOverviewAdministrationDto> presentation(@PathVariable("id") int id) {
+        return directory.run(u -> {
+            if(!u.admin) throw new SecurityException();
+            return new CaseServiceAdapter(access(u,id,false)).getCaseOverviewAdministration(id,u.tenant,u.actor);
+        });
+    }
+
+    @PostMapping("/presentation/{key}")
+    public ResponseEntity<Receipt> savePresentation(@PathVariable("key") UUID key,@RequestBody UpdateCaseOverviewCommand q) {
+        return directory.write(key,"case-presentation",q,true,u -> {
+            if(q.shaleClientId()!=u.tenant || q.actorUserId()!=u.actor) throw new SecurityException();
+            new CaseServiceAdapter(access(u,q.caseId(),true)).updateCaseOverview(q);
+            return Math.toIntExact(q.caseId());
+        });
+    }
+
 }

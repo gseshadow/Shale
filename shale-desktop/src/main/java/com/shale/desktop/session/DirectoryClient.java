@@ -177,6 +177,10 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     private record CaseLinkContactOptionDtoRows(List<CaseLinkContactOptionDto> items) {}
     public CaseManagement management() {
         return new CaseManagement() {
+            public List<CaseDao.UserRow> intakeUsers(long id) {
+                record Users(List<CaseDao.UserRow> items) {}
+                return request("management/intake-users/"+id,null,Users.class).items();
+            }
             public boolean restore(Delete q) { return saveAndRead("management/restore",q,id->id==q.id()); }
             public Set<String> confirmations() { return Set.copyOf(request("management/confirmations",null,StringRows.class).items()); }
             public Summary summary(int id) { return request("management/summary/"+id,null,Summary.class); }
@@ -326,6 +330,14 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
                 var svc=(CaseServicePort)proxy;
                 var q=(ResetLinkTypeOverrideCommand)args[0];
                 yield saveAndRead("management/resetLinkTypeOverride",q,id->null);
+            }
+            case "getCaseOverviewAdministration" ->
+                request("management/presentation/"+args[0],null,CaseOverviewAdministrationDto.class);
+            case "updateCaseOverview" -> {
+                var q=(UpdateCaseOverviewCommand)args[0];
+                yield saveAndRead("management/presentation",q,id->new CaseOverviewMutationResult(
+                        request("management/presentation/"+id,null,CaseOverviewAdministrationDto.class),
+                        q.layoutChanged() || q.intakeTakenByChanged(),q.layoutChanged(),q.intakeTakenByChanged()));
             }
             case "listConfirmationRoles" -> {
                 record Page(List<ConfirmationRole> items) {}
