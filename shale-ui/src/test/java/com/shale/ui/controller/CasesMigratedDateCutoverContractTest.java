@@ -44,7 +44,7 @@ final class CasesMigratedDateCutoverContractTest {
 
     @Test void exportUsesOneBatchBoundaryAndRetainsFormattingGuards() throws Exception {
         String service = read("src/main/java/com/shale/ui/services/CaseExportService.java");
-		String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryRecords.java");
+		String dao = read("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryDao.java");
         String exporter = read("src/main/java/com/shale/ui/export/CaseXlsxExporter.java");
 		assertTrue(service.contains("caseSummaryDao.listActiveGridForExport"));
 		assertFalse(service.contains("projectMigratedCaseDates"));

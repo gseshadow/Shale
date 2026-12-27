@@ -8,17 +8,19 @@ import org.junit.jupiter.api.Test;
 
 final class WhatsNewWiringContractTest {
 	@Test void authenticatedShellTriggersAfterInitialRouteAndLogoutResetsTheLaunchGuard() throws Exception {
-		String source = Files.readString(Path.of("src/main/java/com/shale/ui/navigation/SceneManager.java"));
-		int shell = source.indexOf("setScene(root, \"Shale\")");
-		int route = source.indexOf("showRouteInternal(AppRoute.myShale())", shell);
-		int trigger = source.indexOf("whatsNewCoordinator.start", route);
-		assertTrue(shell >= 0 && route > shell && trigger > route,
-				"What's New must start only after the authenticated shell and initial route are ready");
-		int teardown = source.indexOf("private void stopSessionOwnedWork()");
-		assertTrue(source.indexOf("whatsNewCoordinator.reset()", teardown) > teardown,
-				"logout/session teardown must reset the in-memory user-context guard");
-		assertTrue(source.contains("new ApplicationReleaseReadServiceAdapter(new ApplicationReleaseReadDao(dbSessionProvider))"));
-		assertTrue(source.contains("new UserReleaseStateServiceAdapter(new UserReleaseStateDao(dbSessionProvider))"));
+		String source = Files.readString(Path.of("../shale-desktop/src/main/java/com/shale/desktop/ApiDesktop.java"));
+        int shell = source.indexOf("stage.getScene().setRoot(root)");
+        int route = source.indexOf("shell.focusInitialPage()", shell);
+        int render = source.indexOf("render();", route);
+        int trigger = source.indexOf("startAnnouncements(session)", render);
+        assertTrue(shell >= 0 && route > shell && render > route && trigger > render);
+        int teardown = source.indexOf("private void stopLifecycle()");
+        assertTrue(teardown >= 0 && source.indexOf("stopAnnouncements();", teardown) > teardown);
+        assertTrue(source.contains("if (announcements != null) announcements.close();"));
+        assertTrue(source.contains("announcements = null;"));
+        assertTrue(source.contains("new com.shale.desktop.session.ReleaseAnnouncements(session)"));
+        assertTrue(source.contains("WhatsNewCoordinator(releases, releases,"));
+        assertTrue(source.contains("announcements.start(data.context().tenant(), data.context().employee())"));
 	}
 
 	@Test void bothPrimaryActionAndOrdinaryWindowCloseCrossTheDismissalBoundary() throws Exception {

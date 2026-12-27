@@ -50,42 +50,42 @@ public final class OrganizationDao implements Directory.OrganizationRecords, Org
 	public byte[] findOrganizationRowVer(int organizationId,int tenant){try(Connection con=db.requireConnection()){verifyTenantMatchesSession(con,tenant);try(PreparedStatement p=con.prepareStatement("SELECT RowVer FROM dbo.Organizations WHERE Id=? AND ShaleClientId=? AND ISNULL(IsDeleted,0)=0")){p.setInt(1,organizationId);p.setInt(2,tenant);try(ResultSet r=p.executeQuery()){return r.next()?r.getBytes(1):null;}}}catch(SQLException e){throw new IllegalStateException("Failed to load Organization concurrency token.",e);}}
 	private static com.shale.core.service.OrganizationServicePort.OrganizationTypeProfile toProfile(OrganizationTypeProfileRow row){return new com.shale.core.service.OrganizationServicePort.OrganizationTypeProfile(row.organizationId(),row.shaleClientId(),row.compatibilityOrganizationTypeId(),row.compatibilityConsistent(),row.assignments().stream().map(a->new com.shale.core.service.OrganizationServicePort.AssignedOrganizationType(a.assignmentId(),a.organizationTypeId(),a.primary(),a.sortOrder(),new com.shale.core.service.OrganizationServicePort.OrganizationTypeDefinition(a.definition().organizationTypeId(),a.definition().shaleClientId(),a.definition().systemKey(),a.definition().name(),a.definition().description(),a.definition().color(),a.definition().sortOrder(),a.definition().active(),a.definition().deleted(),a.definition().shaleClientId()==null?com.shale.core.service.OrganizationServicePort.OrganizationTypeOrigin.GLOBAL:com.shale.core.service.OrganizationServicePort.OrganizationTypeOrigin.TENANT,a.definition().rowVer()),a.rowVer())).toList());}
 
-	
 
-	
-	
-	
+
+
+
+
 
 	/** Immutable desktop-directory request. Public API callers deliberately retain the compatibility overload. */
-	
 
 
-	
 
-	
 
-	
 
-	
 
-	
 
-	
-	
-	
-	
-	
-	
-	
+
+
+
+
+
+
+
+
+
+
+
+
+
 	private static byte[] copy(byte[] value){return value==null?null:value.clone();}
 
-	
 
-	
-	
-	
 
-	
+
+
+
+
+
 
 	/** page is 0-based */
 	public PagedResult<Organization> findPage(int page, int pageSize) {

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MaterialRequestCardArchitectureTest {
     private static final Path CONTROLLER = Path.of("src/main/java/com/shale/ui/controller/CaseMaterialsTabController.java");
     private static final Path FACTORY = Path.of("src/main/java/com/shale/ui/component/factory/MaterialRequestCardFactory.java");
-    private static final Path DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/MaterialRequestRecords.java");
+    private static final Path DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/MaterialRequestDao.java");
 
     @Test
     void repositoryHasExactlyOneCanonicalMaterialRequestCardFactoryAndRequestsTabUsesIt() throws Exception {

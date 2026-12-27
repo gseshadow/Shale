@@ -25,10 +25,10 @@ import com.shale.core.model.TaskDueDatePolicy;
  * Shared task rules, assignment notifications and timeline generation.
  */
 public class TaskWorkflow implements TaskOperations {
-    
-    
 
-    
+
+
+
 
     private final TaskDao taskDao;
     private final UserDao userDao;
@@ -875,16 +875,16 @@ public class TaskWorkflow implements TaskOperations {
         return normalized.isBlank() ? null : normalized;
     }
 
-    
 
-    
 
-    
-    
 
-    
 
-    
 
-    
+
+
+
+
+
+
+
 }

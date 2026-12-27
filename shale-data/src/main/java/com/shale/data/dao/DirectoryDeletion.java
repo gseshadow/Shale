@@ -12,7 +12,7 @@ import static com.shale.data.dao.EntityActionAuditEvent.*;
 public final class DirectoryDeletion implements DirectoryConflict {
     private DirectoryDeletion() {}
 
-    
+
 
     // PartyAssignmentDao.requireEntity holds a shared lock through every add/restore.
     // Take the incompatible lock first, then inspect even unmanaged associations.

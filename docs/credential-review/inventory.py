@@ -80,6 +80,11 @@ server = walk(api, edges)
 sql = {n for n in back if n.startswith(('java.sql.', 'javax.sql.', 'com.zaxxer.')) and
        re.search(r'#(execute\w*|prepare\w*|getConnection|commit|rollback|addBatch)\(', n)}
 db = walk(sql, back)
+client_back = defaultdict(set)
+for caller, targets in client_edges.items():
+    for target in targets:
+        client_back[target].add(caller)
+client_db = walk(sql, client_back)
 write('api', 'route handler location', [(v,k,source[k]) for k,v in api.items()])
 write('calls', 'caller location target', [(c, source[c], n) for n in db if not ui(n) and short(n).split('#')[0]!=short(n).split('#')[1]
                                         for c in back[n] if ui(c) and c in desktop and c in source])
@@ -93,7 +98,8 @@ for n in sorted(source):
         continue
     if not any(t in sql for t in edges[n]) and not any(ui(c) and not ui(n) for c in back[n]):
         continue
-    status = ('desktop' if n in desktop else 'API' if n in server else 'unresolved')
+    status = ('desktop' if n in desktop and n in client_db else
+              'shared contract' if n in desktop else 'API' if n in server else 'unresolved')
     feature, method = short(n).split('#',1)
     read = re.match('currentActor|partyCatalog|participants|notificationHigh|get|find|read|list|load|count|is|has|search|fetch|lookup|resolve|select|check|exists|require|verify',method)
     write_op = re.match('append|sync|populate|merge|confirm|reset|mutate|deactivate|reorder|configure|reactivate|acknowledge|rename|save|create|insert|update|delete|set|add|remove|mark|assign|record|log|revoke|end|upsert|replace|apply|restore|change|archive|clear|complete|soft|link|unlink|move|enroll|heartbeat',method)
@@ -107,8 +113,6 @@ for n in sorted(source):
         rw = 'context'
     if method == feature:
         continue
-    if feature == 'MaterialItemServicePort' and boundary:
-        status = 'HTTP binding'
     origin = n
     while server.get(origin):
         origin = server[origin]
@@ -117,10 +121,10 @@ for n in sorted(source):
                  'M' if read and n in server else 'L',
                  path(n,desktop) if n in desktop else '',
                  api.get(origin, ''), path(n,server) if n in server else 'no traced route',
-                 'existing HTTP client' if status == 'HTTP binding' else 'verify DTO and policy' if n in server else 'map or add endpoint'])
+                 'server implementation outside client classpath' if status == 'shared contract' else 'verify DTO and policy' if n in server else 'map or add endpoint'])
 write('inventory','scope layer feature source method mechanism intent authorization transaction size desktop_path route API_path gap',rows)
 assert len(api) == len(set(api.values())) == 308, "Reconcile mapping changes"
-assert not any(n.startswith('com.shale.data.auth.AuthService#login(') for n in desktop)
+assert not (desktop.keys() & client_db.keys()), "Client execution reaches SQL"
 assert not any(n.startswith('com.shale.data.') for n in desktop)
 assert not any('MaterialItemDao#' in n for n in desktop)
 print(len(roots),len(api),len(rows))

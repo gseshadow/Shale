@@ -60,18 +60,18 @@ final class TaskDetailCaseCardHydrationTest {
 
     @Test
     void calendarTaskDetailHydrationQueriesRealCaseCardVisualMetadata() throws Exception {
-        String taskDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskRecords.java"));
-        String sceneManager = Files.readString(Path.of("src/main/java/com/shale/ui/navigation/SceneManager.java"));
+        String taskDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskDao.java"));
+        String apiDesktop = Files.readString(Path.of("../shale-desktop/src/main/java/com/shale/desktop/ApiDesktop.java"));
         String dialog = Files.readString(Path.of("src/main/java/com/shale/ui/component/dialog/TaskDetailDialog.java"));
 
         assertTrue(taskDao.contains("current_status.CurrentStatusName AS CasePrimaryStatusName"));
         assertTrue(taskDao.contains("current_status.PrimaryStatusColor AS CasePrimaryStatusColor"));
         assertTrue(taskDao.contains("pa.Color AS CasePracticeAreaColor"));
-        assertTrue(sceneManager.contains("initialDetail == null ? \"\" : initialDetail.casePrimaryStatusColor()"));
-        assertTrue(sceneManager.contains("initialDetail == null ? \"\" : initialDetail.casePracticeAreaColor()"));
+        assertTrue(apiDesktop.contains("x.casePrimaryStatusColor()"));
+        assertTrue(apiDesktop.contains("x.casePracticeAreaColor()"));
         assertTrue(dialog.contains("CaseCardFactory.Variant.EMBEDDED"));
-        String taskDetailOpener = sceneManager.substring(sceneManager.indexOf("public void openTaskProfile(Long taskId, Runnable onTaskChanged)"));
-        taskDetailOpener = taskDetailOpener.substring(0, taskDetailOpener.indexOf("private void showTaskDetailDialog"));
+        String taskDetailOpener = apiDesktop.substring(apiDesktop.indexOf("void open(Boolean complete,"));
+        taskDetailOpener = taskDetailOpener.substring(0, taskDetailOpener.indexOf("TaskDetailDialog.showAndWait("));
         assertFalse(taskDetailOpener.contains("CalendarFeed"), "Task-detail mini case card must not use Calendar feed colors.");
     }
 

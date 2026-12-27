@@ -29,19 +29,19 @@ import org.mindrot.jbcrypt.BCrypt;
 
 public final class UserDao implements UserRecords {
 	private final EntityActionAuditDao entityActionAuditDao = new EntityActionAuditDao();
-	
 
-	
 
-	
 
-	
 
-	
 
-	
 
-	
+
+
+
+
+
+
+
 
 	private final DbSessionProvider db;
 
@@ -443,8 +443,8 @@ public final class UserDao implements UserRecords {
 		} catch(SQLException e){ throw new RuntimeException("Failed to list users for management",e); }
 	}
 
-	
-	
+
+
 
 	/** Atomic administrative profile/role update. Lifecycle and credentials are deliberately excluded. */
 	public UserUpdateResult updateManagedUser(UserUpdateRequest request) {

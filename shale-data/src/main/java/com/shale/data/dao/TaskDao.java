@@ -39,11 +39,11 @@ public final class TaskDao implements TaskRecords {
     private static final String PRIORITY_SYSTEM_KEY_NORMAL = "normal";
     private static final String TASK_STATUS_SYSTEM_KEY_OPEN = "open";
     private static final String TASK_STATUS_SYSTEM_KEY_COMPLETED = "completed";
-    
 
-    
 
-    
+
+
+
     /**
      * Temporary default tinyint role used for primary task assignee rows.
      * <p>
@@ -56,15 +56,15 @@ public final class TaskDao implements TaskRecords {
     }
     private record TaskStatusLookupRow(int id, String name, Integer sortOrder, String systemKey, String colorHex) {
     }
-    
-    
-    
-    
 
-    
 
-    
-    
+
+
+
+
+
+
+
 
     private final DbSessionProvider db;
     private final PhiAuditService phiAuditService;
@@ -2877,5 +2877,5 @@ public final class TaskDao implements TaskRecords {
         return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 
-    
+
 }

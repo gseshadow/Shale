@@ -20,9 +20,9 @@ import org.slf4j.LoggerFactory;
 /** A single runtime connection and one bounded batch; no cards, dates, directory points or child loads. */
 public final class SuggestionDao implements SuggestionRecords {
     private static final Logger LOG = LoggerFactory.getLogger(SuggestionDao.class);
-    
-    
-    
+
+
+
     private final DbSessionProvider db;
 
     public SuggestionDao(DbSessionProvider db) { this.db = Objects.requireNonNull(db); }

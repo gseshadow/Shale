@@ -128,7 +128,7 @@ build_custom_runtime_image() {
   local jlink_bin="$base_jdk_runtime/bin/jlink"
   local jdk_jmods_dir="$base_jdk_runtime/jmods"
   local module_path="$jdk_jmods_dir:$javafx_jmods_dir"
-  local modules="javafx.controls,javafx.fxml,java.sql,java.naming,java.net.http,jdk.crypto.ec"
+  local modules="javafx.controls,javafx.fxml,java.naming,java.net.http,jdk.crypto.ec"
 
   if [[ ! -x "$jlink_bin" ]]; then
     echo "Expected jlink executable at $jlink_bin" >&2

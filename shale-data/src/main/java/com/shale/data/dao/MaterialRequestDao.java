@@ -232,9 +232,9 @@ public final class MaterialRequestDao implements MaterialRequestRecords {
             """;
         try(Connection con=db.requireConnection();PreparedStatement ps=con.prepareStatement(sql)){verifyTenant(con,tenant);ps.setInt(1,tenant);setTs(ps,2,now);try(ResultSet rs=ps.executeQuery()){List<MaterialRequestFollowUpNotificationCandidate> out=new ArrayList<>();while(rs.next())out.add(new MaterialRequestFollowUpNotificationCandidate(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getString(4),(Integer)rs.getObject(5),(Integer)rs.getObject(6),ldt(rs,"NextFollowUpAt"),(Integer)rs.getObject(8)));return out;}}catch(SQLException e){throw sqlFailure(e);}
     }
-    
 
-    
+
+
 
     public List<MaterialRequestUpdateDto> listUpdates(long caseId,long requestId,int tenant){
         String sql="SELECT mu.Id,mu.ShaleClientId,mu.CaseId,mu.MaterialRequestId,mu.UpdateType,mu.FieldKey,mu.Body,mu.ActorUserId,%s AS ActorDisplayName,mu.CreatedAt FROM dbo.MaterialRequestUpdates mu JOIN dbo.MaterialRequests mr ON mr.Id=mu.MaterialRequestId AND mr.ShaleClientId=mu.ShaleClientId AND mr.CaseId=mu.CaseId JOIN dbo.Users u ON u.Id=mu.ActorUserId AND u.ShaleClientId=mu.ShaleClientId WHERE mu.ShaleClientId=? AND mu.CaseId=? AND mu.MaterialRequestId=? ORDER BY mu.CreatedAt DESC,mu.Id DESC".formatted(userDisplayName("u"));

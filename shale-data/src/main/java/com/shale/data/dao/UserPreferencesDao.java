@@ -151,7 +151,7 @@ public final class UserPreferencesDao implements UserPreferencesRecords {
 		return timestamp == null ? Instant.now() : timestamp.toInstant();
 	}
 
-	
 
-	
+
+
 }

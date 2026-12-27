@@ -25,8 +25,8 @@ final class UserDetailAssignedCasesCutoverTest {
         assertTrue(controller.contains("userDetailCache.matches(targetUserId, targetShaleClientId)"));
         assertTrue(controller.contains(".map(this::createAssignedCaseCard)"));
     }
-    @Test void productionCompositionInjectsCaseSummaryDao() throws Exception {
-        String scene=read("src/main/java/com/shale/ui/navigation/SceneManager.java");
-        assertTrue(scene.contains("new UserDetailService(userDao, new CaseSummaryRecords(dbSessionProvider), taskDao)"));
+    @Test void productionCompositionInjectsEmployeeWorkspace() throws Exception {
+        String scene=read("../shale-desktop/src/main/java/com/shale/desktop/ApiDesktop.java");
+        assertTrue(scene.contains("new com.shale.ui.services.UserDetailService(bridge.employees())"));
     }
 }

@@ -21,7 +21,7 @@ public final class CalendarFeedDao implements CalendarFeedRecords {
     }
 
 
-    
+
 
     public List<CalendarTaskCardRow> listTaskCardRows(int shaleClientId, List<Integer> taskIds) {
         if (shaleClientId <= 0 || taskIds == null || taskIds.isEmpty()) return List.of();

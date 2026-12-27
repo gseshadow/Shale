@@ -88,9 +88,9 @@ public final class CaseDao implements CaseRecords {
 	public static final String PRACTICE_AREA_KEY_PERSONAL_INJURY = "personal_injury";
 	public static final String PRACTICE_AREA_KEY_SEXUAL_ASSAULT = "sexual_assault";
 
-	
 
-	
+
+
 
 	private final DbSessionProvider db;
 	private final PhiAuditService phiAuditService;
@@ -108,25 +108,25 @@ public final class CaseDao implements CaseRecords {
 	}
 
 	/** DAO read-model for lists/cards. */
-	
 
-	
 
-	
 
-	
 
-	
 
-	
 
-	
 
-	
 
-	
 
-    
+
+
+
+
+
+
+
+
+
+
 
 	private record CaseSchema(String deletedColumn, String rowVersionColumn) {
 		String rowVersionSelectExpression(String alias) {
@@ -138,15 +138,15 @@ public final class CaseDao implements CaseRecords {
 		}
 	}
 
-	
 
-	
 
-	
 
-	
 
-	
+
+
+
+
+
 
 	/** A deliberately narrow, tenant-scoped exact-name check used only by New Intake. */
 	public List<IntakeDuplicateCase> findIntakeDuplicateCases(int shaleClientId, String caseName) {
@@ -396,7 +396,7 @@ public final class CaseDao implements CaseRecords {
 		}
 	}
 
-	
+
 
 	private List<ConfiguredDateValue> validateConfiguredIntakeDates(Connection con, NewIntakeCreateRequest request) throws SQLException {
 		long currentId = 0;
@@ -4454,7 +4454,7 @@ public final class CaseDao implements CaseRecords {
 		}
 	}
 
-	
+
 
 	public void setPracticeArea(long caseId, int shaleClientId, int practiceAreaId) {
 		String sql = """
@@ -5490,7 +5490,7 @@ public final class CaseDao implements CaseRecords {
 		return null;
 	}
 
-	
+
 
 	public List<PracticeAreaRow> listPracticeAreasForTenant(int shaleClientId) {
 		try (Connection con = db.requireConnection()) {
@@ -5629,7 +5629,7 @@ public final class CaseDao implements CaseRecords {
         new CaseTeamMembershipDao(db).changePracticeAndAttorney(caseId,shaleClientId,actorUserId,practiceAreaId,responsibleAttorneyUserId);
 	}
 
-	
+
 
 	public List<UserRow> listAttorneysForTenant(int shaleClientId) {
 		String baseSql = """
@@ -5725,11 +5725,11 @@ public final class CaseDao implements CaseRecords {
 		}
 	}
 
-	
 
-	
 
-	
+
+
+
 
 	public List<CaseUserRoleRow> listCaseUserRoles(long caseId) {
 		String sql = """

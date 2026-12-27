@@ -37,8 +37,8 @@ class CaseDateAssociatedCaseDataPathContractTest {
         assertTrue(launcher.contains("isCurrent(captured, caseDateId, generation)"));
         assertTrue(launcher.contains("date.shaleClientId() == context.tenantId()"));
         assertFalse(launcher.contains("listActiveForCalendar"));
-        assertFalse(launcher.contains("CaseSummaryRecords"));
-        assertFalse(launcher.contains("CaseRecords"));
+        assertFalse(launcher.contains("CaseSummaryDao"));
+        assertFalse(launcher.contains("CaseDao"));
         assertTrue(launcher.contains("onOpenCase"));
     }
 

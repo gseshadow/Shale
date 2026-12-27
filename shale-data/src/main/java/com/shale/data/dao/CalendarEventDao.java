@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Objects;
 
 public final class CalendarEventDao implements CalendarEventRecords {
-    
+
     private final DbSessionProvider db;
     private final EntityActionAuditDao audit = new EntityActionAuditDao();
 

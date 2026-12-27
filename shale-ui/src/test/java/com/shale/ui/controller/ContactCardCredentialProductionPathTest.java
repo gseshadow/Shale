@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 class ContactCardCredentialProductionPathTest {
     @Test void directoryQueryUsesEffectiveHistoricalCredentialResolution() throws Exception {
-        String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactRecords.java"));
+        String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactDao.java"));
         String method = dao.substring(dao.indexOf("public PagedResult<ContactCardSummaryRow> findDirectoryContactsPage"),
                 dao.indexOf("public long countDirectoryContacts", dao.indexOf("public PagedResult<ContactCardSummaryRow> findDirectoryContactsPage")));
         assertTrue(method.contains("OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"), "the directory page query must remain bounded");
@@ -66,7 +66,7 @@ class ContactCardCredentialProductionPathTest {
     }
 
     @Test void directoryAndCaseOverviewProductionCardsRenderTheSameEffectiveName() throws Exception {
-        String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseRecords.java"));
+        String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
         String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
                 caseDao.indexOf("private void insertCasePartyWithValidation"));
         assertTrue(parties.contains("ContactCredentials"));
@@ -97,15 +97,15 @@ class ContactCardCredentialProductionPathTest {
     }
 
 	@Test void searchAndCasePartyLoadingUseOneBoundedClassificationEnrichmentPerResultSet() throws Exception {
-		String contactDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactRecords.java"));
+		String contactDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/ContactDao.java"));
 		String search = contactDao.substring(contactDao.indexOf("public List<DirectoryContactRow> searchContacts"),
 				contactDao.indexOf("public DirectoryContactRow findDirectoryContactById"));
 		assertTrue(search.contains("withCardClassifications(con, shaleClientId, selected)"));
 		assertFalse(search.contains("findClassificationProfile"), "search must not load a full profile per card");
-		String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseRecords.java"));
+		String caseDao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseDao.java"));
 		String parties = caseDao.substring(caseDao.indexOf("public List<CasePartyDto> listCaseParties"),
 				caseDao.indexOf("private void insertCasePartyWithValidation"));
-		assertEquals(1, count(parties, "ContactRecords.loadCardClassifications("),
+		assertEquals(1, count(parties, "ContactDao.loadCardClassifications("),
 				"the complete Case party set must use one classification query");
 		assertTrue(parties.contains("distinct().toList()"));
 	}

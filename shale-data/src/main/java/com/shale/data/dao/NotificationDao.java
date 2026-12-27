@@ -617,8 +617,8 @@ public final class NotificationDao implements NotificationRecords {
 		return new NotificationRetrievalException(authorization?RetrievalFailureKind.AUTHORIZATION:RetrievalFailureKind.TRANSIENT,error);
 	}
 
-	
 
-	
-	
+
+
+
 }

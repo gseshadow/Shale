@@ -15,14 +15,14 @@ import javafx.stage.Window;
 /** Single construction boundary for tenant User Management. */
 public final class UserManagementLauncher {
     private EmployeeWorkspace remote;
-    
+
     private final Executor executor;
     public static UserManagementLauncher authenticated(EmployeeWorkspace remote, Executor executor) {
         return new UserManagementLauncher(executor,remote);
     }
     private UserManagementLauncher(Executor executor, EmployeeWorkspace remote) {
         this.remote=Objects.requireNonNull(remote);
-        
+
         this.executor=Objects.requireNonNull(executor);
     }
     public void open(Window owner, int tenantId, int actorUserId, Consumer<DefinitionManagementResult> onClosed) {

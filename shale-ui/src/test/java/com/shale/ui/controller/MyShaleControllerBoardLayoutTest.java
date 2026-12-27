@@ -181,7 +181,7 @@ final class MyShaleControllerBoardLayoutTest {
 	@Test
 	void updatedAtIsCarriedThroughAssignedCaseModelAndSorts() throws Exception {
 		String source = Files.readString(Path.of("src/main/java/com/shale/ui/controller/MyShaleController.java"));
-		String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryRecords.java"));
+		String dao = Files.readString(Path.of("../shale-data/src/main/java/com/shale/data/dao/CaseSummaryDao.java"));
 
 		assertTrue(dao.contains("c.CreatedAt, c.UpdatedAt"),
 				"Authoritative assigned-case query should select Cases.UpdatedAt");

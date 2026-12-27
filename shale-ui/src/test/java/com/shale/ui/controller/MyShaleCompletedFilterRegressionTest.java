@@ -15,7 +15,7 @@ import com.shale.core.dto.CaseTaskListItemDto;
 
 final class MyShaleCompletedFilterRegressionTest {
     private static final Path CONTROLLER = Path.of("src/main/java/com/shale/ui/controller/MyShaleController.java");
-    private static final Path TASK_DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskRecords.java");
+    private static final Path TASK_DAO = Path.of("../shale-data/src/main/java/com/shale/data/dao/TaskDao.java");
 
     @Test
     void showCompletedAddsCompletedTasksToDefaultViewAndTurningItOffRestoresIncompleteOnly() throws Exception {

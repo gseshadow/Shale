@@ -34,41 +34,41 @@ import org.slf4j.LoggerFactory;
 /** The authoritative SQL boundary for shared, tenant-scoped Case summaries. */
 public final class CaseSummaryDao implements CaseSummaryRecords {
 	private static final Logger LOG = LoggerFactory.getLogger(CaseSummaryDao.class);
-	
-	
+
+
 	/** Closed allow-list shared by the Cases UI and this SQL boundary. */
-	
-	
+
+
 
 	/** Consumer-specific, PHI-bearing shape. It is deliberately not part of CaseSummaryProjection. */
-	
 
-	
+
+
 	private static final int EXPORT_BATCH_SIZE = 500;
 
 	/** Assigned-Case board enrichment; sensitive card fields remain outside the shared projection. */
-	
+
 
 	/** Desktop global-search shape; only fields consumed by its existing compact Case card. */
-	
+
 
 	/** Server/web Case-search shape, kept separate from the PHI-minimized shared summary. */
-	
+
 
 	/** Calendar selector/card data; Calendar event identity and scheduling stay outside this row. */
-	
+
 
 	/** PHI-bearing dates needed only by the bounded desktop Case document composition. */
-	
+
 
 	/** Case-party relationship metadata composed with the authoritative Case summary. */
-	
+
 
 	/** Deleted-search card data plus the concurrency token consumed by the lifecycle restore command. */
-	
+
 
 	/** PHI-bearing detail used only by the desktop Case-status report. */
-	
+
 
 	private final DbSessionProvider db;
 
