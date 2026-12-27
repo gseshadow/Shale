@@ -309,7 +309,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             case "mutateMigratedCompatibilityDates" -> {
                 var svc=(CaseServicePort)proxy;
                 var q=(CaseDateAggregateCommand)args[0];
-                yield saveAndRead("management/mutateMigratedCompatibilityDates",q,id->svc.loadMigratedCompatibilityDateSnapshot(q.caseId(),0,0));
+                yield saveAndRead("management/mutateMigratedCompatibilityDates",CaseManagement.DateEdit.from(q),id->svc.loadMigratedCompatibilityDateSnapshot(q.caseId(),0,0));
             }
             case "createLinkType" -> {
                 var svc=(CaseServicePort)proxy;

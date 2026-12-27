@@ -2,6 +2,7 @@ package com.shale.data.dao;
 
 import java.util.*;
 import java.time.*;
+import com.shale.core.model.*;
 import com.shale.core.dto.*;
 import com.shale.core.service.FormConfigurationServicePort;
 import com.shale.data.dao.CaseDao.*;
@@ -151,4 +152,45 @@ public interface CaseManagement extends FormConfigurationServicePort {
     record Rows<T>(List<T> items) {}
     record Total(long value) {}
     List<CaseDao.UserRow> intakeUsers(long caseId);
+
+    // Preserve intent explicitly. A missing value must never be interpreted as a clear.
+    enum Intent { UNCHANGED, CREATE, UPDATE, CLEAR }
+    record DateChange(Intent intent, Long occurrenceId, byte[] version, CompatibilityCaseDateMutation.Value value) {
+        public static DateChange from(CompatibilityCaseDateMutation mutation) {
+            return switch(mutation) {
+                case CompatibilityCaseDateMutation.Unchanged v -> new DateChange(Intent.UNCHANGED,null,null,null);
+                case CompatibilityCaseDateMutation.Create v -> new DateChange(Intent.CREATE,null,
+                        v.expectedAbsent().observedCaseRowVer(),v.value());
+                case CompatibilityCaseDateMutation.Update v -> new DateChange(Intent.UPDATE,v.occurrenceId(),
+                        v.expectedRowVer(),v.value());
+                case CompatibilityCaseDateMutation.Clear v -> new DateChange(Intent.CLEAR,v.occurrenceId(),
+                        v.expectedRowVer(),null);
+            };
+        }
+        public CompatibilityCaseDateMutation mutation(MigratedCaseDateKey key) {
+            if(intent==null || (intent==Intent.CREATE || intent==Intent.UPDATE)!=(value!=null)
+                    || (intent==Intent.CLEAR || intent==Intent.UPDATE)!=(occurrenceId!=null)
+                    || (intent==Intent.UNCHANGED)!=(version==null)) throw new IllegalArgumentException();
+            return switch(intent) {
+                case UNCHANGED -> new CompatibilityCaseDateMutation.Unchanged(key);
+                case CREATE -> new CompatibilityCaseDateMutation.Create(key,
+                        new CompatibilityCaseDateMutation.ExpectedAbsent(version),value);
+                case UPDATE -> new CompatibilityCaseDateMutation.Update(key,occurrenceId,version,value);
+                case CLEAR -> new CompatibilityCaseDateMutation.Clear(key,occurrenceId,version);
+            };
+        }
+    }
+
+    record DateEdit(long caseId, byte[] version, Map<MigratedCaseDateKey,DateChange> changes) {
+        public static DateEdit from(CaseDateAggregateCommand q) {
+            var changes=new EnumMap<MigratedCaseDateKey,DateChange>(MigratedCaseDateKey.class);
+            q.dates().forEach((key,intent)->changes.put(key,DateChange.from(intent)));
+            return new DateEdit(q.caseId(),q.expectedCaseRowVer(),changes);
+        }
+        public CaseDateAggregateCommand command(int tenant,int actor) {
+            var dates=new EnumMap<MigratedCaseDateKey,CompatibilityCaseDateMutation>(MigratedCaseDateKey.class);
+            changes.forEach((key,value)->dates.put(key,value.mutation(key)));
+            return new CaseDateAggregateCommand(tenant,actor,caseId,version,dates);
+        }
+    }
 }

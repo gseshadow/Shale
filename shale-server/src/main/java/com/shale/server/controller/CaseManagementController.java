@@ -329,9 +329,9 @@ public final class CaseManagementController {
     }
 
     @PostMapping("/mutateMigratedCompatibilityDates/{key}")
-    public ResponseEntity<Receipt> mutateMigratedCompatibilityDates(@PathVariable("key") UUID key,@RequestBody CaseDateAggregateCommand q) {
-        return directory.write(key,"mutateMigratedCompatibilityDates",q,false,u -> {
-            if(q.shaleClientId()!=u.tenant || q.actorUserId()!=u.actor) throw new SecurityException();
+    public ResponseEntity<Receipt> mutateMigratedCompatibilityDates(@PathVariable("key") UUID key,@RequestBody DateEdit edit) {
+        return directory.write(key,"mutateMigratedCompatibilityDates",edit,false,u -> {
+            var q=edit.command(u.tenant,u.actor);
             var service=new CaseServiceAdapter(access(u,q.caseId(),true));
             var result=service.mutateMigratedCompatibilityDates(q);
             if(!result.conflicts().isEmpty()) throw conflict();
