@@ -798,7 +798,58 @@ public final class UserController {
 		});
 	}
 
-	private void initializeUserCalendarControls() {
+    private record ScheduleUser(int tenant,int id,String displayName,String color) {}
+    private ScheduleUser workspaceUser;
+    private Consumer<Long> workspaceTask;
+
+    private ScheduleUser scheduleUser() {
+        if(workspaceUser!=null) return workspaceUser;
+        return currentUser==null ? null : new ScheduleUser(currentUser.shaleClientId(),currentUser.id(),
+                currentUser.displayName(),currentUser.color());
+    }
+
+    /** Reuse the employee profile's existing schedule without starting the other profile loaders. */
+    public VBox attachSchedule(AppState state,com.shale.data.dao.CalendarWorkspace remote,int employee,
+                               Consumer<Integer> openCase,Consumer<Long> openTask,
+                               java.util.function.BiConsumer<Integer,Long> openDate) {
+        this.appState=state;
+        this.calendarService=new CalendarService(remote);
+        this.workspaceTask=openTask;
+        this.onOpenCase=openCase;
+        this.onOpenCaseDates=openDate;
+        userScheduleAgendaPane=new ScheduleAgendaPane(userCalendarAgendaBox,userCalendarStatusLabel,
+                new ScheduleAgendaPane.ClickHandlers(this::openUserCalendarEventEditor,this::openTaskFromCalendar,
+                        this::openCaseFromCalendar,openDate));
+        if(calendarSection.getParent() instanceof javafx.scene.layout.Pane parent)
+            parent.getChildren().remove(calendarSection);
+        calendarSection.setVisible(true);
+        calendarSection.setManaged(true);
+        userCalendarNewEventButton.setDisable(true);
+        showUserCalendarMessage("Loading calendar…");
+        int tenant=state.getShaleClientId();
+        dbExec.submit(()->{
+            try {
+                var user=remote.employees().stream().filter(r->r.id()==employee).findFirst().orElseThrow();
+                Platform.runLater(()->{
+                    if(dbExec.isShutdown()) return;
+                    workspaceUser=new ScheduleUser(tenant,employee,user.displayName(),user.color());
+                    userCalendarNewEventButton.setDisable(false);
+                    resetAndLoadUserCalendar();
+                });
+            } catch(RuntimeException unavailable) {
+                Platform.runLater(()->{ if(!dbExec.isShutdown()) showUserCalendarMessage("Calendar is unavailable."); });
+            }
+        });
+        return calendarSection;
+    }
+
+    public void disposeSchedule() {
+        userCalendarRefreshSequence++;
+        workspaceUser=null;
+        dbExec.shutdownNow();
+    }
+
+    private void initializeUserCalendarControls() {
 		setUserCalendarLayerDefaults();
 		if (userCalendarAgendaBox != null) {
 			userScheduleAgendaPane = new ScheduleAgendaPane(userCalendarAgendaBox, userCalendarStatusLabel,
@@ -853,16 +904,16 @@ public final class UserController {
 	}
 
 	private void loadUserCalendarAsync(boolean resetScroll) {
-		if (calendarService == null || appState == null || currentUser == null) {
+		if (calendarService == null || appState == null || scheduleUser()==null) {
 			showUserCalendarMessage("Calendar is unavailable.");
 			return;
 		}
 		Integer tenantId = appState.getShaleClientId();
-		if (tenantId == null || tenantId <= 0 || tenantId != currentUser.shaleClientId()) {
+		if (tenantId == null || tenantId <= 0 || tenantId != scheduleUser().tenant()) {
 			showUserCalendarMessage("Calendar is unavailable because no tenant is selected.");
 			return;
 		}
-		final int targetUserId = currentUser.id();
+		final int targetUserId = scheduleUser().id();
 		final int targetTenantId = tenantId;
 		final long requestId = ++userCalendarRefreshSequence;
 		LocalDate today = LocalDate.now();
@@ -875,7 +926,7 @@ public final class UserController {
 				List<CalendarFeedItem> loaded = calendarService.listCalendarFeedForUserSchedule(targetTenantId, start, end, targetUserId);
 				Platform.runLater(() ->
 				{
-					if (requestId != userCalendarRefreshSequence || currentUser == null || currentUser.id() != targetUserId)
+					if (requestId != userCalendarRefreshSequence || scheduleUser()==null || scheduleUser().id() != targetUserId)
 						return;
 					userCalendarItems = loaded == null ? List.of() : List.copyOf(loaded);
 					renderUserCalendar(resetScroll);
@@ -892,7 +943,7 @@ public final class UserController {
 
 	private void renderUserCalendar(boolean resetScroll) {
 		if (userCalendarTitleLabel != null)
-			userCalendarTitleLabel.setText((currentUser == null ? "User" : safeText(currentUser.displayName())) + "'s Schedule");
+			userCalendarTitleLabel.setText((scheduleUser()==null ? "User" : safeText(scheduleUser().displayName())) + "'s Schedule");
 		if (userScheduleAgendaPane == null)
 			return;
 		userScheduleAgendaPane.render(userCalendarItems, userCalendarSourceFilter,
@@ -909,6 +960,7 @@ public final class UserController {
 	}
 
 	private void openTaskFromCalendar(Long taskId) {
+        if(workspaceTask!=null) { workspaceTask.accept(taskId); return; }
 		openTask(taskId);
 		loadUserCalendarAsync(false);
 	}
@@ -919,14 +971,14 @@ public final class UserController {
 	}
 
 	private void onUserCalendarNewEvent() {
-		if (calendarService == null || appState == null || currentUser == null)
+		if (calendarService == null || appState == null || scheduleUser()==null)
 			return;
 		Integer tenantId = appState.getShaleClientId();
 		if (tenantId == null || tenantId <= 0)
 			return;
-		final int viewedUserId = currentUser.id();
-		final String viewedName = safeText(currentUser.displayName());
-		final String viewedColor = currentUser.color();
+		final int viewedUserId = scheduleUser().id();
+		final String viewedName = safeText(scheduleUser().displayName());
+		final String viewedColor = scheduleUser().color();
 		dbExec.submit(() ->
 		{
 			try {
@@ -2066,6 +2118,7 @@ public final class UserController {
 	}
 
 	private Window taskDialogOwner() {
+        if(workspaceTask!=null && calendarSection.getScene()!=null) return calendarSection.getScene().getWindow();
 		if (assignedTasksContainer != null && assignedTasksContainer.getScene() != null) {
 			return assignedTasksContainer.getScene().getWindow();
 		}

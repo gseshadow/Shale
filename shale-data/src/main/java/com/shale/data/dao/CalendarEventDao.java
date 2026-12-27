@@ -14,7 +14,18 @@ public final class CalendarEventDao {
     private final DbSessionProvider db;
     private final EntityActionAuditDao audit = new EntityActionAuditDao();
 
+    private final boolean restricted;
+
     public CalendarEventDao(DbSessionProvider db) {
+        this(db,false);
+    }
+
+    public static CalendarEventDao workspace(DbSessionProvider db) {
+        return new CalendarEventDao(db,true);
+    }
+
+    private CalendarEventDao(DbSessionProvider db,boolean restricted) {
+        this.restricted=restricted;
         this.db = Objects.requireNonNull(db, "db");
     }
 
@@ -209,7 +220,7 @@ public final class CalendarEventDao {
 
     public void deleteCalendarEvent(int calendarEventId, int shaleClientId) {
         if (calendarEventId <= 0 || shaleClientId <= 0) return;
-        String sql = """
+        String sql = restricted ? "EXEC dbo.ShaleRemoveManualEvent ?,?,?" : """
                 DELETE FROM dbo.CalendarEvents
                 WHERE CalendarEventId = ?
                   AND ShaleClientId = ?

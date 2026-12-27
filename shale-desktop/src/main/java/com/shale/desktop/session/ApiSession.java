@@ -321,6 +321,7 @@ public final class ApiSession implements UiAuthService {
             // Retry only contracts with durable receipts, preserving the exact request.
             if (!path.matches("/api/workspace/directory/(contacts|organizations)/(save|edit|create|remove|restore|organization)/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/requests/[0-9]+/(create|edit|delete|note|source)/[0-9a-f-]{36}")
+                    && !path.matches("/api/workspace/directory/calendar/[a-zA-Z]+/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/activity/(add|edit|delete)/[0-9a-f-]{36}")
                     && !path.matches("/api/workspace/directory/participants/(party|team|primary|restore|contact|lookup|role(/(REMOVE|RESTORE|RESET))?)/[0-9a-f-]{36}")
                     && (!(body instanceof com.shale.data.dao.TaskEditor.Command cmd) || cmd.requestId() == null))

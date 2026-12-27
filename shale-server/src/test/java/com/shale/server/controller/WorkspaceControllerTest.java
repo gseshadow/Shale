@@ -34,6 +34,9 @@ class WorkspaceControllerTest {
     }
 
     @Test void settingsAreAllowlistedByNameAndValue() {
+        assertTrue(WorkspaceController.allowed("calendar.layer.case_dates.visible","true"));
+        assertTrue(WorkspaceController.allowed("calendar.layer.case_dates.visible","false"));
+        assertFalse(WorkspaceController.allowed("calendar.layer.case_dates.visible","1"));
         assertTrue(WorkspaceController.allowed("appearance.theme", "DARK"));
         assertTrue(WorkspaceController.allowed("my_shale_tasks.task_sort", "Due Date (Latest)"));
         assertFalse(WorkspaceController.allowed("appearance.theme", "custom"));

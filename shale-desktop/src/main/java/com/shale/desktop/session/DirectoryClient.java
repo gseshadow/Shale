@@ -1,6 +1,11 @@
 package com.shale.desktop.session;
 
 import com.shale.core.dto.*;
+import com.shale.core.model.CalendarEvent;
+import com.shale.core.model.CalendarEventType;
+import com.shale.core.model.CalendarFeedItem;
+import com.shale.core.service.CaseServicePort.*;
+import com.shale.data.dao.CaseProfile;
 import com.shale.core.model.Organization;
 import com.shale.core.service.*;
 import com.shale.core.service.ContactServicePort.*;
@@ -110,8 +115,24 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
         }
     }
 
+    private static long calendarEntity(Object value) {
+        return switch(value) {
+            case CalendarWorkspace.Event e -> Objects.requireNonNullElse(e.value().calendarEventId(),0);
+            case CalendarWorkspace.Delete d -> d.id();
+            case CreateCaseDateCommand q -> q.caseId();
+            case UpdateCaseDateCommand q -> q.caseDateId();
+            case DeleteCaseDateCommand q -> q.caseDateId();
+            case RestoreCaseDateCommand q -> q.caseDateId();
+            case SetFieldConfirmationPolicyCommand q -> q.caseDateTypeId();
+            case SetCaseDateTypeActiveCommand q -> q.id();
+            case ResetCaseDateTypeOverrideCommand q -> q.id();
+            case CaseDateTypeCommand q -> Objects.requireNonNullElse(q.id(),0);
+            default -> 0L;
+        };
+    }
+
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -125,7 +146,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
         }
         try {
             var receipt=request(route+"/"+attempt.id(),value,Receipt.class);
-            if(route.startsWith("activity/") || route.startsWith("participants/") || route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
+            if(route.equals("calendar/save") || route.equals("calendar/remove") || route.startsWith("activity/") || route.startsWith("participants/") || route.endsWith("/remove") || route.endsWith("/organization")) pending.remove(key);
             return receipt.id();
         } catch(ConcurrentModificationException | IllegalArgumentException rejected) {
             pending.remove(key);
@@ -135,11 +156,177 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
 
 
     // A failed follow-up read must retain the same durable request on retry.
-    private synchronized <T> T materialSave(String route,Object command,IntFunction<T> read) {
+    private synchronized <T> T saveAndRead(String route,Object command,IntFunction<T> read) {
         int id=save(route,command);
         T value=read.apply(id);
-        confirmed(route,0);
+        confirmed(route,route.startsWith("calendar/") ? calendarEntity(command) : 0);
         return value;
+    }
+
+
+    public CalendarWorkspace calendar() {
+        return new CalendarWorkspace() {
+            private final Map<Integer,byte[]> versions=new java.util.concurrent.ConcurrentHashMap<>();
+            public CalendarEvent event(int id) {
+                var result=request("calendar/event/"+id,null,Event.class);
+                versions.put(id,result.version());
+                return result.value();
+            }
+            public int create(CalendarEvent value) {
+                return save("calendar/save",new Event(value,null));
+            }
+            public void edit(CalendarEvent value) {
+                save("calendar/save",new Event(value,versions.get(value.calendarEventId())));
+            }
+            public void remove(int id) {
+                save("calendar/remove",new Delete(id,versions.get(id)));
+            }
+            public CaseSummaryDao.CalendarCaseRow caseRow(long id) {
+                return request("calendar/case/"+id,null,CaseSummaryDao.CalendarCaseRow.class);
+            }
+
+            public List<CalendarFeedItem> feed(Range range) {
+                record Page(List<CalendarFeedItem> items) {}
+                return request("calendar/"+"feed",range,Page.class).items();
+            }
+
+            public List<TaskWorkflow.AssignableUserOption> employees() {
+                record Page(List<TaskWorkflow.AssignableUserOption> items) {}
+                return request("calendar/"+"employees",null,Page.class).items();
+            }
+
+            public List<CalendarFeedDao.CalendarTaskCardRow> tasks(int id) {
+                record Page(List<CalendarFeedDao.CalendarTaskCardRow> items) {}
+                return request("calendar/"+"task/"+id,null,Page.class).items();
+            }
+
+            public List<CalendarEventType> types() {
+                record Page(List<CalendarEventType> items) {}
+                return request("calendar/"+"types",null,Page.class).items();
+            }
+
+            public List<CaseSummaryDao.CalendarCaseRow> cases() {
+                record Page(List<CaseSummaryDao.CalendarCaseRow> items) {}
+                return request("calendar/"+"cases",null,Page.class).items();
+            }
+
+            public CaseServicePort dates() { return calendarDates(); }
+        };
+    }
+
+    private CaseServicePort calendarDates() {
+        return (CaseServicePort) java.lang.reflect.Proxy.newProxyInstance(CaseServicePort.class.getClassLoader(),
+                new Class<?>[]{CaseServicePort.class},(proxy,method,args)->switch(method.getName()) {
+            case "listConfirmationRoles" -> {
+                record Page(List<ConfirmationRole> items) {}
+                yield request("calendar/listConfirmationRoles",null,Page.class).items();
+            }
+            case "currentActorHasConfirmationRole" -> {
+                record Flag(boolean value) {}
+                yield request("calendar/currentActorHasConfirmationRole"+"/"+args[2],null,Flag.class).value();
+            }
+            case "listCaseDatesForCase" -> {
+                record Page(List<CaseDateDto> items) {}
+                yield request("calendar/listCaseDatesForCase"+"/"+args[0],null,Page.class).items();
+            }
+            case "listDeletedCaseDatesForCase" -> {
+                record Page(List<CaseDateDto> items) {}
+                yield request("calendar/listDeletedCaseDatesForCase"+"/"+args[0],null,Page.class).items();
+            }
+            case "listCaseDateConfirmationsForCase" -> {
+                record Page(List<CaseDateConfirmationDto> items) {}
+                yield request("calendar/listCaseDateConfirmationsForCase"+"/"+args[0],null,Page.class).items();
+            }
+            case "listEffectiveCaseDateTypes" -> {
+                record Page(List<EffectiveCaseDateTypeDto> items) {}
+                yield request("calendar/listEffectiveCaseDateTypes",null,Page.class).items();
+            }
+            case "listCaseDateTypesForAdministration" -> {
+                record Page(List<EffectiveCaseDateTypeDto> items) {}
+                yield request("calendar/listCaseDateTypesForAdministration",null,Page.class).items();
+            }
+            case "listFieldConfirmationPolicies" -> {
+                record Page(List<FieldConfirmationPolicyDto> items) {}
+                yield request("calendar/listFieldConfirmationPolicies",null,Page.class).items();
+            }
+            case "getCaseOverview" -> {
+                yield Optional.of(request("calendar/getCaseOverview"+"/"+args[0],null,CaseOverviewDto.class));
+            }
+            case "getCaseDate" -> {
+                yield Optional.of(request("calendar/getCaseDate"+"/"+args[0],null,CaseDateDto.class));
+            }
+            case "getCaseDatePresentationConfiguration" -> {
+                yield request("calendar/getCaseDatePresentationConfiguration"+"/"+args[2],null,CaseDatePresentationConfigurationDto.class);
+            }
+            case "resolveCaseDatePresentation" -> {
+                record Page(List<SelectedCaseDateOccurrenceDto> items) {}
+                yield request("calendar/resolveCaseDatePresentation"+"/"+args[0]+"/"+args[3],null,Page.class).items();
+            }
+
+            case "createCaseDate" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/createCaseDate",args[0],id->svc.getCaseDate(id,0,0).orElseThrow());
+            }
+
+            case "updateCaseDate" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/updateCaseDate",args[0],id->svc.getCaseDate(id,0,0).orElseThrow());
+            }
+
+            case "deleteCaseDate" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/deleteCaseDate",args[0],id->null);
+            }
+
+            case "restoreCaseDate" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/restoreCaseDate",args[0],id->svc.getCaseDate(id,0,0).orElseThrow());
+            }
+
+            case "createCaseDateType" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/createCaseDateType",args[0],id->svc.listCaseDateTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+
+            case "updateCaseDateType" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/updateCaseDateType",args[0],id->svc.listCaseDateTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+
+            case "setCaseDateTypeActive" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/setCaseDateTypeActive",args[0],id->svc.listCaseDateTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+
+            case "resetCaseDateTypeOverride" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/resetCaseDateTypeOverride",args[0],id->null);
+            }
+
+            case "setFieldConfirmationPolicy" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/setFieldConfirmationPolicy",args[0],id->svc.listFieldConfirmationPolicies(0,0).stream().filter(p->p.id()==id).findFirst().orElseThrow());
+            }
+
+            case "replaceCaseDatePresentationConfiguration" -> {
+                var svc=(CaseServicePort)proxy;
+                yield saveAndRead("calendar/replaceCaseDatePresentationConfiguration",args[0],id->svc.getCaseDatePresentationConfiguration(0,0,((ReplaceCaseDatePresentationConfigurationCommand)args[0]).purpose()));
+            }
+
+            case "confirmCaseDate" -> {
+                var q=(ConfirmCaseDateCommand)args[0];
+                if(!current.getAsBoolean()) throw new IllegalStateException("Document closed.");
+                var encoder=Base64.getEncoder();
+                session.confirmDate(Math.toIntExact(q.caseId()),new CaseProfile.Confirmation(q.caseDateId(),
+                        q.requirementId(),q.expectedBusinessValueRevision(),
+                        encoder.encodeToString(q.expectedCaseDateRowVer()),encoder.encodeToString(q.expectedRequirementRowVer())));
+                yield null;
+            }
+            case "toString" -> "Calendar date service";
+            case "equals" -> proxy==args[0];
+            case "hashCode" -> System.identityHashCode(proxy);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
     }
 
     public MaterialWorkspace materials(long owner) {
@@ -151,19 +338,19 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             }
 
             public MaterialTypeDto createMaterialType(MaterialTypeCommand q) {
-                return materialSave("requests/settings/createMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/createMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public MaterialTypeDto updateMaterialType(MaterialTypeCommand q) {
-                return materialSave("requests/settings/updateMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/updateMaterialType",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public MaterialTypeDto setMaterialTypeActive(SetLookupActiveCommand q) {
-                return materialSave("requests/settings/setMaterialTypeActive",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/setMaterialTypeActive",q,result -> listMaterialTypesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public void resetMaterialTypeOverride(ResetLookupOverrideCommand q) {
-                materialSave("requests/settings/resetMaterialTypeOverride",q,id -> id);
+                saveAndRead("requests/settings/resetMaterialTypeOverride",q,id -> id);
             }
 
             public List<RequestMethodDto> listRequestMethodsForAdministration(int tenant,int actor) {
@@ -172,19 +359,19 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             }
 
             public RequestMethodDto createRequestMethod(RequestMethodCommand q) {
-                return materialSave("requests/settings/createRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/createRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public RequestMethodDto updateRequestMethod(RequestMethodCommand q) {
-                return materialSave("requests/settings/updateRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/updateRequestMethod",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public RequestMethodDto setRequestMethodActive(SetLookupActiveCommand q) {
-                return materialSave("requests/settings/setRequestMethodActive",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/setRequestMethodActive",q,result -> listRequestMethodsForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public void resetRequestMethodOverride(ResetLookupOverrideCommand q) {
-                materialSave("requests/settings/resetRequestMethodOverride",q,id -> id);
+                saveAndRead("requests/settings/resetRequestMethodOverride",q,id -> id);
             }
 
             public List<RequestStatusDto> listRequestStatusesForAdministration(int tenant,int actor) {
@@ -193,26 +380,26 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             }
 
             public RequestStatusDto createRequestStatus(RequestStatusCommand q) {
-                return materialSave("requests/settings/createRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/createRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public RequestStatusDto updateRequestStatus(RequestStatusCommand q) {
-                return materialSave("requests/settings/updateRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/updateRequestStatus",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public RequestStatusDto setRequestStatusActive(SetLookupActiveCommand q) {
-                return materialSave("requests/settings/setRequestStatusActive",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
+                return saveAndRead("requests/settings/setRequestStatusActive",q,result -> listRequestStatusesForAdministration(0,0).stream().filter(v->v.id()==result).findFirst().orElseThrow());
             }
 
             public void resetRequestStatusOverride(ResetLookupOverrideCommand q) {
-                materialSave("requests/settings/resetRequestStatusOverride",q,id -> id);
+                saveAndRead("requests/settings/resetRequestStatusOverride",q,id -> id);
             }
             private String path(long id) {
                 if(id!=owner) throw new IllegalArgumentException();
                 return "requests/"+id+"/";
             }
             public Choices choices(long id) { return request(path(id)+"choices",null,Choices.class); }
-            public int source(long id,Source q) { return materialSave(path(id)+"source",q,idValue -> idValue); }
+            public int source(long id,Source q) { return saveAndRead(path(id)+"source",q,idValue -> idValue); }
             public Optional<MaterialRequestDetailDto> getMaterialRequest(long id,long item,int tenant,int actor) {
                 return Optional.of(request(path(id)+"detail/"+item,null,MaterialRequestDetailDto.class));
             }
@@ -266,19 +453,19 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             }
 
             public MaterialRequestDetailDto createMaterialRequest(CreateMaterialRequestCommand q) {
-                return materialSave(path(q.caseId())+"create",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
+                return saveAndRead(path(q.caseId())+"create",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
             }
 
             public MaterialRequestDetailDto updateMaterialRequest(UpdateMaterialRequestCommand q) {
-                return materialSave(path(q.caseId())+"edit",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
+                return saveAndRead(path(q.caseId())+"edit",q,result -> getMaterialRequest(owner,result,0,0).orElseThrow());
             }
 
             public void deleteMaterialRequest(DeleteMaterialRequestCommand q) {
-                materialSave(path(q.caseId())+"delete",q,id -> id);
+                saveAndRead(path(q.caseId())+"delete",q,id -> id);
             }
 
             public MaterialRequestUpdateDto addNote(AddMaterialRequestNoteCommand q) {
-                return materialSave(path(q.caseId())+"note",q,result -> listUpdates(owner,q.materialRequestId(),0,0).stream().filter(row->row.id()==result).findFirst().orElseThrow());
+                return saveAndRead(path(q.caseId())+"note",q,result -> listUpdates(owner,q.materialRequestId(),0,0).stream().filter(row->row.id()==result).findFirst().orElseThrow());
             }
         };
     }
