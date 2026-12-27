@@ -104,3 +104,31 @@ Affected passed 294/294. Critical passed 294/294. Git diff checks passed.
 Recommend integration staging once the SQL prerequisites have been reviewed
 and verified. Include macOS, contextual managers and the remaining lifecycle
 and mapping interactions in staging. No production rollout is implied.
+
+## P4B compatibility correction
+
+The original P4K prerequisite changed the exact catalog text fingerprint.
+The installed P4B procedure rejected it with 51002. An authenticated create
+returned HTTP 503. Follow the [mandatory order](p4c.md) even when P4B is
+already installed. The new procedure checks the two reviewed exact definitions
+and retains the original index, trust, replication, digest and request checks.
+
+Disposable revision-2 SQL Express verification used shared memory only.
+The original P4B SQL regression rejected 15 incompatible contracts and passed
+three receipt checks. The same checks passed against the combined fixture
+with only the lab database guard retargeted. Applying corrected P4K first with
+the old procedure rolled back. The updated P4B script also repaired validation
+on an already extended fixture without recreating the constraint.
+
+* Run `./docs/credential-review/p4k-replay-test.ps1` on the original local
+  ShaleDev_P4BDev shape. It applies both migrations twice inside an outer
+  transaction, checks restricted execution and rejects an extra allowed
+  entity before verifying restoration of the original schema.
+* Run `./docs/credential-review/p4k-task-test.ps1` against the combined
+  ShaleDev_P4CDev loopback fixture. It creates synthetic data. Creation,
+  edit, completion and note each replayed with one receipt. Changed creation
+  and note payloads returned 409. Readback verified the edit, completion
+  and one note. Practice area creation recorded one CREATED audit.
+* The focused Maven command in [P4B](p4b.md) with `-fae` and
+  `ConfigurationControllerTest` added passed 135 tests.
+  `mvn -o -B test` passed 294. No runtime application changes.
