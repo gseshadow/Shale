@@ -354,7 +354,7 @@ public final class UserManagementPane {
 	}
 
     private void loadManagedUsersAsync(String successMessage) {
-		if (userDao == null || userManagementTable == null)
+		if ((remote == null && userDao == null) || userManagementTable == null)
 			return;
 		final int generation = ++userManagementLoadGeneration;
 		boolean includeInactive = showInactiveUsersCheck != null && showInactiveUsersCheck.isSelected();

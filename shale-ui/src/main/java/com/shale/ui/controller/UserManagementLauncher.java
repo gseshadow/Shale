@@ -15,7 +15,10 @@ public final class UserManagementLauncher {
     private EmployeeWorkspace remote;
     private final UserDao userDao;
     private final Executor executor;
-    public UserManagementLauncher(EmployeeWorkspace remote, Executor executor, boolean api) {
+    public static UserManagementLauncher authenticated(EmployeeWorkspace remote, Executor executor) {
+        return new UserManagementLauncher(executor,remote);
+    }
+    private UserManagementLauncher(Executor executor, EmployeeWorkspace remote) {
         this.remote=Objects.requireNonNull(remote);
         this.userDao=null;
         this.executor=Objects.requireNonNull(executor);

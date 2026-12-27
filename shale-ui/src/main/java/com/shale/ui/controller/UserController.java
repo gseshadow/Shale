@@ -850,7 +850,22 @@ public final class UserController {
         workspaceTask=open;
         workspaceComplete=toggle;
     }
+    public void refreshWorkspaceAccess() {
+        if(currentUser!=null && !dbExec.isShutdown()) {
+            refreshActionVisibility();
+            refreshRolesAsync();
+        }
+    }
+    public void refreshWorkspaceTasks() {
+        if(currentUser!=null && !dbExec.isShutdown()) refreshAssignedTasksAsync();
+    }
     public void disposeSchedule() {
+        userLoadSequence++;
+        rolesRefreshSequence++;
+        assignedTasksRefreshSequence++;
+        assignedCasesRefreshSequence++;
+        assignedTasksRenderSequence++;
+        assignedCasesRenderSequence++;
         unsubscribeLiveCaseUpdates();
         if(roleVisibilitySubscription!=null)roleVisibilitySubscription.unsubscribe();
         setRoleRefreshActive(false);

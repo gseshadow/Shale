@@ -96,7 +96,7 @@ public final class EmployeeWorkspaceController {
     private static ResponseStatusException conflict() { return new ResponseStatusException(HttpStatus.CONFLICT); }
 
     private static boolean lock(Unit u,Version target) throws SQLException {
-        if(target==null || target.rowVer()==null || target.rowVer().length!=8) throw new IllegalArgumentException();
+        if(target==null || target.userId()<=0 || target.rowVer()==null || target.rowVer().length!=8) throw new IllegalArgumentException();
         try(var q=u.c.prepareStatement("""
                 SELECT RowVer,is_deleted FROM dbo.Users WITH(UPDLOCK,HOLDLOCK)
                 WHERE ShaleClientId=? AND Id=? AND ISNULL(IsRemoved,0)=0
@@ -144,10 +144,20 @@ public final class EmployeeWorkspaceController {
     @PostMapping("/edit/{key}")
     public ResponseEntity<Receipt> edit(@PathVariable("key") UUID key,@RequestBody Edit q) {
         return directory.write(key,"employee-edit",q,true,u -> {
+            if(q.profile()==null || q.desired()==null || q.baseline()==null) throw new IllegalArgumentException();
             var user=q.profile();
             int id=user.userId();
             lock(u,new Version(id,user.expectedRowVer()));
             var dao=new UserDao(u.local);
+            // Keep even the empty assignment range stable through reconciliation.
+            try(var lock=u.c.prepareStatement("""
+                    SELECT COUNT_BIG(*) FROM dbo.UserFirmWideRoleAssignments WITH(UPDLOCK,HOLDLOCK)
+                    WHERE ShaleClientId=? AND UserId=?
+                    """)) {
+                lock.setInt(1,u.tenant);
+                lock.setInt(2,id);
+                try(var result=lock.executeQuery()){ result.next(); }
+            }
             var previous=dao.listUserFirmWideRoleAssignments(u.tenant,u.actor,id);
             verifyAssignments(previous,q.baseline());
             var definitions=dao.listFirmWideRolesForAdministration(u.tenant,u.actor);
@@ -174,6 +184,7 @@ public final class EmployeeWorkspaceController {
         var seen=new HashMap<Long,byte[]>();
         for(var row:actual) seen.put(row.id(),row.rowVer());
         for(var row:baseline) {
+            if(row==null) throw conflict();
             var expected=seen.remove(row.id());
             if(expected==null || !Arrays.equals(row.rowVer(),expected)) throw conflict();
         }
@@ -195,7 +206,7 @@ public final class EmployeeWorkspaceController {
     public ResponseEntity<Receipt> reset(@PathVariable("key") UUID key,@RequestBody Reset q) {
         requireNonce(q.nonce());
         return directory.write(key,"employee-reset",q,true,u -> {
-            lock(u,q.target());
+            if(lock(u,q.target())) throw conflict();
             int id=q.target().userId();
             return audited(u,id,new UserDao(u.local).resetPassword(id,q.password(),true),EntityActionAuditEvent.Action.UPDATED);
         });

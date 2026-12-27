@@ -236,7 +236,7 @@ final class ApiDesktop {
                     if (active != session || ticket != revision) return;
                     // Do not destroy the editor's worker, draft or replay ID during a network outage.
                     // The disconnected scene cannot be restored until the same session passes bootstrap.
-                    if((directoryRoot!=null || calendarRoot!=null || employeeCalendarRoot!=null || documents.containsKey(page)) && shell!=null && failure instanceof IOException
+                    if(("Settings".equals(page) || teamRoot!=null || directoryRoot!=null || calendarRoot!=null || employeeCalendarRoot!=null || documents.containsKey(page)) && shell!=null && failure instanceof IOException
                             && !(failure instanceof ApiSession.BoardTooLarge) && !(failure instanceof ApiSession.Denied)) {
                         if(suspendedDirectory==null) {
                             suspendedDirectory=stage.getScene().getRoot();
@@ -275,6 +275,8 @@ final class ApiDesktop {
         shell.workspaceStatus(next.session().profile().email(), next.session().unread(), message, optional);
         if (!next.equals(prior) || page.startsWith("Case ")) {
             if (dashboard != null) populateDashboard();
+            if(employeeCalendar!=null && prior!=null && !prior.context().identity().equals(next.context().identity()))
+                employeeCalendar.refreshWorkspaceAccess();
             render();
         }
     }
@@ -1276,7 +1278,7 @@ final class ApiDesktop {
                         manage.setOnAction(e->{
                             var remote=new DirectoryClient(session,()->active==session && "Settings".equals(page),
                                     ()->end(session),0,ignored->{}).employees();
-                            if(users)new com.shale.ui.controller.UserManagementLauncher(remote,worker,true)
+                            if(users)com.shale.ui.controller.UserManagementLauncher.authenticated(remote,worker)
                                     .open(stage,context.tenant(),context.employee(),ignored->{});
                             else new com.shale.ui.controller.FirmWideRoleManagementLauncher(remote.roles(),worker)
                                     .open(stage,context.tenant(),context.employee(),ignored->{});
@@ -1462,6 +1464,7 @@ final class ApiDesktop {
                     if (active != session || updating || closed) return;
                     subscription.cancel(false);
                     if (view == null) dismissEditors();
+                    if(employeeCalendar!=null) employeeCalendar.refreshWorkspaceTasks();
                     schedule(session, 0);
                 });
                 if (changed) throw new ApiSession.Conflict();

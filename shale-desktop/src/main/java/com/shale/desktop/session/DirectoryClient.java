@@ -133,8 +133,23 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
         };
     }
 
+    private static long employeeTarget(Object command) {
+        return switch(command) {
+            case EmployeeWorkspace.Version v -> v.userId();
+            case EmployeeWorkspace.Reset r -> r.target().userId();
+            case EmployeeWorkspace.Edit e -> e.profile().userId();
+            case UserDao.UserUpdateRequest u -> u.userId();
+            case UserDao.UserProfileUpdateRequest u -> u.userId();
+            case UserServicePort.FirmWideRoleLifecycleCommand r -> r.definitionId();
+            case UserServicePort.RenameFirmWideRoleCommand r -> r.definitionId();
+            case UserServicePort.FirmWideRoleAssignmentCommand a -> a.userId();
+            case UserServicePort.FirmWideRoleAssignmentLifecycleCommand a -> a.assignmentId();
+            default -> 0L;
+        };
+    }
+
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("employees/") || route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("employees/") ? new RequestKey(route,employeeTarget(value)) : route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -161,7 +176,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     private synchronized <T> T saveAndRead(String route,Object command,IntFunction<T> read) {
         int id=save(route,command);
         T value=read.apply(id);
-        confirmed(route,route.startsWith("calendar/") ? calendarEntity(command) : 0);
+        confirmed(route,route.startsWith("employees/") ? employeeTarget(command) : route.startsWith("calendar/") ? calendarEntity(command) : 0);
         return value;
     }
 
