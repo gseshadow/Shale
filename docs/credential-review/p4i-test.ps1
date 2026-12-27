@@ -89,6 +89,31 @@ $change=@{caseId=$id;shaleClientId=1;actorUserId=13;caseLinkId=$linkId;expectedC
 $null=Invoke-CaseCheck "$m/deleteCaseLink/$([guid]::NewGuid())" $change
 if((Invoke-CaseCheck "$m/listCaseLinks/$id").items.Count -ne 0){throw 'link delete'}
 'link delete OK'
+$s=Invoke-CaseCheck "$m/loadMigratedCompatibilityDateSnapshot/$id"
+$changes=@{}
+foreach($key in $s.dates.psobject.properties.Name){$changes[$key]=@{intent='UNCHANGED'}}
+$changes.DATE_OF_INJURY=@{intent='CREATE';version=$s.dates.DATE_OF_INJURY.expectedAbsent.observedCaseRowVer;value=@{startsAt='2028-02-29T00:00:00';allDay=$true}}
+$dates=@{caseId=$id;version=$s.caseRowVer;changes=$changes}
+$path="$m/mutateMigratedCompatibilityDates/$([guid]::NewGuid())"
+$null=Invoke-CaseCheck $path $dates
+$null=Invoke-CaseCheck $path $dates
+$null=Invoke-CaseCheck "$m/mutateMigratedCompatibilityDates/$([guid]::NewGuid())" $dates 0 @(409)
+foreach($intent in 'UPDATE','CLEAR'){
+ $s=Invoke-CaseCheck "$m/loadMigratedCompatibilityDateSnapshot/$id"
+ $old=$s.dates.DATE_OF_INJURY
+ if(!$old.occurrenceId){throw 'date missing'}
+ $dates.version=$s.caseRowVer
+ $changes.DATE_OF_INJURY=@{intent=$intent;version=$old.occurrenceRowVer;occurrenceId=$old.occurrenceId}
+ if($intent -eq 'UPDATE'){
+    if(([datetime]$old.startsAt).Day -ne 29){throw 'date boundary'}
+    $changes.DATE_OF_INJURY.value=@{startsAt='2028-03-01T00:00:00';allDay=$true}
+ }elseif(([datetime]$old.startsAt).Month -ne 3){throw 'update failed'}
+ $null=Invoke-CaseCheck "$m/mutateMigratedCompatibilityDates/$([guid]::NewGuid())" $dates
+}
+$s=Invoke-CaseCheck "$m/loadMigratedCompatibilityDateSnapshot/$id"
+if($s.dates.DATE_OF_INJURY.occurrenceId){throw 'clear failed'}
+'embedded date OK'
+$detail=Invoke-CaseCheck "$m/detail/$id"
 $profile=Invoke-CaseCheck "workspace/cases/$id"
 $edit=@{expectedRowVer=$detail.rowVer;name=$detail.caseName;primaryStatusId=$profile.overview.primaryStatusId;baselinePrimaryStatusId=$profile.overview.primaryStatusId}
 foreach($field in 'caseId','caseNumber','practiceAreaId','description','acceptedDate','closedDate','deniedDate','clientEstate','officePrinterCode','medicalRecordsRequested','feeAgreementSigned','nonEngagementLetterSent','acceptedChronology','acceptedConsultantExpertSearch','acceptedTestifyingExpertSearch','acceptedMedicalLiterature','acceptedDetail','deniedChronology','deniedDetail','receivedUpdates'){$edit[$field]=$detail.$field}
@@ -111,5 +136,6 @@ $null=Invoke-CaseCheck "$m/detail/$id" $null 1 @(403,404)
 $delete.version=[Convert]::ToBase64String([byte[]]@(Read-Ids "SELECT RowVer FROM dbo.Cases WHERE Id=$id AND ShaleClientId=1 AND IsDeleted=1"))
 $null=Invoke-CaseCheck "$m/restore/$([guid]::NewGuid())" $delete 1
 $null=Invoke-CaseCheck "$m/detail/$id"
+if((Read-Ids "select count(*) from dbo.EntityActionAuditLog where ShaleClientId=1 and EntityType='CASE' and EntityId=$id and Action in ('DELETED','RESTORED')") -ne 2){throw 'lifecycle audit'}
 'restore OK'
 }finally{$cn.Dispose()}

@@ -332,9 +332,9 @@ public final class CaseManagementController {
     public ResponseEntity<Receipt> mutateMigratedCompatibilityDates(@PathVariable("key") UUID key,@RequestBody DateEdit edit) {
         return directory.write(key,"mutateMigratedCompatibilityDates",edit,false,u -> {
             var q=edit.command(u.tenant,u.actor);
-            var service=new CaseServiceAdapter(access(u,q.caseId(),true));
-            var result=service.mutateMigratedCompatibilityDates(q);
-            if(!result.conflicts().isEmpty()) throw conflict();
+            access(u,q.caseId(),true);
+            // DirectoryReceipts owns this transaction. Use the DAO's enlisted overload.
+            new CaseDateDao(u.local).mutateMigratedCompatibilityDates(u.c,q);
             return Math.toIntExact(q.caseId());
         });
     }
