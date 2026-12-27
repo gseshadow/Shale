@@ -327,3 +327,7 @@ They intentionally do not manufacture timeline, notification, or live-update eff
 authoritative source path continues to publish through the existing infrastructure, avoiding
 recursive and duplicate effects. Audit integration uses the existing entity-action schema and
 requires no migration.
+
+## P4H authenticated workspace
+
+The [calendar adapter](../docs/credential-review/p4h.md) keeps ordinary events and projected date occurrences independent. Neither event deletion nor its restricted procedure needs the retired CalendarEvents.CaseDateId pairing. Shared feeds retain their existing scope. Selected case reads use the existing PHI audit path. Date changes reuse DAO audits and timeline writes. Assignment notices and directory receipts participate in the authenticated write transaction. No new audit category is required.

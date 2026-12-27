@@ -107,6 +107,7 @@ MaterialRequestServicePort,shale-core/src/main/java/com/shale/core/service/Mater
 MaterialRequestStatusHistoryDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestStatusHistoryDto.java
 MaterialRequestSummaryDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestSummaryDto.java
 MaterialRequestUpdateDto,shale-core/src/main/java/com/shale/core/dto/MaterialRequestUpdateDto.java
+MaterialRequestsController,shale-server/src/main/java/com/shale/server/controller/MaterialRequestsController.java
 MaterialTypeDto,shale-core/src/main/java/com/shale/core/dto/MaterialTypeDto.java
 MedicalRecordRequestKeywordMatcher,shale-core/src/main/java/com/shale/core/caseupdates/MedicalRecordRequestKeywordMatcher.java
 MigratedCaseDateProjectionDto,shale-core/src/main/java/com/shale/core/dto/MigratedCaseDateProjectionDto.java

@@ -149,6 +149,10 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4H Calendar and deadlines
+
+Verify the existing case date and confirmation migrations, per-firm CASE_CARD and CASE_OVERVIEW defaults and mappings, event rowversion, tenant policies, audits and P4D DirectoryReceipts first. A deployment owner applies [p4h.sql](p4h.sql) before the API, followed by the desktop. Verify both procedure EXECUTE grants for shale_runtime_role under restricted access. Do not grant table DELETE or runtime DDL. Rehearse [P4H checks](p4h.md) on disposable data only. For rollback drain writes, restore a compatible desktop and API pair and withdraw procedure access only after the last caller retires. Preserve receipts, notifications and audits.
+
 ### P4G Materials and Material Requests
 
 Verify the [Materials deployment prerequisites](../case-materials-deployment.md), including request migrations, inventory trigger, trusted constraints, location and custody policies, tenant/creator receipt-token uniqueness and runtime grants. Check the configured request methods, active types and fulfillment statuses per tenant. Require P4D DirectoryReceipts, write fencing and audit permissions. No new migration, direct custody-event writes, desktop grants or credentials. Deploy compatible API before desktop. Rehearse [P4G](p4g.md) on isolated fixtures. Drain writes before restoring a compatible pair and preserve receipt tokens, request receipts, history and audit.
