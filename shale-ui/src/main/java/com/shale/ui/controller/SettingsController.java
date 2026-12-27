@@ -247,7 +247,7 @@ public final class SettingsController {
         sessionDirectory = directory;
         updateAdminControlsVisibility();
         devicesSessionsRow.getActionButton().setId("mySessions");
-        adminSessionsRow.getActionButton().setId("manageSessions");
+        bind(adminSessionsRow, this::openWorkspaceSessions).setId("manageSessions");
         automaticUpdatesRow.getActionButton().setId("automaticUpdates");
         panel.getChildren().addAll(devicesSessionsRow, devicesSessionsContent, automaticUpdatesRow, automaticUpdatesContent);
         if (hasAdminContext()) panel.getChildren().add(adminSessionsRow);
@@ -1044,22 +1044,21 @@ public final class SettingsController {
 				.open(settingsWindow(event), tenantId, actorUserId, result -> { });
 	}
 
-	private void onManageAdminSessions(ActionEvent event) {
-		if (!hasAdminContext() || runtimeBridge == null || disposed) return;
-        if (sessionDirectory != null) {
-            if (sessionsPane != null) return;
-            var pane = new AdminSessionsPane(runtimeBridge, appState, settingsLoadExecutor,
-                    () -> sessionDirectory.team().stream().map(user ->
-                            new AdminSessionsPane.UserOption(user.id(), user.displayName(), user.email())).toList());
-            sessionsPane = pane;
-            new com.shale.ui.component.DefinitionManagementSession().show(settingsWindow(event), "Sessions",
-                    "Review and revoke durable sessions for users in this tenant.", pane,
-                    () -> !pane.mutationInFlight(), pane::dispose, result -> sessionsPane = null);
-            pane.open();
-            return;
-        }
-        if (userDao == null) return;
-		new AdminSessionsLauncher(runtimeBridge, appState, new UserServiceAdapter(userDao), settingsLoadExecutor)
+	private void openWorkspaceSessions(ActionEvent event) {
+        if (!hasAdminContext() || runtimeBridge == null || disposed || sessionsPane != null) return;
+        var pane = new AdminSessionsPane(runtimeBridge, appState, settingsLoadExecutor,
+                () -> sessionDirectory.team().stream().map(user ->
+                        new AdminSessionsPane.UserOption(user.id(), user.displayName(), user.email())).toList());
+        sessionsPane = pane;
+        new com.shale.ui.component.DefinitionManagementSession().show(settingsWindow(event), "Sessions",
+                "Review and revoke durable sessions for users in this tenant.", pane,
+                () -> !pane.mutationInFlight(), pane::dispose, result -> sessionsPane = null);
+        pane.open();
+    }
+
+    private void onManageAdminSessions(ActionEvent event) {
+        if (!hasAdminContext() || runtimeBridge == null || userDao == null) return;
+        new AdminSessionsLauncher(runtimeBridge, appState, new UserServiceAdapter(userDao), settingsLoadExecutor)
 				.open(settingsWindow(event), result -> { });
 	}
 
