@@ -6,6 +6,7 @@ import com.shale.core.validation.FieldValidationException;
 import com.google.gson.Gson;
 import com.shale.core.platform.AppPaths;
 import com.shale.data.dao.CaseDao;
+import com.shale.data.dao.CaseManagement;
 import com.shale.data.dao.OrganizationDao;
 import com.shale.ui.component.dialog.AppDialogs;
 import com.shale.ui.component.EnhancedTextArea;
@@ -170,6 +171,13 @@ public final class NewIntakeController {
 	private final ExecutorService datesExecutor = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "new-intake-dates"); t.setDaemon(true); return t;
 	});
+	private CaseManagement remote;
+
+    public void initWorkspace(AppState state, CaseManagement api, Stage window, Consumer<Integer> open,
+                              CaseServicePort dates) {
+        remote=java.util.Objects.requireNonNull(api);
+        init(state,null,null,null,window,open,dates,api);
+    }
 	private CaseDao caseDao;
 	private OrganizationDao organizationDao;
 	private UiRuntimeBridge runtimeBridge;
@@ -378,8 +386,10 @@ public final class NewIntakeController {
 		CompletableFuture.supplyAsync(() -> new DatesLoad(
 				formConfigurationService.load(tenant, actor, NewIntakeDatesConfiguration.FORM_KEY),
 				caseService.listEffectiveCaseDateTypes(tenant, actor),
-				caseService.resolveEffectiveCaseDateTypeId(tenant, actor, CaseDateSemanticRole.INTAKE),
-				caseService.listFieldConfirmationPolicies(tenant, actor)), datesExecutor)
+				remote!=null ? remote.defaults().intakeType() : caseService.resolveEffectiveCaseDateTypeId(tenant, actor, CaseDateSemanticRole.INTAKE),
+				remote!=null ? remote.confirmations() : caseService.listFieldConfirmationPolicies(tenant, actor).stream()
+                        .filter(FieldConfirmationPolicyDto::requiresConfirmation).map(FieldConfirmationPolicyDto::caseDateTypePolicyKey)
+                        .collect(Collectors.toSet())), datesExecutor)
 				.whenComplete((result, failure) -> Platform.runLater(() -> {
 					if (isDatesResultStale(generation)) return;
 					if (failure != null) {
@@ -390,7 +400,7 @@ public final class NewIntakeController {
 					}
 					loadedDatesConfiguration = result.configuration();
 					effectiveDateTypes = result.types();
-					loadedTypePolicies = result.policies().stream().collect(Collectors.toUnmodifiableMap(FieldConfirmationPolicyDto::caseDateTypePolicyKey, p -> p));
+					loadedTypePolicies = result.policies();
 					intakeCaseDateTypeId = result.intakeCaseDateTypeId();
 					datesReloadRequired = false;
 					renderDatesNormalMode();
@@ -407,8 +417,8 @@ public final class NewIntakeController {
 				: saved ? "Date fields configured for this tenant." : "Using active Case Date Types for this tenant.");
 		for (ConfiguredDate field : fields) {
 			Label label = new Label(field.type().name() + (field.required() ? " *" : ""));
-			FieldConfirmationPolicyDto policy=loadedTypePolicies.get(CaseDateTypeManagementPane.policyKey(field.type()));
-			Label policyLabel=new Label(policy!=null&&policy.requiresConfirmation()?"Saved values require confirmation":"");
+			boolean requires=loadedTypePolicies.contains(CaseDateTypeManagementPane.policyKey(field.type()));
+			Label policyLabel=new Label(requires?"Saved values require confirmation":"");
 			policyLabel.getStyleClass().add("shale-metadata-muted");
 			DatePicker picker = ControlStyles.formControl(new DatePicker());
 			configureDatePicker(picker);
@@ -509,9 +519,9 @@ public final class NewIntakeController {
 				|| (datesViewAttached && datesSection.getScene() == null);
 	}
 
-	private Map<String,FieldConfirmationPolicyDto> loadedTypePolicies=Map.of();
+	private java.util.Set<String> loadedTypePolicies=java.util.Set.of();
 	private record DatesLoad(FormConfigurationDto configuration, List<EffectiveCaseDateTypeDto> types,
-			int intakeCaseDateTypeId, List<FieldConfirmationPolicyDto> policies) {}
+			int intakeCaseDateTypeId, java.util.Set<String> policies) {}
 	private record CustomizationLoad(FormConfigurationDto configuration, List<EffectiveCaseDateTypeDto> types) {}
 	public record ConfiguredDateInput(int caseDateTypeId, String fieldKey, boolean required, DatePicker input) {
 		public LocalDate value() { return input.getValue(); }
@@ -520,7 +530,7 @@ public final class NewIntakeController {
 	private void initializePartyMetadata() {
 		try {
 			Map<Long, String> roleLabels = new LinkedHashMap<>();
-			for (CaseDao.PartyRoleRow role : caseDao.listPartyRoles()) {
+			for (CaseDao.PartyRoleRow role : (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles())) {
 				roleLabels.put(role.id(), toPartyRoleLabel(role.name(), role.id()));
 			}
 			this.partyRoleLabelsById = Map.copyOf(roleLabels);
@@ -541,10 +551,10 @@ public final class NewIntakeController {
 
 	private void onAddParty() {
 		try {
-			List<CaseDao.PartyRoleRow> partyRoles = caseDao.listPartyRoles();
-			List<CaseDao.SelectableContactRow> contacts = caseDao.findSelectableContactsForTenant();
-			List<CaseDao.SelectableOrganizationRow> organizations = caseDao.findSelectableOrganizationsForTenant();
-			List<OrganizationDao.OrganizationTypeRow> organizationTypes = organizationDao == null ? List.of() : organizationDao.findOrganizationTypes();
+			List<CaseDao.PartyRoleRow> partyRoles = (remote!=null ? remote.defaults().roles() : caseDao.listPartyRoles());
+			List<CaseDao.SelectableContactRow> contacts = (remote!=null ? remote.contacts() : caseDao.findSelectableContactsForTenant());
+			List<CaseDao.SelectableOrganizationRow> organizations = (remote!=null ? remote.organizations() : caseDao.findSelectableOrganizationsForTenant());
+			List<OrganizationDao.OrganizationTypeRow> organizationTypes = remote!=null ? remote.defaults().types() : organizationDao == null ? List.of() : organizationDao.findOrganizationTypes();
 			PartyAddWorkflowDialog.AddPartyDraft draft = PartyAddWorkflowDialog.show(
 					stage,
 					partyRoles,
@@ -565,7 +575,7 @@ public final class NewIntakeController {
 
 	private List<PartyAddWorkflowDialog.PartySideOption> loadPartySideOptions() {
 		try {
-			List<CaseDao.PartySideRow> sides = caseDao.listPartySides();
+			List<CaseDao.PartySideRow> sides = (remote!=null ? remote.defaults().sides() : caseDao.listPartySides());
 			List<PartyAddWorkflowDialog.PartySideOption> out = new java.util.ArrayList<>();
 			for (CaseDao.PartySideRow side : sides) {
 				if (side == null || side.systemKey() == null || side.systemKey().isBlank()) continue;
@@ -724,7 +734,7 @@ public final class NewIntakeController {
 
 	private void onSelectPracticeArea() {
 		try {
-			List<CaseDao.PracticeAreaRow> areas = caseDao.listPracticeAreasForTenant(requireClientId());
+			List<CaseDao.PracticeAreaRow> areas = (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()));
 			if (areas.isEmpty()) {
 				showValidation("No practice areas are available for this tenant.");
 				return;
@@ -747,7 +757,7 @@ public final class NewIntakeController {
 
     private void onSelectStatus() {
         try {
-            selectStatusFromCandidates(caseDao.listStatusesForTenant(requireClientId()));
+            selectStatusFromCandidates((remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(requireClientId())));
         } catch (RuntimeException ex) {
             showValidation("Unable to load statuses.");
         }
@@ -770,11 +780,11 @@ public final class NewIntakeController {
     }
 
     private void preselectDefaultStatusIfAvailable() {
-        if (selectedStatus != null || caseDao == null || appState == null) {
+        if (selectedStatus != null || (remote == null && caseDao == null) || appState == null) {
             return;
         }
         try {
-            applyDefaultStatusIfAvailable(caseDao.listStatusesForTenant(requireClientId()));
+            applyDefaultStatusIfAvailable((remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(requireClientId())));
         } catch (RuntimeException ignored) {
             // If statuses cannot be loaded at initialization time, keep existing fallback (unselected).
         }
@@ -898,7 +908,7 @@ public final class NewIntakeController {
 		CaseDao.NewIntakeCreateRequest request = buildCreateRequest();
 		intakeSaveExecutor.submit(() -> {
 			try {
-				List<CaseDao.IntakeDuplicateCase> duplicates=caseDao.findIntakeDuplicateCases(tenantId,request.caseName());
+				List<CaseDao.IntakeDuplicateCase> duplicates=(remote!=null ? remote.duplicates(request.caseName()) : caseDao.findIntakeDuplicateCases(tenantId,request.caseName()));
 				Platform.runLater(() -> resolveDuplicateAndSave(tenantId,request,duplicates));
 			} catch (RuntimeException ex) {
 				logCreateFailure(tenantId, ex);
@@ -924,7 +934,12 @@ public final class NewIntakeController {
 	}
 
 	private void submitIntakeMutation(int tenantId,CaseDao.NewIntakeCreateRequest request,Long mergeCaseId){
-		intakeSaveExecutor.submit(()->{try{CaseDao.NewIntakeCreateResult result=mergeCaseId==null?caseDao.createIntake(request):caseDao.mergeIntake(mergeCaseId,request);
+		intakeSaveExecutor.submit(()->{try{if(remote!=null) {
+                long saved=remote.submit(new CaseManagement.Submit(mergeCaseId,request));
+                Platform.runLater(() -> { if(stage.isShowing()) finishIntake(saved,mergeCaseId!=null); });
+                return;
+            }
+            CaseDao.NewIntakeCreateResult result=mergeCaseId==null?caseDao.createIntake(request):caseDao.mergeIntake(mergeCaseId,request);
 			Platform.runLater(()->handleCreateSuccess(tenantId,result,mergeCaseId!=null));}catch(RuntimeException ex){logCreateFailure(tenantId,ex);Platform.runLater(()->handleCreateFailure(ex));}});
 	}
 
@@ -1034,12 +1049,18 @@ public final class NewIntakeController {
 			runtimeBridge.publishCaseDatesChanged(result.caseId(), tenantId, appState.getUserId(),
 					LiveUpdateEvents.CHANGE_CREATED);
 		}
-		showSuccess(merged ? "Intake information was added to the existing Case." : "Intake created successfully.");
+        finishIntake(result.caseId(),merged);
+    }
+
+    private void finishIntake(long id, boolean merged) {
+        successfulCompletion=true;
+        if(remote!=null) deleteLocalDraftIfPresent();
+        showSuccess(merged ? "Intake information was added to the existing Case." : "Intake created successfully.");
 		setSaving(false);
 		if (stage != null)
 			stage.close();
 		if (onCaseCreated != null)
-			onCaseCreated.accept(Math.toIntExact(result.caseId()));
+			onCaseCreated.accept(Math.toIntExact(id));
 	}
 
 	private void handleCreateFailure(RuntimeException ex) {
@@ -1047,7 +1068,8 @@ public final class NewIntakeController {
 		boolean configurationFailure = ex instanceof CaseDao.IntakeConfigurationException;
 		if (configurationFailure) datesReloadRequired = true;
 		String message = isConnectivityFailure(ex)
-				? "Shale could not connect to the database. Your intake was not saved. You can save a local backup and retry later."
+				? (remote!=null ? "Intake save could not be confirmed. Retry the same intake after reconnecting."
+                        : "Shale could not connect to the database. Your intake was not saved. You can save a local backup and retry later.")
 				: ex instanceof FieldValidationException ? ex.getMessage() : configurationFailure ? ex.getMessage()
 				: "Unable to save intake. Your information has not been discarded. Please try again.";
 		showValidation(message);
@@ -1236,12 +1258,12 @@ public final class NewIntakeController {
 
 	private void resolveAndApplyPracticeArea(Integer practiceAreaId) {
 		selectedPracticeArea = null;
-		if (practiceAreaId == null || caseDao == null || appState == null) {
+		if (practiceAreaId == null || (remote == null && caseDao == null) || appState == null) {
 			renderPracticeAreaMini(null, "—", null);
 			return;
 		}
 		try {
-			for (CaseDao.PracticeAreaRow row : caseDao.listPracticeAreasForTenant(requireClientId())) {
+			for (CaseDao.PracticeAreaRow row : (remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId()))) {
 				if (row != null && row.id() == practiceAreaId) {
 					selectedPracticeArea = row;
 					break;
@@ -1259,12 +1281,12 @@ public final class NewIntakeController {
 
 	private void resolveAndApplyStatus(Integer statusId) {
 		selectedStatus = null;
-		if (statusId == null || caseDao == null || appState == null) {
+		if (statusId == null || (remote == null && caseDao == null) || appState == null) {
 			renderStatusMini(null, "—", null);
 			return;
 		}
 		try {
-			for (CaseDao.StatusRow row : caseDao.listStatusesForTenant(requireClientId())) {
+			for (CaseDao.StatusRow row : (remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(requireClientId()))) {
 				if (row != null && row.id() == statusId) {
 					selectedStatus = row;
 					break;
@@ -1631,7 +1653,7 @@ public final class NewIntakeController {
 
 	private PracticeAreaValidationResult loadTenantPracticeAreasForValidation() {
 		try {
-			return new PracticeAreaValidationResult(caseDao.listPracticeAreasForTenant(requireClientId()), false);
+			return new PracticeAreaValidationResult((remote!=null ? remote.defaults().areas() : caseDao.listPracticeAreasForTenant(requireClientId())), false);
 		} catch (RuntimeException ex) {
 			if (isConnectivityFailure(ex)) {
 				System.err.println("[NewIntakeController] practice area validation connectivity failure " + saveContext(appState == null || appState.getShaleClientId() == null ? 0 : appState.getShaleClientId()));

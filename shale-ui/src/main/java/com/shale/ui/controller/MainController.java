@@ -154,7 +154,7 @@ public final class MainController {
         globalSearchField.setDisable(true);
         globalSearchField.setPromptText("Search requires the case workspace");
         globalSearchButton.setDisable(true);
-        newIntakeButton.setDisable(true);
+        newIntakeButton.setOnAction(e -> navigate.accept("New Intake"));
         for (var button : java.util.List.of(navMyShaleButton, navCasesButton, navContactsButton,
                 navOrganizationsButton, navTeamButton, navReportsButton, navCalendarButton, navSettingsButton)) {
             button.setOnAction(e -> navigate.accept(button.getText()));

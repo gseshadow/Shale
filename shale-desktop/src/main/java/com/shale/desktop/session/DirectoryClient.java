@@ -2,6 +2,8 @@ package com.shale.desktop.session;
 
 import com.shale.core.dto.*;
 import com.shale.core.model.CalendarEvent;
+import com.shale.core.model.CaseDateAggregateResult;
+import com.shale.core.model.CaseDateAggregateCommand;
 import com.shale.core.model.CalendarEventType;
 import com.shale.core.model.CalendarFeedItem;
 import com.shale.core.service.CaseServicePort.*;
@@ -132,7 +134,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     }
 
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -163,6 +165,56 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
         return value;
     }
 
+
+    private record StringRows(List<String> items) {}
+    private record LinkTypeDtoRows(List<LinkTypeDto> items) {}
+    private record IntakeDuplicateCaseRows(List<CaseDao.IntakeDuplicateCase> items) {}
+    private record SelectableContactRowRows(List<CaseDao.SelectableContactRow> items) {}
+    private record CaseLinkDtoRows(List<CaseLinkDto> items) {}
+    private record SelectableOrganizationRowRows(List<CaseDao.SelectableOrganizationRow> items) {}
+    private record StatusRowRows(List<CaseDao.StatusRow> items) {}
+    private record CaseGridRowRows(List<CaseSummaryDao.CaseGridRow> items) {}
+    private record CaseLinkContactOptionDtoRows(List<CaseLinkContactOptionDto> items) {}
+    public CaseManagement management() {
+        return new CaseManagement() {
+            public boolean restore(Delete q) { return saveAndRead("management/restore",q,id->id==q.id()); }
+            public Set<String> confirmations() { return Set.copyOf(request("management/confirmations",null,StringRows.class).items()); }
+            public Summary summary(int id) { return request("management/summary/"+id,null,Summary.class); }
+            public Detail detail(long id) { return request("management/detail/"+id,null,Detail.class); }
+            public Detail edit(Edit q) { return saveAndRead("management/edit",q,this::detail); }
+            public void delete(Delete q) { saveAndRead("management/delete",q,id->null); }
+            public CaseSummaryDao.GridPage grid(Query q) {
+                return request("management/grid",q,CaseSummaryDao.GridPage.class);
+            }
+            public long count(Query q) { return request("management/count",q,CaseManagement.Total.class).value(); }
+            public List<CaseSummaryDao.CaseGridRow> export(Query q) {
+                return request("management/export",q,CaseGridRowRows.class).items();
+            }
+            public Dates dates(Cards q) { return request("management/dates",q,Dates.class); }
+            public String number(long id) { return request("management/number/"+id,null,CaseManagement.Number.class).value(); }
+            public void note(Note q) { saveAndRead("management/note",q,id->null); }
+            public List<CaseDao.StatusRow> statuses() {
+                return request("management/statuses",null,StatusRowRows.class).items();
+            }
+            public Defaults defaults() { return request("management/defaults",null,Defaults.class); }
+            public List<CaseDao.SelectableContactRow> contacts() {
+                return request("management/contacts",null,SelectableContactRowRows.class).items();
+            }
+            public List<CaseDao.SelectableOrganizationRow> organizations() {
+                return request("management/organizations",null,SelectableOrganizationRowRows.class).items();
+            }
+            public List<CaseDao.IntakeDuplicateCase> duplicates(String name) {
+                return request("management/duplicates",new Match(name),IntakeDuplicateCaseRows.class).items();
+            }
+            public long submit(Submit q) { return saveAndRead("management/submit",q,id->id); }
+            public FormConfigurationDto load(int tenant,int actor,String key) {
+                return request("management/form",null,FormConfigurationDto.class);
+            }
+            public FormConfigurationDto replace(ReplaceCommand command) {
+                return saveAndRead("management/form",command,id->load(0,0,"NEW_INTAKE"));
+            }
+        };
+    }
 
     public CalendarWorkspace calendar() {
         return new CalendarWorkspace() {
@@ -217,6 +269,64 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     private CaseServicePort calendarDates() {
         return (CaseServicePort) java.lang.reflect.Proxy.newProxyInstance(CaseServicePort.class.getClassLoader(),
                 new Class<?>[]{CaseServicePort.class},(proxy,method,args)->switch(method.getName()) {
+            case "listCaseLinks" -> request("management/listCaseLinks/"+args[0],null,CaseLinkDtoRows.class).items();
+            case "listCaseLinkShareCaseContacts" -> request("management/listCaseLinkShareCaseContacts/"+args[0],null,CaseLinkContactOptionDtoRows.class).items();
+            case "listCaseLinkShareContacts" -> request("management/listCaseLinkShareContacts",null,CaseLinkContactOptionDtoRows.class).items();
+            case "listLinkTypes" -> request("management/listLinkTypes",null,LinkTypeDtoRows.class).items();
+            case "listLinkTypesForAdministration" -> request("management/listLinkTypesForAdministration",null,LinkTypeDtoRows.class).items();
+            case "loadMigratedCompatibilityDateSnapshot" -> request("management/loadMigratedCompatibilityDateSnapshot/"+args[0],null,CaseDateAggregateResult.class);
+            case "getPrimaryCaseLink" -> ((CaseServicePort)proxy).listCaseLinks((long)args[0],0)
+                    .stream().filter(CaseLinkDto::primary).findFirst();
+            case "createCaseLinkWithShares" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(CreateCaseLinkWithSharesCommand)args[0];
+                yield saveAndRead("management/createCaseLinkWithShares",q,id->svc.listCaseLinks(q.caseId(),0).stream().filter(t->t.caseLinkId()==id).findFirst().orElseThrow());
+            }
+            case "updateCaseLinkWithShares" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(UpdateCaseLinkWithSharesCommand)args[0];
+                yield saveAndRead("management/updateCaseLinkWithShares",q,id->svc.listCaseLinks(q.caseId(),0).stream().filter(t->t.caseLinkId()==id).findFirst().orElseThrow());
+            }
+            case "setPrimaryCaseLink" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(SetPrimaryCaseLinkCommand)args[0];
+                yield saveAndRead("management/setPrimaryCaseLink",q,id->svc.listCaseLinks(q.caseId(),0).stream().filter(t->t.caseLinkId()==id).findFirst().orElseThrow());
+            }
+            case "deleteCaseLink" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(DeleteCaseLinkCommand)args[0];
+                yield saveAndRead("management/deleteCaseLink",q,id->null);
+            }
+            case "reorderCaseLinks" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(ReorderCaseLinksCommand)args[0];
+                yield saveAndRead("management/reorderCaseLinks",q,id->svc.listCaseLinks(q.caseId(),0));
+            }
+            case "mutateMigratedCompatibilityDates" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(CaseDateAggregateCommand)args[0];
+                yield saveAndRead("management/mutateMigratedCompatibilityDates",q,id->svc.loadMigratedCompatibilityDateSnapshot(q.caseId(),0,0));
+            }
+            case "createLinkType" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(LinkTypeCommand)args[0];
+                yield saveAndRead("management/createLinkType",q,id->svc.listLinkTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+            case "updateLinkType" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(LinkTypeCommand)args[0];
+                yield saveAndRead("management/updateLinkType",q,id->svc.listLinkTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+            case "setLinkTypeActive" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(SetLinkTypeActiveCommand)args[0];
+                yield saveAndRead("management/setLinkTypeActive",q,id->svc.listLinkTypesForAdministration(0,0).stream().filter(t->t.id()==id).findFirst().orElseThrow());
+            }
+            case "resetLinkTypeOverride" -> {
+                var svc=(CaseServicePort)proxy;
+                var q=(ResetLinkTypeOverrideCommand)args[0];
+                yield saveAndRead("management/resetLinkTypeOverride",q,id->null);
+            }
             case "listConfirmationRoles" -> {
                 record Page(List<ConfirmationRole> items) {}
                 yield request("calendar/listConfirmationRoles",null,Page.class).items();

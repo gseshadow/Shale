@@ -14,6 +14,15 @@ import com.shale.data.dao.ContactDao;
 
 public final class CaseDocumentService {
     private final CaseDao caseDao;
+    private com.shale.data.dao.CaseManagement remote;
+
+    public CaseDocumentService(com.shale.data.dao.CaseManagement service) {
+        remote=Objects.requireNonNull(service);
+        caseDao=null;
+        caseSummaryDao=null;
+        contactDao=null;
+        renderer=new CaseDocumentRenderer();
+    }
     private final CaseSummaryDao caseSummaryDao;
     private final ContactDao contactDao;
     private final CaseDocumentRenderer renderer;
@@ -37,6 +46,29 @@ public final class CaseDocumentService {
         if (caseId <= 0 || shaleClientId <= 0) throw new IllegalArgumentException("caseId and shaleClientId must be > 0");
         if (type != CaseDocumentType.CASE_SUMMARY) throw new IllegalArgumentException("Unsupported type: " + type);
 
+        if(remote!=null) {
+            var q=remote.summary(caseId);
+            return new CaseDocumentModel(q.caseName(),
+                    q.statusName(),
+                    q.practiceAreaName(),
+                    q.callerName(),
+                    q.callerPhone(),
+                    q.callerAddress(),
+                    q.callerEmail(),
+                    q.clientName(),
+                    q.clientPhone(),
+                    q.clientAddress(),
+                    q.clientEmail(),
+                    q.incidentDate(),
+                    q.solDate(),
+                    q.acceptedDate(),
+                    q.deniedDate(),
+                    q.closedDate(),
+                    q.description(),
+                    q.summary(),
+                    q.updates().stream().map(e->new CaseDocumentModel.UpdateEntry(
+                            e.createdAt(),e.author(),e.body())).toList());
+        }
         CaseSummaryDao.DocumentCaseRow documentCase = caseSummaryDao.findActiveForDocuments(shaleClientId, caseId);
         if (documentCase == null) throw new IllegalStateException("Case is unavailable for document generation");
         var summary = documentCase.summary();

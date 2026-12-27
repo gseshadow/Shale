@@ -116,6 +116,8 @@ public final class SearchController {
 	});
 
 	private java.util.function.Supplier<SearchService.SearchResults> apiSearch;
+    private com.shale.data.dao.CaseManagement management;
+    public void bindManagement(com.shale.data.dao.CaseManagement service) { management=service; }
     public void bindSearch(java.util.function.Supplier<SearchService.SearchResults> search) { apiSearch = search; }
 
     public void init(AppState appState,
@@ -504,7 +506,7 @@ public final class SearchController {
 	}
 
 	private void onRestoreCase(CaseSummaryDao.DeletedCaseRow row) {
-		if (row == null || caseDetailService == null) {
+		if (row == null || (management==null && caseDetailService == null)) {
 			return;
 		}
 		if (!canRestoreDeletedCases()) {
@@ -535,7 +537,7 @@ public final class SearchController {
 		dbExec.submit(() ->
 		{
 			try {
-				boolean restored = caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
+				boolean restored = management!=null ? management.restore(new com.shale.data.dao.CaseManagement.Delete(row.summary().caseId(),row.rowVer())) : caseDetailService.restoreCase(row.summary().caseId(), tenantId, row.rowVer());
 				Platform.runLater(() ->
 				{ if(directoryDisposed)return;
 					if (!isCurrent(restoreGeneration, tenantId, userId))
@@ -561,7 +563,7 @@ public final class SearchController {
 	}
 
 	private boolean canRestoreDeletedCases() {
-		return caseDetailService != null && caseDetailService.canRestoreCase();
+		return management!=null ? appState.isAdmin() || appState.isAttorney() : caseDetailService != null && caseDetailService.canRestoreCase();
 	}
 
 	private boolean canViewDeletedCasesInSearch() {
