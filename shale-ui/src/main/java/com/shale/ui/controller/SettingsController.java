@@ -213,7 +213,78 @@ public final class SettingsController {
 		if (appearancePreferenceService != null) configureAppearance();
 	}
 
-	private void bindDirectoryRows() {
+    private com.shale.data.dao.ConfigurationWorkspace configuration;
+    private com.shale.data.dao.ConfigurationWorkspace.Notifications saved;
+    private boolean disposed;
+
+    public VBox workspaceConfiguration(AppState state, com.shale.data.dao.ConfigurationWorkspace remote,
+                                       CaseServicePort dates) {
+        appState=state;
+        configuration=remote;
+        caseService=dates;
+        contactService=remote.classifications();
+        organizationService=remote.types();
+        setTaskPolicyService(remote.policy());
+        configureCustomDictionary();
+        configureContactClassifications();
+        configureOrganizationTypes();
+        updateAdminControlsVisibility();
+        VBox panel=new VBox(8);
+        panel.getChildren().addAll(customDictionaryRow,notificationPreferencesRow,notificationPreferencesContent);
+        if(isAdminUser()){
+            panel.getChildren().addAll(contactClassificationsRow,organizationTypesRow,caseStatusesRow,
+                    practiceAreasRow,linkTypesRow,caseDateMappingsRow,caseDateRoleMappingsContent,taskPolicyRow,taskPolicyContent);
+        }
+        loadNotificationSettings();
+        return panel;
+    }
+
+    public void disposeConfiguration(){
+        disposed=true;
+        settingsLoadExecutor.shutdownNow();
+        appearanceSaveExecutor.shutdownNow();
+    }
+
+    private void saveNotificationSettings(){
+        if(saved==null)return;
+        var changes=new java.util.TreeMap<String,Boolean>();
+        selectedValues().forEach((key,value)->changes.put(key.name(),value));
+        var command=new com.shale.data.dao.ConfigurationWorkspace.Notifications(changes,saved.version());
+        updateNotifications(command);
+    }
+
+    private void loadNotificationSettings(){updateNotifications(null);}
+
+    private void updateNotifications(com.shale.data.dao.ConfigurationWorkspace.Notifications command){
+        applyNotificationPreferencesButton.setDisable(true);
+        resetNotificationPreferencesButton.setDisable(true);
+        notificationSettingsStatusLabel.setText(command==null?"Loading…":"Saving…");
+        settingsLoadExecutor.execute(()->{
+            try{
+                var result=command==null?configuration.notifications():configuration.save(command);
+                Platform.runLater(()->{
+                    if(disposed)return;
+                    saved=result;
+                    var prefs=NotificationPreferences.defaults();
+                    for(var entry:result.values().entrySet())
+                        prefs=prefs.withEnabled(NotificationPreferenceKey.valueOf(entry.getKey()),entry.getValue());
+                    showNotificationPreferences(prefs);
+                    notificationSettingsStatusLabel.setText(command==null?"":"Notification settings applied.");
+                    applyNotificationPreferencesButton.setDisable(false);
+                    resetNotificationPreferencesButton.setDisable(false);
+                });
+            }catch(RuntimeException unavailable){
+                Platform.runLater(()->{
+                    if(disposed)return;
+                    notificationSettingsStatusLabel.setText("Settings unavailable or changed. Reset to reload.");
+                    applyNotificationPreferencesButton.setDisable(saved==null);
+                    resetNotificationPreferencesButton.setDisable(false);
+                });
+            }
+        });
+    }
+
+    private void bindDirectoryRows() {
 		manageCustomDictionaryButton = bind(customDictionaryRow, this::onManageCustomDictionary);
 		manageCaseStatusesButton = bind(caseStatusesRow, this::onManageCaseStatuses);
 		managePracticeAreasButton = bind(practiceAreasRow, this::onManagePracticeAreas);
@@ -657,6 +728,7 @@ public final class SettingsController {
 
 	@FXML
 	private void onApplyNotificationPreferences() {
+        if(configuration!=null){saveNotificationSettings();return;}
 		if (notificationPreferencesService == null) {
 			return;
 		}
@@ -673,6 +745,7 @@ public final class SettingsController {
 
 	@FXML
 	private void onResetNotificationPreferences() {
+        if(configuration!=null){loadNotificationSettings();return;}
 		loadFromPreferences();
 		if (notificationSettingsStatusLabel != null) {
 			notificationSettingsStatusLabel.setText("Notification settings reset to saved values.");
@@ -749,14 +822,18 @@ public final class SettingsController {
 	@FXML
 	private void onManagePracticeAreas(ActionEvent event) {
 		if (!requireAdminLookupManagement("Practice Areas") || caseService == null) return;
-		new PracticeAreaManagementLauncher(caseService, settingsLoadExecutor)
+		var launcher=configuration==null ? new PracticeAreaManagementLauncher(caseService, settingsLoadExecutor)
+                : new PracticeAreaManagementLauncher(configuration.lookups(), settingsLoadExecutor);
+        launcher
 				.open(settingsWindow(event), requireTenantId(), result -> { });
 	}
 
 	@FXML
 	private void onManageCaseStatuses(ActionEvent event) {
 		if (!requireAdminLookupManagement("Case Statuses") || caseService == null) return;
-		new CaseStatusManagementLauncher(caseService, settingsLoadExecutor)
+		var launcher=configuration==null ? new CaseStatusManagementLauncher(caseService, settingsLoadExecutor)
+                : new CaseStatusManagementLauncher(configuration.lookups(), settingsLoadExecutor);
+        launcher
 				.open(settingsWindow(event), requireTenantId(), requireActorUserId(), result -> { });
 	}
 
@@ -962,8 +1039,11 @@ public final class SettingsController {
 		if (notificationPreferencesService == null) {
 			return;
 		}
-		NotificationPreferences preferences = notificationPreferencesService.getForCurrentUser();
-		setChecked(taskAssignedToMeCheck, preferences.isEnabled(NotificationPreferenceKey.TASK_ASSIGNED_TO_ME));
+		showNotificationPreferences(notificationPreferencesService.getForCurrentUser());
+    }
+
+    private void showNotificationPreferences(NotificationPreferences preferences) {
+        setChecked(taskAssignedToMeCheck, preferences.isEnabled(NotificationPreferenceKey.TASK_ASSIGNED_TO_ME));
 		setChecked(taskOverdueCheck, preferences.isEnabled(NotificationPreferenceKey.TASK_DUE_OVERDUE));
 		setChecked(taskDueTodayCheck, preferences.isEnabled(NotificationPreferenceKey.TASK_DUE_TODAY));
 		setChecked(taskDueTomorrowCheck, preferences.isEnabled(NotificationPreferenceKey.TASK_DUE_TOMORROW));

@@ -13,6 +13,17 @@ import com.shale.core.service.*;
 import com.shale.core.service.ContactServicePort.*;
 import com.shale.core.service.OrganizationServicePort.*;
 import com.shale.data.dao.*;
+import com.shale.core.dto.*;
+import com.shale.core.service.*;
+import com.shale.core.service.CaseServicePort.*;
+import com.shale.core.service.ContactServicePort.*;
+import com.shale.core.service.OrganizationServicePort.*;
+import com.shale.core.service.TaskPolicyConfigurationServicePort.*;
+import com.shale.core.service.UserDictionaryServicePort.UserDictionaryWord;
+
+import com.shale.data.dao.ConfigurationWorkspace.*;
+import com.shale.data.dao.Directory.Contacts;
+import com.shale.data.dao.Directory.Organizations;
 import com.shale.data.dao.Directory.*;
 import com.shale.ui.component.UniversalSearchPopup;
 import com.shale.ui.services.ContactDetailService;
@@ -149,7 +160,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     }
 
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("employees/") ? new RequestKey(route,employeeTarget(value)) : route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("employees/") ? new RequestKey(route,employeeTarget(value)) : route.startsWith("config/") || route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -378,6 +389,13 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
                 record Page(List<EffectiveCaseDateTypeDto> items) {}
                 yield request("calendar/listEffectiveCaseDateTypes",null,Page.class).items();
             }
+            case "listCaseDateSemanticRoleMappings" -> request("config/mappings",null,Mappings.class).items();
+            case "saveCaseDateSemanticRoleMapping" -> {
+                var q=(SaveCaseDateSemanticRoleMappingCommand)args[0];
+                yield saveAndRead("config/map",q,id->request("config/mappings",null,Mappings.class).items()
+                        .stream().filter(x->x.roleKey().equals(q.roleKey())).findFirst().orElseThrow());
+            }
+            case "resetCaseDateSemanticRoleMapping" -> saveAndRead("config/reset",args[0],id->null);
             case "listCaseDateTypesForAdministration" -> {
                 record Page(List<EffectiveCaseDateTypeDto> items) {}
                 yield request("calendar/listCaseDateTypesForAdministration",null,Page.class).items();
@@ -642,6 +660,169 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     // Existing editors depend on wide service ports. Restrict the local bridge to
     // screen operations and fail explicitly on any unmounted administration flow.
 
+
+    public ConfigurationWorkspace configuration(){
+        return new ConfigurationWorkspace(){
+            public TaskPolicyConfigurationServicePort policy(){
+                return new TaskPolicyConfigurationServicePort(){
+                    public TaskPolicyConfiguration load(int tenant,int actor){
+                        return request("config/policy",null,TaskPolicyConfiguration.class);
+                    }
+                    public TaskPolicyConfiguration update(UpdateTaskPolicyCommand q){
+                        return saveAndRead("config/policy",q,id->load(0,0));
+                    }
+                };
+            }
+            public UserDictionaryServicePort dictionary(){
+                return new UserDictionaryServicePort(){
+                    private volatile List<UserDictionaryWord> words=List.of();
+                    public List<UserDictionaryWord> listWords(int tenant,int user,int actor){
+                        words=request("config/words",null,Words.class).items();
+                        return words;
+                    }
+                    public UserDictionaryWord addWord(int t,int user,String word,int actor){
+                        return saveAndRead("config/addWord",new Word(word,0),id->
+                                listWords(t,user,actor).stream().filter(w->w.id()==id).findFirst().orElseThrow());
+                    }
+                    public void removeWord(int t,int user,String word,int actor){
+                        var item=words.stream().filter(w->w.normalizedWord().equals(word)).findFirst().orElseThrow();
+                        saveAndRead("config/removeWord",new Word(word,item.id()),id->null);
+                    }
+                };
+            }
+
+            public ContactServicePort classifications(){
+                return port(ContactServicePort.class,(method,args)->switch(method){
+                    case "listDefinitionsForAdministration" -> request("config/contacts/"+args[0],null,Contacts.class).items();
+                    case "createDefinition" -> {
+                        var q=(CreateDefinitionCommand)args[0];
+                        yield saveAndRead("config/createDefinition",q,id->{
+                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
+                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "updateDefinition" -> {
+                        var q=(UpdateDefinitionCommand)args[0];
+                        yield saveAndRead("config/updateDefinition",q,id->{
+                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
+                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "setDefinitionActive" -> {
+                        var q=(DefinitionLifecycleCommand)args[0];
+                        yield saveAndRead("config/setDefinitionActive",q,id->{
+                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
+                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "removeDefinition" -> {
+                        var q=(DefinitionLifecycleCommand)args[0];
+                        yield saveAndRead("config/removeDefinition",q,id->{
+                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
+                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "restoreDefinition" -> {
+                        var q=(DefinitionLifecycleCommand)args[0];
+                        yield saveAndRead("config/restoreDefinition",q,id->{
+                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
+                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    default -> throw new UnsupportedOperationException(method);
+                });
+            }
+
+            public OrganizationServicePort types(){
+                return port(OrganizationServicePort.class,(method,args)->switch(method){
+                    case "listOrganizationTypesForAdministration" -> request("config/organizations",null,Organizations.class).items();
+                    case "createOrganizationType" -> {
+                        var q=(CreateOrganizationTypeCommand)args[0];
+                        yield saveAndRead("config/createOrganizationType",q,id->{
+                            var r=request("config/organizations",null,Organizations.class).items()
+                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "updateOrganizationType" -> {
+                        var q=(UpdateOrganizationTypeCommand)args[0];
+                        yield saveAndRead("config/updateOrganizationType",q,id->{
+                            var r=request("config/organizations",null,Organizations.class).items()
+                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "setOrganizationTypeActive" -> {
+                        var q=(OrganizationTypeLifecycleCommand)args[0];
+                        yield saveAndRead("config/setOrganizationTypeActive",q,id->{
+                            var r=request("config/organizations",null,Organizations.class).items()
+                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "removeOrganizationType" -> {
+                        var q=(OrganizationTypeLifecycleCommand)args[0];
+                        yield saveAndRead("config/removeOrganizationType",q,id->{
+                            var r=request("config/organizations",null,Organizations.class).items()
+                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    case "restoreOrganizationType" -> {
+                        var q=(OrganizationTypeLifecycleCommand)args[0];
+                        yield saveAndRead("config/restoreOrganizationType",q,id->{
+                            var r=request("config/organizations",null,Organizations.class).items()
+                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                        });
+                    }
+                    default -> throw new UnsupportedOperationException(method);
+                });
+            }
+
+            private volatile StatusesPage statuses;
+            private volatile AreasPage areas;
+            public CaseServicePort lookups(){
+                return port(CaseServicePort.class,(method,args)->switch(method){
+                    case "listCaseStatuses" -> {
+                        statuses=request("config/statuses",null,StatusesPage.class);
+                        yield statuses.effective();
+                    }
+                    case "listTenantCaseStatuses" -> Objects.requireNonNull(statuses).tenant();
+                    case "createCaseStatus" -> saveAndRead("config/createCaseStatus",
+                            new Change<>(statuses.version(),(CaseStatusCommand)args[0]),id->request("config/statuses",null,StatusesPage.class).tenant().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "updateCaseStatus" -> saveAndRead("config/updateCaseStatus",
+                            new Change<>(statuses.version(),(CaseStatusCommand)args[0]),id->request("config/statuses",null,StatusesPage.class).tenant().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "restoreCaseStatus" -> saveAndRead("config/restoreCaseStatus",
+                            new Change<>(statuses.version(),(StatusLifecycleCommand)args[0]),id->request("config/statuses",null,StatusesPage.class).tenant().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "removeCaseStatus" -> saveAndRead("config/removeCaseStatus",
+                            new Change<>(statuses.version(),(StatusLifecycleCommand)args[0]),id->null);
+                    case "reorderCaseStatuses" -> saveAndRead("config/reorderCaseStatuses",
+                            new Change<>(statuses.version(),new Order((int)args[1],(int)args[2])),id->null);
+                    case "listPracticeAreas" -> {
+                        areas=request("config/areas",null,AreasPage.class);
+                        yield areas.effective();
+                    }
+                    case "listTenantPracticeAreas" -> Objects.requireNonNull(areas).tenant();
+                    case "createPracticeArea" -> saveAndRead("config/createPracticeArea",
+                            new Change<>(areas.version(),(PracticeAreaCommand)args[0]),id->request("config/areas",null,AreasPage.class).tenant().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "updatePracticeArea" -> saveAndRead("config/updatePracticeArea",
+                            new Change<>(areas.version(),(PracticeAreaCommand)args[0]),id->request("config/areas",null,AreasPage.class).tenant().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "deactivatePracticeArea" -> saveAndRead("config/deactivatePracticeArea",
+                            new Change<>(areas.version(),(Integer)args[1]),id->null);
+
+                    default -> throw new UnsupportedOperationException(method);
+                });
+            }
+            public Notifications notifications(){return request("config/notifications",null,Notifications.class);}
+            public Notifications save(Notifications q){return saveAndRead("config/notifications",q,id->notifications());}
+        };
+    }
     public EmployeeWorkspace employees() {
         return new EmployeeWorkspace() {
             private final byte[] nonce=new java.security.SecureRandom().generateSeed(32);

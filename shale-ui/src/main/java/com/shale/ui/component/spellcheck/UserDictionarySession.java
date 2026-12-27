@@ -22,6 +22,7 @@ public final class UserDictionarySession {
     private UserDictionarySession(){service=null;state=null;}
     private static UserDictionarySession offline(){return new UserDictionarySession();}
     public static void configure(UserDictionarySession session){current=Objects.requireNonNull(session);}
+    public static void clearWorkspace(){current=offline();}
     public static UserDictionarySession current(){return current;}
     public LocalSpellChecker checker(){return checker;}
 

@@ -616,7 +616,36 @@ final class ApiDesktop {
         directoryWatch.play();
     }
 
+    private com.shale.ui.controller.SettingsController settingsView;
+    private VBox configurationPanel;
+    private boolean settingsAdmin;
+
+    private void disposeConfiguration(){
+        if(settingsView!=null)settingsView.disposeConfiguration();
+        settingsView=null;
+        configurationPanel=null;
+    }
+
+    private VBox configurationPanel() throws IOException {
+        if(dashboard==null)loadDashboard();
+        if(settingsView==null || settingsAdmin!=state.isAdmin()){
+            disposeConfiguration();
+            var loader=new FXMLLoader(getClass().getResource("/fxml/settings.fxml"));
+            loader.load();
+            com.shale.ui.controller.SettingsController view=loader.getController();
+            var session=active;
+            settingsView=view;
+            settingsAdmin=state.isAdmin();
+            var bridge=new DirectoryClient(session,()->active==session && settingsView==view,
+                    ()->end(session),0,ignored->{});
+            configurationPanel=view.workspaceConfiguration(state,bridge.configuration(),bridge.calendar().dates());
+        }
+        return configurationPanel;
+    }
+
     private void clearDirectory() {
+        disposeConfiguration();
+        com.shale.ui.component.spellcheck.UserDictionarySession.clearWorkspace();
         suspendedDirectory=null;
         disposeDirectoryView();
         directoryGeneration++;
@@ -962,6 +991,7 @@ final class ApiDesktop {
     private void navigate(String destination) {
         if (data == null) return;
         if("New Intake".equals(destination)){ intake(); return; }
+        disposeConfiguration();
         closeGrid();
         navigation++;
         openDate=null;
@@ -1013,6 +1043,12 @@ final class ApiDesktop {
         var session = active;
         state = new com.shale.ui.state.AppState();
         state.setUserId(data.context().employee());
+        var owner=active;
+        var dictionary=new com.shale.ui.component.spellcheck.UserDictionarySession(
+                new DirectoryClient(owner,()->active==owner,()->end(owner),0,ignored->{})
+                        .configuration().dictionary(),state);
+        com.shale.ui.component.spellcheck.UserDictionarySession.configure(dictionary);
+        worker.execute(dictionary::load);
         state.setShaleClientId(data.context().tenant());
         state.setUserEmail(data.session().profile().email());
         center = com.shale.ui.notification.NotificationCenterService.empty();
@@ -1258,6 +1294,11 @@ final class ApiDesktop {
 
             }
             case "Settings" -> {
+                try { box.getChildren().add(configurationPanel()); }
+                catch(IOException | RuntimeException error) {
+                    disposeConfiguration();
+                    box.getChildren().add(new Label("Configuration unavailable."));
+                }
                 if (identity.admin()) {
                     var row = new com.shale.ui.component.SettingsManagementRow();
                     row.setTitle("Firm-wide roles");
