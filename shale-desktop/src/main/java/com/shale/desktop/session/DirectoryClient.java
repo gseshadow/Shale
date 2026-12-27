@@ -134,7 +134,7 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
     }
 
     private synchronized int save(String route,Object value) {
-        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
+        var key=route.startsWith("calendar/") ? new RequestKey(route,calendarEntity(value)) : route.startsWith("employees/") || route.startsWith("management/") || route.startsWith("requests/") || route.startsWith("participants/") ? new RequestKey(route,0) : key(route,value);
         byte[] digest;
         try {
             digest=java.security.MessageDigest.getInstance("SHA-256").digest(
@@ -626,6 +626,48 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
 
     // Existing editors depend on wide service ports. Restrict the local bridge to
     // screen operations and fail explicitly on any unmounted administration flow.
+
+    public EmployeeWorkspace employees() {
+        return new EmployeeWorkspace() {
+            private final byte[] nonce=new java.security.SecureRandom().generateSeed(32);
+            public List<UserDao.DirectoryUserRow> team(){ return request("employees/team",null,Team.class).items(); }
+            public UserDao.UserDetailRow detail(int id){ return request("employees/detail/"+id,null,UserDao.UserDetailRow.class); }
+            public Managed managed(boolean inactive){ return request("employees/management/"+inactive,null,Managed.class); }
+            public List<CaseSummaryDao.CaseGridRow> cases(int id){ return request("employees/cases/"+id,null,Cases.class).items(); }
+            public Tasks tasks(int id){ return request("employees/tasks/"+id,null,Tasks.class); }
+            public CaseManagement.Dates dates(List<Long> ids){
+                var result=new java.util.LinkedHashMap<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>>();
+                for(int i=0;i<ids.size();i+=100)
+                    result.putAll(request("management/dates",new CaseManagement.Cards(ids.subList(i,Math.min(i+100,ids.size()))),CaseManagement.Dates.class).entries());
+                return new CaseManagement.Dates(result);
+            }
+            public void create(UserDao.UserCreateRequest q){ saveAndRead("employees/create",new Creation(q,nonce),id->null); }
+            public void profile(UserDao.UserProfileUpdateRequest q){ saveAndRead("employees/profile",q,id->null); }
+            public void edit(Edit q){ saveAndRead("employees/edit",q,id->null); }
+            public void flags(UserDao.UserUpdateRequest q){ saveAndRead("employees/flags",q,id->null); }
+            public void reset(Version q,String password){ saveAndRead("employees/reset",new Reset(q,password,nonce),id->null); }
+            public void deactivate(Version q){ saveAndRead("employees/deactivate",q,id->null); }
+            public void reactivate(Version q){ saveAndRead("employees/reactivate",q,id->null); }
+            public void remove(Version q){ saveAndRead("employees/remove",q,id->null); }
+
+            public UserServicePort roles(){
+                return port(UserServicePort.class,(method,args)->switch(method){
+                    case "listFirmWideRolesForAdministration" -> request("employees/definitions",null,Definitions.class).items();
+                    case "listFirmWideRolesForUserView" -> request("employees/roles",null,Definitions.class).items();
+                    case "listUserFirmWideRoleAssignmentsForView" -> request("employees/assignments/"+args[2],null,Assignments.class).items();
+                    case "createFirmWideRole" -> saveAndRead("employees/role-add",args[0],id->request("employees/definitions",null,Definitions.class).items().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "renameFirmWideRole" -> saveAndRead("employees/role-rename",args[0],id->request("employees/definitions",null,Definitions.class).items().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "setFirmWideRoleActive" -> saveAndRead((Boolean.TRUE.equals(args[1])?"employees/role-enable":"employees/role-disable"),args[0],id->request("employees/definitions",null,Definitions.class).items().stream().filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "deleteFirmWideRole" -> saveAndRead("employees/role-delete",args[0],id->null);
+                    case "assignFirmWideRole" -> saveAndRead("employees/role-assign",args[0],id->managed(true).assignments().values().stream().flatMap(List::stream).filter(x->x.id()==id).findFirst().orElseThrow());
+                    case "removeFirmWideRoleAssignment" -> saveAndRead("employees/role-unassign",args[0],id->null);
+                    case "restoreFirmWideRoleAssignment" -> saveAndRead("employees/role-restore",args[0],id->managed(true).assignments().values().stream().flatMap(List::stream).filter(x->x.id()==id).findFirst().orElseThrow());
+
+                    default -> throw new UnsupportedOperationException(method);
+                });
+            }
+        };
+    }
     private static <T> T port(Class<T> type,BiFunction<String,Object[],Object> invoke) {
         return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},
                 (proxy,method,args) -> switch(method.getName()) {

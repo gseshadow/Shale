@@ -8,6 +8,7 @@ import com.shale.data.dao.CaseSummaryDao;
 import com.shale.data.dao.CaseSummaryDao.CaseGridRow;
 import com.shale.data.dao.TaskDao;
 import com.shale.data.dao.TaskDao.AssignedUserTaskRow;
+import com.shale.data.dao.EmployeeWorkspace;
 import com.shale.data.dao.UserDao;
 import com.shale.data.dao.UserDao.UserDetailRow;
 import com.shale.data.dao.UserDao.UserProfileUpdateRequest;
@@ -22,6 +23,16 @@ import java.util.Set;
 import com.shale.ui.util.PerfLog;
 
 public final class UserDetailService {
+    private EmployeeWorkspace remote;
+    private List<TaskDao.TaskAssignedTaskUserRow> assignees=List.of();
+    public List<TaskDao.TaskAssignedTaskUserRow> taskAssignees(){return assignees;}
+    public UserDetailService(EmployeeWorkspace remote){
+        this.remote=Objects.requireNonNull(remote);
+        userDao=null;
+        caseSummaryDao=null;
+        taskDao=null;
+        userService=remote.roles();
+    }
 
 	private static final int ASSIGNED_CASES_LIMIT = Integer.MAX_VALUE;
 
@@ -44,7 +55,7 @@ public final class UserDetailService {
 	public UserDetailRow loadUser(int userId, int shaleClientId) {
 		long startNanos = PerfLog.start();
 		PerfLog.log("DAO", "start", "method=findById page=user_view userId=" + userId + " organizationId=" + shaleClientId);
-		UserDetailRow row = userDao.findById(userId, shaleClientId);
+		UserDetailRow row = remote!=null?remote.detail(userId):userDao.findById(userId, shaleClientId);
 		PerfLog.logDone("DAO", "method=findById page=user_view userId=" + userId + " organizationId=" + shaleClientId + " rows=" + (row == null ? 0 : 1), startNanos);
 		return row;
 	}
@@ -72,7 +83,7 @@ public final class UserDetailService {
 		return new RoleSnapshot(List.copyOf(assigned), List.copyOf(available));
 	}
 
-	public boolean updateBasicProfile(UserProfileUpdateRequest request) { return userDao.updateBasicProfile(request); }
+	public boolean updateBasicProfile(UserProfileUpdateRequest request) { if(remote!=null){remote.profile(request);return true;} return userDao.updateBasicProfile(request); }
 
 	public void addRoleToUser(UserDetailRow target, RoleMembership role, int actorUserId) {
 		if (role.definition().builtIn()) updateBuiltInRole(target, role.definition(), true);
@@ -93,7 +104,8 @@ public final class UserDetailService {
 		if (target.attorney()) roles.add(RoleSemantics.ROLE_ATTORNEY);
 		int roleId = "ADMIN".equals(definition.systemKey()) ? RoleSemantics.ROLE_ADMIN : RoleSemantics.ROLE_ATTORNEY;
 		if (enabled) roles.add(roleId); else roles.remove(roleId);
-		userDao.updateManagedUser(new UserDao.UserUpdateRequest(target.id(), target.rowVer(), target.firstName(), target.lastName(), target.email(), target.phone(), target.initials(), target.color(), roles));
+		var request=new UserDao.UserUpdateRequest(target.id(), target.rowVer(), target.firstName(), target.lastName(), target.email(), target.phone(), target.initials(), target.color(), roles);
+        if(remote!=null)remote.flags(request);else userDao.updateManagedUser(request);
 	}
 
 	public record RoleMembership(FirmWideRoleDefinition definition, FirmWideRoleAssignment assignment) {
@@ -106,7 +118,7 @@ public final class UserDetailService {
 				+ "daoMethod=listActiveAssignedForUserDetail "
 				+ "selectedUserId=" + userId
 				+ " limit=" + ASSIGNED_CASES_LIMIT);
-		List<CaseRow> rows = caseSummaryDao.listActiveAssignedForUserDetail(shaleClientId, userId, ASSIGNED_CASES_LIMIT)
+		List<CaseRow> rows = (remote!=null?remote.cases(userId):caseSummaryDao.listActiveAssignedForUserDetail(shaleClientId, userId, ASSIGNED_CASES_LIMIT))
 				.stream().map(UserDetailService::toCaseRow).toList();
 		System.out.println("[TRACE ASSIGNED_CASES][UserDetailService.loadAssignedCases] "
 				+ "selectedUserId=" + userId
@@ -119,7 +131,8 @@ public final class UserDetailService {
 	}
 	public java.util.Map<Long,List<com.shale.core.dto.SelectedCaseDateOccurrenceDto>> loadCaseCardDates(
 			int shaleClientId, int actorUserId, java.util.Collection<? extends Number> caseIds) {
-		return caseSummaryDao.resolveCardDates(caseIds, shaleClientId, actorUserId);
+		if(remote!=null)return remote.dates(caseIds.stream().map(Number::longValue).toList()).entries();
+        return caseSummaryDao.resolveCardDates(caseIds, shaleClientId, actorUserId);
 	}
 
 	private static CaseRow toCaseRow(CaseGridRow row) {
@@ -135,7 +148,9 @@ public final class UserDetailService {
 	public List<AssignedUserTaskRow> loadAssignedTasks(int shaleClientId, int userId) {
 		long startNanos = PerfLog.start();
 		PerfLog.log("DAO", "start", "method=listActiveTasksForAssigneeInTenant page=user_view userId=" + userId + " organizationId=" + shaleClientId);
-		List<AssignedUserTaskRow> rows = taskDao.listActiveTasksForAssigneeInTenant(shaleClientId, userId);
+		var snapshot=remote==null?null:remote.tasks(userId);
+        if(snapshot!=null)assignees=snapshot.assignees();
+        List<AssignedUserTaskRow> rows = snapshot!=null?snapshot.items():taskDao.listActiveTasksForAssigneeInTenant(shaleClientId, userId);
 		PerfLog.logDone("DAO", "method=listActiveTasksForAssigneeInTenant page=user_view userId=" + userId + " organizationId=" + shaleClientId + " rows=" + (rows == null ? 0 : rows.size()), startNanos);
 		return rows;
 	}

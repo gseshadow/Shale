@@ -287,27 +287,36 @@ final class ApiDesktop {
     private Long calendarEvent;
 
     private com.shale.ui.controller.UserController employeeCalendar;
-    private VBox employeeCalendarRoot;
+    private javafx.scene.Parent employeeCalendarRoot;
     private Long openDate;
 
-    private VBox employeeSchedule(int employee) throws IOException {
+    private com.shale.ui.controller.TeamController team;
+    private javafx.scene.Parent teamRoot;
+
+    private javafx.scene.Parent employeeSchedule(int employee) throws IOException {
         if(employeeCalendar==null) {
             if(dashboard==null) loadDashboard();
             var session=active;
             var loader=new FXMLLoader(getClass().getResource("/fxml/user.fxml"));
-            loader.load();
+            employeeCalendarRoot=loader.load();
             com.shale.ui.controller.UserController view=loader.getController();
             employeeCalendar=view;
             var bridge=new DirectoryClient(session,()->session==active && employeeCalendar==view,
                     ()->end(session),0,ignored->{});
-            employeeCalendarRoot=view.attachSchedule(state,bridge.calendar(),employee,
-                    id->navigate("Case "+id),id->openTask(session,id,false,null),
-                    (id,date)->{navigate("Case "+id); openDate=date;});
+            view.workspaceTasks(id->openTask(session,id,false,null),(id,done)->openTask(session,id,false,done));
+            view.init(employee,new com.shale.ui.services.UserDetailService(bridge.employees()),state,null,
+                    id->{if(employeeCalendar==view)navigate("Case "+id);},
+                    (id,date)->{if(employeeCalendar==view){navigate("Case "+id);openDate=date;}},
+                    id->{if(employeeCalendar==view)employee(id);},null,null,
+                    new com.shale.ui.services.CalendarService(bridge.calendar()));
         }
         return employeeCalendarRoot;
     }
 
     private void closeCalendar() {
+        if(team!=null)team.disposeWorkspace();
+        team=null;
+        teamRoot=null;
         if(employeeCalendar!=null) employeeCalendar.disposeSchedule();
         employeeCalendar=null;
         employeeCalendarRoot=null;
@@ -636,7 +645,7 @@ final class ApiDesktop {
 
     private void employee(long id) {
         if (id == data.context().employee()) navigate("Profile");
-        else navigate("Schedule "+id);
+        else navigate("Employee "+id);
     }
 
     private boolean directory(String subtitle) {
@@ -1142,13 +1151,23 @@ final class ApiDesktop {
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
         if (directory(subtitle)) return;
-        if(page.startsWith("Schedule ")) {
+        if(page.startsWith("Employee ") || page.equals("Team")) {
             try {
-                var schedule=employeeSchedule(Integer.parseInt(page.substring(9)));
-                shell.workspacePage("Calendar",subtitle,schedule,true);
+                if(page.equals("Team") && teamRoot==null) {
+                    if(dashboard==null) loadDashboard();
+                    var loader=new FXMLLoader(getClass().getResource("/fxml/team.fxml"));
+                    teamRoot=loader.load();
+                    com.shale.ui.controller.TeamController view=loader.getController();
+                    team=view;
+                    var session=active;
+                    var bridge=new DirectoryClient(session,()->session==active && team==view,()->end(session),0,ignored->{});
+                    view.initWorkspace(state,bridge.employees(),id->{if(team==view)employee(id);});
+                }
+                shell.workspacePage("Team",subtitle,page.equals("Team")?teamRoot:
+                        employeeSchedule(Integer.parseInt(page.substring(9))),true);
             } catch(IOException | RuntimeException failure) {
                 closeCalendar();
-                shell.workspacePage("Calendar","",new Label("Calendar unavailable."),true);
+                shell.workspacePage("Team","",new Label("Employee information unavailable."),true);
             }
             return;
         }
@@ -1248,6 +1267,22 @@ final class ApiDesktop {
                     row.setOnAction(event -> {
                         if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
                     });
+                    for(String label:java.util.List.of("Users","Firm-wide roles")) {
+                        var manage=new com.shale.ui.component.SettingsManagementRow();
+                        manage.setTitle(label);
+                        manage.setActionText("Manage");
+                        boolean users=label.equals("Users");
+                        manage.getActionButton().setId(users?"manageUsers":"manageFirmRoles");
+                        manage.setOnAction(e->{
+                            var remote=new DirectoryClient(session,()->active==session && "Settings".equals(page),
+                                    ()->end(session),0,ignored->{}).employees();
+                            if(users)new com.shale.ui.controller.UserManagementLauncher(remote,worker,true)
+                                    .open(stage,context.tenant(),context.employee(),ignored->{});
+                            else new com.shale.ui.controller.FirmWideRoleManagementLauncher(remote.roles(),worker)
+                                    .open(stage,context.tenant(),context.employee(),ignored->{});
+                        });
+                        box.getChildren().add(manage);
+                    }
                     box.getChildren().addAll(row, permissions);
                     var dateTypes=new com.shale.ui.component.SettingsManagementRow();
                     dateTypes.setTitle("Case Date Types");
@@ -1503,7 +1538,7 @@ final class ApiDesktop {
                         }
                     }, member -> {
                         if (member == employee) navigate("Profile");
-                        else taskError(stage, "Team profiles are not available yet.");
+                        else employee(member);
                     }, caseId -> { if (active == session && data != null) navigate("Case " + caseId); }, view.policy(),
                     (dialog, result) -> {
                         var p = result.payload();
