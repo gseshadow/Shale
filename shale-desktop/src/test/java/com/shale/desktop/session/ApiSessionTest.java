@@ -32,6 +32,7 @@ class ApiSessionTest {
                         "currentJti", UUID.randomUUID(), "expiresAt", Instant.now().plusSeconds(600).toString());
                 case "/api/auth/me" -> Map.of("authenticated", true, "userId", 4, "shaleClientId", tenant,
                         "email", "pilot@example.test", "isAdmin", false, "isAttorney", true);
+                case "/api/sessions" -> java.util.List.of();
                 case "/api/notifications/high-water" -> Map.of("cursor", "position");
                 case "/api/notifications/unread-count" -> Map.of("count", 7);
                 case "/api/auth/logout" -> { logout++; yield Map.of(); }
@@ -121,6 +122,21 @@ class ApiSessionTest {
         assertEquals(2, requests.size());
         assertEquals(requests.getFirst(), requests.getLast());
         assertTrue(requests.getFirst().contains(key.toString()));
+    }
+
+    @Test void settingsUseOwnerBearerAndRejectDisposedActions() throws Exception {
+        client.login("pilot@example.test", "synthetic");
+        var current = new AtomicBoolean(true);
+        var ended = new AtomicBoolean();
+        var bridge = client.settingsBridge(current::get, () -> ended.set(true));
+        var personal = bridge.userSessionManagement().orElseThrow();
+        assertTrue(personal.list().isEmpty());
+        assertFalse(invalid.get());
+        current.set(false);
+        assertThrows(IllegalStateException.class, personal::revokeOthers);
+        assertThrows(IllegalStateException.class, () ->
+                bridge.adminSessionManagement().orElseThrow().revoke(UUID.randomUUID()));
+        assertFalse(ended.get());
     }
 
     @Test void forbiddenReadLeavesBearerUsable() throws Exception {

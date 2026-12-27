@@ -149,6 +149,16 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4M Remaining administration
+
+Desktop wiring only. No DDL, new permissions, policy changes or release import.
+Retain the bound session APIs, employee team lookup, tenant isolation, instance
+and session read auditing, and existing revocation transactions. Verify on
+a disposable firm with [P4M checks](p4m.md) before staging. Check the second
+firm and current-session protection. Keep the existing platform preference
+provider and signing and mandatory policy gates. Rolling back this desktop
+does not restore revoked sessions. Users must authenticate again.
+
 ### P4L Reporting and audit history
 
 No new DDL or grants. Preserve combined P4B/P4K audit prerequisites, tenant

@@ -51,13 +51,14 @@ Read and write columns describe the connected desktop route. Existing server han
 | Organizations | directory, profile, related cases and contacts | aggregate create/edit, admin remove and restore | definition administration | cards, profile and contact routes | [P4D integration checks](p4d-closeout.md) |
 | Universal search | suggestions, seven result groups, employee lookup | restore deleted case from administrator results | remaining destination editors | case, contact, organization, task, calendar event | [P4D integration checks](p4d-closeout.md) |
 | Employees and firm roles | Team, profiles, assignments, schedules, users, roles and grants | profile, account lifecycle, roles, assignments and Edit Case Overview | legacy DAO constructors retained outside API navigation | Team, Profile, Settings and user links | [P4J verification](p4j.md) |
-| Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
+| Session administration | own and tenant sessions, team selector | self and administrator revocations | legacy selector adapter only | Settings > My Sessions / Sessions | [P4M](p4m.md) |
+| Application instances | administrator list and distribution via existing HTTP API | existing workspace lifecycle | legacy lifecycle adapters | no standalone desktop manager | [P4M](p4m.md) |
 | Reports, audit and history | statuses, summary, case details, export rows, PHI and entity history | export read audit | legacy constructors only | Reports and administrator Settings | [P4L](p4l.md) |
 | Configuration and firm settings | classifications, organization types, practice areas, statuses, task policy, date mappings | create, edit and lifecycle actions through existing managers | legacy service constructors retained | Settings and contextual managers | [P4K](p4k.md) |
 | Intake form and case presentation | P4I intake configuration, P4H date presentation | established form and presentation contracts | legacy router retained | New Intake and case controls | P4H/I, no new editor |
 | Personal settings | dictionary and notification switches, appearance and dashboard choices | authenticated owner-scoped persistence | workstation update preference is local | Settings | [P4K](p4k.md) |
 | Suggestions | separate workflows | separate workflows | outside configuration | follow-up | not exercised by P4K |
-| Updates | policy and compatibility | lifecycle heartbeat | legacy release state and admin tools | packaged handoff | development policy only |
+| Updates | authenticated policy and published metadata | workstation setting remains local | legacy What's New acknowledgments | Settings and packaged handoff | [P4M](p4m.md) synthetic metadata only |
 
 ## Evidence
 
