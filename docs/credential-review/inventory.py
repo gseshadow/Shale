@@ -115,7 +115,7 @@ for n in sorted(source):
                  'existing HTTP client' if status == 'HTTP binding' else 'verify DTO and policy' if n in server else 'map or add endpoint'])
 write('inventory','scope layer feature source method mechanism intent authorization transaction size desktop_path route API_path gap',rows)
 assert len(api) == len(set(api.values())) == 308, "Reconcile mapping changes"
-assert any('AuthService#login' in n for n in desktop)
+assert not any(n.startswith('com.shale.data.auth.AuthService#login(') for n in desktop)
 assert any('CaseDao#createIntake' in n for n in desktop)
 assert not any('MaterialItemDao#' in n for n in desktop)
 print(len(roots),len(api),len(rows))

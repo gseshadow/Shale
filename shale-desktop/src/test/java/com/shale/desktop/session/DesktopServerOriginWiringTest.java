@@ -6,7 +6,22 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 final class DesktopServerOriginWiringTest {
-	@Test void compositionPassesOneResolvedOriginWithoutIndependentReads() throws Exception {
+    @Test void desktopCannotComposeLegacySqlOrShipItsConfiguration() throws Exception {
+        Path desktop = Path.of("src/main/java/com/shale/desktop");
+        try (var files = Files.walk(desktop)) {
+            for (var file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String source = Files.readString(file);
+                for (String marker : java.util.List.of("shale.desktop.legacySql", "com.shale.data.auth.",
+                        "com.shale.data.config.DataSources", "java.sql.DriverManager", "javax.sql.DataSource",
+                        "DesktopRuntimeSessionProvider", "new SceneManager(", "application.properties"))
+                    assertFalse(source.contains(marker), file + " uses " + marker);
+            }
+        }
+        for (String resource : java.util.List.of("application.properties", "application.properties.example"))
+            assertFalse(Files.exists(Path.of("src/main/resources", resource)));
+    }
+
+    @Test void compositionPassesOneResolvedOriginWithoutIndependentReads() throws Exception {
 		Path desktop = Path.of("src/main/java/com/shale/desktop");
 		String main = Files.readString(desktop.resolve("MainApp.java"));
 		String shell = Files.readString(desktop.resolve("ApiDesktop.java"));

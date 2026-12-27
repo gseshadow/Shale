@@ -24,6 +24,10 @@ final class WhatsNewDialogTest {
 	@Test void mapsOneScrollableAggregateWithAllSafeItemTreatmentsAndSemanticDismissButton() {
 		JavaFxTestSupport.runAndWait(() -> {
 			VBox root = WhatsNewDialog.createContent(presentation(), () -> {});
+			// ScrollPane content enters the scene graph when its skin is installed.
+			new Scene(root);
+			root.applyCss();
+			root.layout();
 			assertEquals("UPDATES SINCE YOUR LAST VISIT", text(root, ".whats-new-eyebrow"));
 			assertEquals("Shale 1.0.125", text(root, ".whats-new-current-version"));
 			assertEquals(2, root.lookupAll(".whats-new-release").size(), "skipped releases belong in one dialog");
