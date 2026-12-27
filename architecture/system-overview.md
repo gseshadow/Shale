@@ -394,3 +394,13 @@ case content. Personal spelling words and notification switches are owner
 preferences without an applicable audit entity. Do not put dictionary
 content or settings in an audit payload. Preserve the existing preference
 receipt and owner restrictions. See [P4K](../docs/credential-review/p4k.md).
+
+## Reports and audit history (P4L)
+
+ApiDesktop opens the existing Reports and Audit Log views through DirectoryClient.
+ReportingController uses DirectoryController's authenticated transaction and tenant
+context. CaseSummaryDao owns intake filtering, status counts and complete details.
+The desktop renders the projections and writes XLSX locally. The server records
+the export read before returning rows. Only current administrators can fetch history.
+The API reduces PHI field changes to display metadata and action labels.
+See [P4L acceptance](../docs/credential-review/p4l.md).
