@@ -618,7 +618,7 @@ final class ApiDesktop {
         directoryWatch.play();
     }
 
-    private com.shale.ui.controller.SettingsController settingsView;
+    private volatile com.shale.ui.controller.SettingsController settingsView;
     private VBox configurationPanel;
     private boolean settingsAdmin;
 
@@ -641,6 +641,9 @@ final class ApiDesktop {
             var bridge=new DirectoryClient(session,()->active==session && settingsView==view,
                     ()->end(session),0,ignored->{});
             configurationPanel=view.workspaceConfiguration(state,bridge.configuration(),bridge.calendar().dates());
+            view.attachSessions(configurationPanel, session.settingsBridge(
+                    () -> active == session && settingsView == view,
+                    () -> Platform.runLater(() -> end(session))), bridge.employees());
         }
         return configurationPanel;
     }

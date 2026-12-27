@@ -8,6 +8,10 @@ import com.shale.core.platform.AppPaths;
 import com.shale.ui.services.UiAuthService;
 import java.io.IOException;
 import java.net.URI;
+import com.shale.ui.services.UiRuntimeBridge;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -139,6 +143,68 @@ public final class ApiSession implements UiAuthService {
         if (closed || owner == null) throw new Ended();
         var current = verifyOwner();
         return counts(current);
+    }
+
+    private synchronized <T> T sessionAction(BooleanSupplier current, Supplier<T> operation, Runnable ended) {
+        if (!current.getAsBoolean()) throw new IllegalStateException();
+        try {
+            verifyOwner();
+        } catch (Ended e) {
+            ended.run();
+            throw new IllegalStateException();
+        } catch (Exception unavailable) {
+            throw new IllegalStateException("Session management unavailable.");
+        }
+        if (!current.getAsBoolean()) throw new IllegalStateException();
+        return operation.get();
+    }
+
+    public UiRuntimeBridge settingsBridge(BooleanSupplier current, Runnable ended) {
+        var personal = new UserSessionManagementClient(origin.toString(), tokens);
+        var admin = new AdminSessionManagementClient(origin.toString(), tokens);
+        var preferences = com.shale.desktop.update.AutomaticUpdatePreferenceService.resolvePlatformDefault();
+        return new UiRuntimeBridge() {
+            public void onLoginSuccess(int user, int tenant, String email) { throw new UnsupportedOperationException(); }
+            public void onLogout() { ended.run(); }
+
+            public Optional<UserSessionManagement> userSessionManagement() {
+                return Optional.of(new UserSessionManagement() {
+                    public java.util.List<UserSessionView> list() {
+                        return sessionAction(current, personal::list, ended);
+                    }
+                    public void revoke(UUID id) {
+                        sessionAction(current, () -> { personal.revoke(id); return null; }, ended);
+                    }
+                    public void revokeOthers() {
+                        sessionAction(current, () -> { personal.revokeOthers(); return null; }, ended);
+                    }
+                    public void revokeCurrent() {
+                        sessionAction(current, () -> { personal.revokeCurrent(); ended.run(); return null; }, ended);
+                    }
+                });
+            }
+
+            public Optional<AdminSessionManagement> adminSessionManagement() {
+                return Optional.of(new AdminSessionManagement() {
+                    public AdminSessionPage list(AdminSessionFilter filter) {
+                        return sessionAction(current, () -> admin.list(filter), ended);
+                    }
+                    public void revoke(UUID id) {
+                        sessionAction(current, () -> { admin.revoke(id); return null; }, ended);
+                    }
+                });
+            }
+
+            public Optional<WorkstationAutomaticUpdates> workstationAutomaticUpdates() {
+                return Optional.of(new WorkstationAutomaticUpdates() {
+                    public com.shale.core.update.WorkstationUpdatePreference read() { return preferences.current(); }
+                    public ChangeResult change(boolean enabled) {
+                        if (!current.getAsBoolean()) return ChangeResult.UNAVAILABLE;
+                        return ChangeResult.valueOf(preferences.change(enabled).name());
+                    }
+                });
+            }
+        };
     }
 
     private Result verifyOwner() throws Exception {

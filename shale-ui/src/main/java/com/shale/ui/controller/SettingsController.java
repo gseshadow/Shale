@@ -239,7 +239,29 @@ public final class SettingsController {
         return panel;
     }
 
+    private AdminSessionsPane sessionsPane;
+    private com.shale.data.dao.EmployeeWorkspace sessionDirectory;
+
+    public void attachSessions(VBox panel, UiRuntimeBridge bridge, com.shale.data.dao.EmployeeWorkspace directory) {
+        runtimeBridge = bridge;
+        sessionDirectory = directory;
+        updateAdminControlsVisibility();
+        devicesSessionsRow.getActionButton().setId("mySessions");
+        adminSessionsRow.getActionButton().setId("manageSessions");
+        automaticUpdatesRow.getActionButton().setId("automaticUpdates");
+        panel.getChildren().addAll(devicesSessionsRow, devicesSessionsContent, automaticUpdatesRow, automaticUpdatesContent);
+        if (hasAdminContext()) panel.getChildren().add(adminSessionsRow);
+    }
+
     public void disposeConfiguration(){
+        if (devicesSessionsPane != null) devicesSessionsPane.close();
+        if (sessionsPane != null) {
+            var pane = sessionsPane;
+            pane.dispose();
+            if (pane.getScene() != null && pane.getScene().getWindow() != null)
+                pane.getScene().getWindow().hide();
+            sessionsPane = null;
+        }
         disposed=true;
         settingsLoadExecutor.shutdownNow();
         appearanceSaveExecutor.shutdownNow();
@@ -1023,7 +1045,20 @@ public final class SettingsController {
 	}
 
 	private void onManageAdminSessions(ActionEvent event) {
-		if (!hasAdminContext() || runtimeBridge == null || userDao == null) return;
+		if (!hasAdminContext() || runtimeBridge == null || disposed) return;
+        if (sessionDirectory != null) {
+            if (sessionsPane != null) return;
+            var pane = new AdminSessionsPane(runtimeBridge, appState, settingsLoadExecutor,
+                    () -> sessionDirectory.team().stream().map(user ->
+                            new AdminSessionsPane.UserOption(user.id(), user.displayName(), user.email())).toList());
+            sessionsPane = pane;
+            new com.shale.ui.component.DefinitionManagementSession().show(settingsWindow(event), "Sessions",
+                    "Review and revoke durable sessions for users in this tenant.", pane,
+                    () -> !pane.mutationInFlight(), pane::dispose, result -> sessionsPane = null);
+            pane.open();
+            return;
+        }
+        if (userDao == null) return;
 		new AdminSessionsLauncher(runtimeBridge, appState, new UserServiceAdapter(userDao), settingsLoadExecutor)
 				.open(settingsWindow(event), result -> { });
 	}
