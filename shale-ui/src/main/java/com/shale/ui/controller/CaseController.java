@@ -923,6 +923,8 @@ public class CaseController {
     public void attachCalendar(com.shale.data.dao.CalendarWorkspace workspace) {
         calendarService=new CalendarService(workspace);
         caseService=workspace.dates();
+        this.linkTypeManagementLauncher = caseService == null ? null : new LinkTypeManagementLauncher(caseService, caseDateExecutor,
+				(typeId, change) -> { if (this.runtimeBridge != null && this.appState != null && this.appState.getShaleClientId() != null && this.appState.getUserId() != null) { this.runtimeBridge.publishLinkTypeChanged(typeId, this.appState.getShaleClientId(), this.appState.getUserId(), change); this.runtimeBridge.publishEntityAuditActivityAdded(null, this.appState.getShaleClientId(), this.appState.getUserId()); } }, runtimeBridge);
         initializeDateEditors(caseService);
     }
 
@@ -969,6 +971,7 @@ public class CaseController {
         documentGeneration++;
         caseId = null;
         caseDateExecutor.shutdown();
+        caseLinkExecutor.shutdownNow();
     }
 
     public void attachParticipants(com.shale.data.dao.ParticipantView.Remote remote) {
@@ -979,6 +982,16 @@ public class CaseController {
     }
 
     private ProfileActions api;
+    private com.shale.data.dao.CaseManagement management;
+    private final List<Button> overviewDetailActions=new ArrayList<>();
+    private byte[] openedDetailsVersion;
+    private boolean editingDetailField;
+    public void attachManagement(com.shale.data.dao.CaseManagement service,Runnable deleted) {
+        management=service;
+        caseDocumentService=new CaseDocumentService(service);
+        caseDocumentExportService=new CaseDocumentExportService(caseDocumentService);
+        onCaseDeleted=deleted;
+    }
     private CaseProfile profile;
     private final javafx.scene.control.MenuButton browseSections = new javafx.scene.control.MenuButton("Browse");
     private String editingVersion;
@@ -1003,7 +1016,7 @@ public class CaseController {
         caseTaskActivityPane.getStyleClass().setAll("case-main-surface");
         if (caseTaskActivityPane.getChildren().get(0) instanceof Label heading)
             heading.setStyle("-fx-font-weight: bold;");
-        for (String id : List.of("editButton","editOverviewButton","generateSummaryMenuButton","deleteCaseButton",
+        for (String id : List.of("editButton",
                 "editIncidentDateButton","editDateOfMedicalNegligenceButton","editSolDateButton","editTortNoticeDeadlineButton")) {
             if (caseRootPane.lookup("#" + id) instanceof javafx.scene.control.ButtonBase button) {
                 button.setDisable(true);
@@ -1021,6 +1034,24 @@ public class CaseController {
         refreshActivity=false;
         boolean reloadDates=profile!=null && changed;
         profile = value;
+        if(management!=null && !editingDetailField && !detailsEditMode && (current==null || !java.util.Objects.equals(
+                java.util.Base64.getEncoder().encodeToString(current.getRowVer()),value.version()))) {
+            caseDateExecutor.submit(() -> {
+                try {
+                    var detail=management.detail(value.id()).dto();
+                    runOnFx(() -> {
+                        if(caseId==null || profile==null || !profile.version().equals(value.version())
+                                || detailsEditMode || editingDetailField) return;
+                        applyCurrentDetailSnapshot(detail);
+                        refreshDeleteAction();
+                        if(isSectionActive("Details")) renderDetailsFromCurrent();
+                        loadCompatibilityDatesAsync(value.id());
+                    });
+                } catch(RuntimeException failed) {
+                    runOnFx(() -> { if(profile==value) showError("Unable to load case details."); });
+                }
+            });
+        }
         if(reloadDates) datesChanged();
         if (participantRemote!=null && isSectionActive("Parties")) renderPartiesSection();
         caseParties = value.parties();
@@ -1048,8 +1079,10 @@ public class CaseController {
         if (activityRemote==null) renderCaseUpdates(value.updates());
         else if (changed) onCaseUpdatesChanged();
         if (isSectionActive("Timeline")) loadCaseTimelineEventsAsync();
-        generateSummaryMenuButton.setDisable(true);
+        generateSummaryMenuButton.setDisable(caseDocumentExportService==null);
+        refreshOverviewAdminAction();
         boolean readOnly = !value.canEditOverview();
+        overviewDetailActions.forEach(action -> action.setDisable(readOnly));
         editCaseNameButton.setDisable(readOnly);
         editCaseNumberButton.setDisable(readOnly);
         editDescriptionButton.setDisable(readOnly);
@@ -1541,7 +1574,7 @@ public class CaseController {
 
 	private void setSummaryGenerationBusy(boolean busy, String message) {
 		if (generateSummaryMenuButton != null) {
-			generateSummaryMenuButton.setDisable(api != null || busy);
+			generateSummaryMenuButton.setDisable(caseDocumentExportService==null || busy);
 		}
 		if (summaryGenerationStatusLabel != null) {
 			boolean show = busy && message != null && !message.isBlank();
@@ -1663,12 +1696,24 @@ public class CaseController {
 		edit.getStyleClass().add("case-overview-edit-button");
 		String field = label == null ? "field" : safeText(label.getText()).replace(":", "").trim();
 		edit.setTooltip(new Tooltip("Edit " + (field.isBlank() ? "field" : field)));
-		edit.setOnAction(e -> onEditDetailsField(field, editor, edit));
+		boolean protectedField=editor==detNameEditor || editor==detCaseNumberEditor || editor==detDescriptionEditor
+                || editor==detCaseStatusEditorRow || editor==detPracticeAreaEditorRow;
+        if(protectedField) overviewDetailActions.add(edit);
+        edit.setOnAction(e -> {
+            if(management==null) { onEditDetailsField(field,editor,edit); return; }
+            if(current==null || profile==null || editingDetailField || protectedField && !profile.canEditOverview()) return;
+            openedDetailsVersion=cloneRowVer(current.getRowVer());
+            editingDetailField=true;
+            try { onEditDetailsField(field,editor,edit); }
+            finally { editingDetailField=false; openedDetailsVersion=null; }
+        });
 		return edit;
 	}
 
 	private void onEditDetailsField(String fieldLabel, Node editor, Button ownerButton) {
-		CaseDetailsDraft base = resolveDetailsViewModel();
+        CaseDetailsDraft base = management!=null && detailsDraft!=null
+                && java.util.Arrays.equals(detailsEditRowVer,openedDetailsVersion)
+                ? detailsDraft.copy() : resolveDetailsViewModel();
 		if (base == null) {
 			showError("Case details are still loading. Please try again.");
 			return;
@@ -1842,7 +1887,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline", "Materials", "Requests", "Calendar", "Dates").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline", "Materials", "Requests", "Calendar", "Dates", "Details", "Links").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -4779,6 +4824,7 @@ public class CaseController {
 	}
 
 	private void loadOverviewConfigurationAsync(){
+        if(api!=null){api.refresh();return;}
 		if(caseService==null||appState==null||caseId==null||appState.getShaleClientId()==null||appState.getUserId()==null)return;
 		long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId(),generation=++overviewConfigurationGeneration;
 		configuredOverviewDates.getChildren().setAll(new Label("Loading overview dates…"));
@@ -4790,8 +4836,8 @@ public class CaseController {
 	private void openOverviewDate(EffectiveCaseDateTypeDto type,CaseDateDto value){if(value!=null){openCaseDateDialog(value);return;}List<EffectiveCaseDateTypeDto> ordered=new ArrayList<>();ordered.add(type);effectiveCaseDateTypes.stream().filter(t->t.id()!=type.id()).forEach(ordered::add);effectiveCaseDateTypes=List.copyOf(ordered);openCaseDateDialog(null);}
 
 	private void openOverviewEditor(){
-		if(appState==null||!appState.isAdmin()||caseService==null||caseDao==null||caseId==null)return;long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId();
-		caseDateExecutor.submit(()->{try{CaseOverviewAdministrationDto baseline=caseService.getCaseOverviewAdministration(activeCase,tenant,actor);List<CaseOverviewEditorDialog.UserOption> users=caseDao.listUsersForTenant(tenant).stream().map(u->new CaseOverviewEditorDialog.UserOption(u.id(),u.displayName(),u.color(),true)).toList();Platform.runLater(()->{if(caseId==null||caseId.longValue()!=activeCase)return;CaseOverviewEditorDialog.show(caseOverviewOwner(),baseline,users,s->saveOverviewSubmission(baseline,s,tenant,actor,activeCase),this::loadOverviewConfigurationAsync);});}catch(RuntimeException ex){LOG.error("Edit Overview load failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);Platform.runLater(()->AppDialogs.showError(caseOverviewOwner(),"Edit Overview",rootMessage(ex)));}});
+		if(appState==null||!appState.isAdmin()||caseService==null||(caseDao==null&&management==null)||caseId==null)return;long activeCase=caseId;int tenant=appState.getShaleClientId(),actor=appState.getUserId();
+		caseDateExecutor.submit(()->{try{CaseOverviewAdministrationDto baseline=caseService.getCaseOverviewAdministration(activeCase,tenant,actor);List<CaseOverviewEditorDialog.UserOption> users=(management!=null ? management.intakeUsers(activeCase) : caseDao.listUsersForTenant(tenant)).stream().map(u->new CaseOverviewEditorDialog.UserOption(u.id(),u.displayName(),u.color(),true)).toList();Platform.runLater(()->{if(caseId==null||caseId.longValue()!=activeCase)return;CaseOverviewEditorDialog.show(caseOverviewOwner(),baseline,users,s->saveOverviewSubmission(baseline,s,tenant,actor,activeCase),this::loadOverviewConfigurationAsync);});}catch(RuntimeException ex){LOG.error("Edit Overview load failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);Platform.runLater(()->AppDialogs.showError(caseOverviewOwner(),"Edit Overview",rootMessage(ex)));}});
 	}
 
 	private java.util.concurrent.CompletionStage<String> saveOverviewSubmission(CaseOverviewAdministrationDto baseline,CaseOverviewEditorDialog.Submission s,int tenant,int actor,long activeCase){return java.util.concurrent.CompletableFuture.supplyAsync(()->{try{var command=new CaseServicePort.UpdateCaseOverviewCommand(tenant,actor,activeCase,s.orderedTypeIds(),s.intakeUserId(),baseline.configuration().rowVer(),baseline.caseRowVer(),s.layoutChanged(),s.intakeChanged());var result=caseService.updateCaseOverview(command);Platform.runLater(()->{overviewDateConfiguration=result.overview().configuration();latestCaseRowVer=result.overview().caseRowVer();renderConfiguredOverviewDates();if(result.changed())publishCaseFieldUpdated(activeCase,"overviewChanged",1);reloadCurrentCaseForViewMode();});return null;}catch(RuntimeException ex){LOG.warn("Edit Overview save failed tenantId={} actorId={} caseId={}",tenant,actor,activeCase,ex);return rootMessage(ex);}},caseDateExecutor);}
@@ -5547,11 +5593,12 @@ public class CaseController {
 	}
 
 	private void onDeleteCase() {
-		if (caseDetailService == null || current == null || caseId == null) {
+		if ((management==null && caseDetailService == null) || current == null || caseId == null) {
 			showError("Case details are unavailable.");
 			return;
 		}
-		if (!confirmDeleteCase()) {
+		byte[] deleteVersion=cloneRowVer(current.getRowVer());
+        if (!confirmDeleteCase()) {
 			return;
 		}
 
@@ -5566,7 +5613,11 @@ public class CaseController {
 		new Thread(() ->
 		{
 			try {
-				boolean deleted = caseDetailService.softDeleteCase(activeCaseId, tenantId);
+				boolean deleted;
+                if(management!=null) {
+                    management.delete(new com.shale.data.dao.CaseManagement.Delete(activeCaseId,deleteVersion));
+                    deleted=true;
+                } else deleted = caseDetailService.softDeleteCase(activeCaseId, tenantId);
 				runOnFx(() ->
 				{
 					setBusy(false);
@@ -5638,7 +5689,7 @@ public class CaseController {
 	}
 
 	private void refreshDeleteAction() {
-		boolean showDelete = current != null && caseDetailService != null && !editMode && !detailsEditMode;
+		boolean showDelete = current != null && (management!=null ? appState.isAdmin() || appState.isAttorney() : caseDetailService != null) && !editMode && !detailsEditMode;
 		setVisibleManaged(deleteCaseButton, showDelete);
 		refreshOverviewAdminAction();
 	}
@@ -5863,7 +5914,7 @@ public class CaseController {
 			mutator.accept(draft);
 		detailsDraft = draft;
 		detailsBaseline = CaseDetailsDraft.from(current, currentOverview);
-		detailsEditRowVer = cloneRowVer(latestCaseRowVer != null ? latestCaseRowVer : (current == null ? null : current.getRowVer()));
+        detailsEditRowVer = openedDetailsVersion!=null ? cloneRowVer(openedDetailsVersion) : cloneRowVer(latestCaseRowVer != null ? latestCaseRowVer : (current == null ? null : current.getRowVer()));
 		detailsEditor.renderEditors(draft);
 		detailsSaveCoordinator.save();
 	}
@@ -8594,7 +8645,7 @@ public class CaseController {
 		}
 
 		private void changePrimaryStatusInternal(boolean detailsMode) {
-			if (!requirePickerContext("Status change is unavailable."))
+			if (!(detailsMode && management!=null) && !requirePickerContext("Status change is unavailable."))
 				return;
 			Integer tenantId = appState.getShaleClientId();
 			if (!requireTenantSelected(tenantId))
@@ -8667,7 +8718,7 @@ public class CaseController {
 		}
 
 		private void changePracticeAreaInternal(boolean detailsMode) {
-			if (!requirePickerContext("Practice area change is unavailable."))
+			if (!(detailsMode && management!=null) && !requirePickerContext("Practice area change is unavailable."))
 				return;
 			Integer tenantId = appState.getShaleClientId();
 			if (!requireTenantSelected(tenantId))
@@ -9547,7 +9598,7 @@ public class CaseController {
 
 	private final class CaseDetailsSaveCoordinator {
 		void save() {
-			if (caseDao == null || caseId == null || current == null) {
+			if ((management==null && caseDao == null) || caseId == null || current == null) {
 				showError("Case is still loading. Please try again.");
 				return;
 			}
@@ -9588,7 +9639,37 @@ public class CaseController {
 
 		private void runSaveWorker(DetailsSaveRequest request) {
 			try {
-				CaseDetailDto updated = caseDao.updateCaseDetailsNonMigrated(
+				if(management!=null) {
+                    var saved=management.edit(new com.shale.data.dao.CaseManagement.Edit(
+                            request.caseId(),
+                            request.baselinePrimaryStatusId(),
+                            request.primaryStatusId(),
+                            request.name(),
+                            request.caseNumber(),
+                            request.practiceAreaId(),
+                            request.description(),
+                            request.acceptedDate(),
+                            request.closedDate(),
+                            request.deniedDate(),
+                            request.clientEstate(),
+                            request.officePrinterCode(),
+                            request.medicalRecordsRequested(),
+                            request.feeAgreementSigned(),
+                            request.nonEngagementLetterSent(),
+                            request.acceptedChronology(),
+                            request.acceptedConsultantExpertSearch(),
+                            request.acceptedTestifyingExpertSearch(),
+                            request.acceptedMedicalLiterature(),
+                            request.acceptedDetail(),
+                            request.deniedChronology(),
+                            request.deniedDetail(),
+                            request.summary(),
+                            request.receivedUpdates(),
+                            request.expectedRowVer())).dto();
+                    runOnFx(() -> handleSaveResult(request,saved));
+                    return;
+                }
+                CaseDetailDto updated = caseDao.updateCaseDetailsNonMigrated(
 						request.caseId(),
 						appState.getShaleClientId(),
 						request.name(),
@@ -9650,7 +9731,12 @@ public class CaseController {
 			} catch (Exception ex) {
 				runOnFx(() ->
 				{
-					showError("Failed to save case details. " + ex.getMessage());
+					if(management!=null && ex instanceof java.util.ConcurrentModificationException) {
+                        showError("Case changed. Review the latest details before saving again.");
+                        api.refresh();
+                    } else if(management!=null) {
+                        showError("Save not confirmed. Reopen the field to review and retry.");
+                    } else showError("Failed to save case details. " + ex.getMessage());
 					setBusy(false);
 				});
 			}
@@ -9671,7 +9757,13 @@ public class CaseController {
 			renderDetailsFromCurrent();
 			applyDetail(updated);
 			clearError();
-			publishDetailsFieldUpdates(request);
+			if(management!=null) {
+                setBusy(false);
+                api.refresh();
+                loadCompatibilityDatesAsync(request.caseId());
+                return;
+            }
+            publishDetailsFieldUpdates(request);
 			setBusy(false);
 			compatibilityDates.invalidate();
 			reloadCurrentCaseForViewMode();

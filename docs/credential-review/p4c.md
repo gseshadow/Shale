@@ -149,6 +149,10 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4I Cases, intake, Details and lifecycle
+
+Requires P4C through P4H, the existing DirectoryReceipts schema, restricted runtime role, tenant policies, current case row versions, configured intake dates and duplicate reconciliation, case party roles, links and shares, case timeline and entity/PHI audit contracts. Check each tenant's presentation defaults, intake semantic mapping, practice areas and active statuses. Rehearse [the disposable checks](p4i.md) with the restricted API role. No P4I DDL, new service secret or additional table grants. Stage the API before enabling the desktop. Withdraw the desktop first for rollback, drain writes and preserve receipts, audits, cases and timelines. A binary rollback does not undo committed writes.
+
 ### P4H Calendar and deadlines
 
 Verify the existing case date and confirmation migrations, per-firm CASE_CARD and CASE_OVERVIEW defaults and mappings, event rowversion, tenant policies, audits and P4D DirectoryReceipts first. A deployment owner applies [p4h.sql](p4h.sql) before the API, followed by the desktop. Verify both procedure EXECUTE grants for shale_runtime_role under restricted access. Do not grant table DELETE or runtime DDL. Rehearse [P4H checks](p4h.md) on disposable data only. For rollback drain writes, restore a compatible desktop and API pair and withdraw procedure access only after the last caller retires. Preserve receipts, notifications and audits.

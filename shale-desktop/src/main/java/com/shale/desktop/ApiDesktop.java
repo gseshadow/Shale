@@ -322,6 +322,7 @@ final class ApiDesktop {
     }
 
     private void disposeCases() {
+        closeGrid();
         closeCalendar();
         calendarEvent=null;
         openDate=null;
@@ -504,6 +505,9 @@ final class ApiDesktop {
                                 controller.attachParticipants(bridge);
                                 controller.attachActivity(bridge);
                                 controller.attachCalendar(bridge.calendar());
+                                controller.attachManagement(bridge.management(),()->{
+                                    if(current()) { dispose(); documents.remove(key); navigate("Cases"); }
+                                });
                                 controller.initProfile(value, state, this);
                                 controller.attachMaterials(new com.shale.desktop.session.MaterialInventoryClient(
                                     session,this::current,()->end(session)),bridge.materials(value.id()));
@@ -729,6 +733,7 @@ final class ApiDesktop {
                     com.shale.ui.controller.SearchController c=loader.getController();
                     releaseDirectory=c::disposeDirectory;
                     c.bindSearch(() -> client.search(term,index));
+                    c.bindManagement(client.management());
                     c.init(state,null,null,null,term,openCase,contact,firm,this::employee,
                             id -> {if(current.getAsBoolean())openTask(session,id,false,null);},
                             id -> openCalendarEvent(id));
@@ -913,8 +918,40 @@ final class ApiDesktop {
         render();
     }
 
+    private com.shale.ui.controller.CasesController grid;
+    private javafx.scene.Parent gridRoot;
+
+    private void closeGrid() {
+        if(grid!=null) grid.disposeWorkspace();
+        grid=null;
+        gridRoot=null;
+    }
+
+    private void intake() {
+        var session=active;
+        try {
+            if(dashboard==null) loadDashboard();
+            var loader=new FXMLLoader(getClass().getResource("/fxml/new-intake.fxml"));
+            var dialog=new Stage();
+            dialog.initOwner(stage);
+            dialog.initModality(javafx.stage.Modality.WINDOW_MODAL);
+            dialog.setTitle("New Intake");
+            var scene=new javafx.scene.Scene(loader.load());
+            scene.getStylesheets().setAll(stage.getScene().getStylesheets());
+            dialog.setScene(scene);
+            com.shale.ui.controller.NewIntakeController editor=loader.getController();
+            var bridge=new DirectoryClient(session,()->active==session && !closed,()->end(session),0,ignored->{});
+            editor.initWorkspace(state,bridge.management(),dialog,id->{
+                if(active==session && data!=null) navigate("Case "+id);
+            },bridge.calendar().dates());
+            dialog.show();
+        } catch(Exception failed) { taskError(stage,"Intake unavailable."); }
+    }
+
     private void navigate(String destination) {
         if (data == null) return;
+        if("New Intake".equals(destination)){ intake(); return; }
+        closeGrid();
         navigation++;
         openDate=null;
         closeCalendar();
@@ -1127,6 +1164,28 @@ final class ApiDesktop {
             return;
         }
         switch (page) {
+            case "Cases" -> {
+                try {
+                    if(grid==null) {
+                        if(dashboard==null) loadDashboard();
+                        var session=active;
+                        var loader=new FXMLLoader(getClass().getResource("/fxml/cases.fxml"));
+                        gridRoot=loader.load();
+                        com.shale.ui.controller.CasesController view=loader.getController();
+                        grid=view;
+                        var bridge=new DirectoryClient(session,()->active==session && grid==view,
+                                ()->end(session),0,ignored->{});
+                        view.initWorkspace(state,bridge.management(),id->{
+                            if(active==session && grid==view) navigate("Case "+id);
+                        },id->openTask(session,id,true,null));
+                    }
+                    shell.workspacePage("Cases","Browse, search, and manage cases.",gridRoot,true);
+                } catch(Exception failed) {
+                    closeGrid();
+                    shell.workspacePage("Cases","",new Label("Cases unavailable."),true);
+                }
+                return;
+            }
             case "Calendar" -> {
                 if(calendar==null) {
                     try {

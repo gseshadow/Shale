@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import com.shale.core.dto.TaskPriorityOptionDto;
 import com.shale.ui.services.LiveUpdateEvents;
 import com.shale.data.dao.CaseDao;
+import com.shale.data.dao.CaseManagement;
 import com.shale.data.dao.CaseSummaryDao;
 import com.shale.data.dao.CaseSummaryDao.CaseGridRow;
 import com.shale.data.dao.CaseDao.CaseSort;
@@ -125,6 +126,23 @@ public final class CasesController {
 	@FXML
 	private FlowPane casesFlow;
 
+	private CaseManagement remote;
+    private java.util.function.LongConsumer workspaceTask;
+
+    public void initWorkspace(AppState state, CaseManagement api, Consumer<Integer> open,
+                              java.util.function.LongConsumer create) {
+        appState=state;
+        remote=Objects.requireNonNull(api);
+        onOpenCase=open;
+        workspaceTask=create;
+        caseCardFactory=new CaseCardFactory(open);
+        initializeStatusFilter();
+    }
+
+    public void disposeWorkspace() {
+        unsubscribeLiveCaseUpdates();
+        dbExec.shutdownNow();
+    }
 	private CaseDao caseDao;
 	private CaseSummaryDao caseSummaryDao;
 	private CaseTaskService caseTaskService;
@@ -242,7 +260,7 @@ public final class CasesController {
 
 		Platform.runLater(() ->
 		{
-			if (caseDao == null) {
+			if ((remote == null && caseDao == null)) {
 				System.out.println("CasesController: caseDao is null (not injected).");
 				return;
 			}
@@ -442,10 +460,15 @@ public final class CasesController {
 	}
 
 	private void copyCaseNumber(CaseCardVm vm) {
-		if (vm == null || caseDao == null) return;
+		if (vm == null || (remote == null && caseDao == null)) return;
 		dbExec.submit(() -> {
 			try {
-				var detail = caseDao.getDetail(vm.id);
+				if(remote!=null) {
+                    String number=remote.number(vm.id);
+                    Platform.runLater(() -> { if(!dbExec.isShutdown()) copyToClipboard(safe(number)); });
+                    return;
+                }
+                var detail = caseDao.getDetail(vm.id);
 				String caseNumber = detail == null ? "" : safe(detail.getCaseNumber());
 				Platform.runLater(() -> copyToClipboard(caseNumber));
 			} catch (Exception ex) {
@@ -455,6 +478,7 @@ public final class CasesController {
 	}
 
 	private void createTaskForCase(CaseCardVm vm) {
+        if(remote!=null && vm!=null) { workspaceTask.accept(vm.id); return; }
 		if (vm == null || caseTaskService == null || appState == null) return;
 		Integer shaleClientId = appState.getShaleClientId();
 		Integer currentUserId = appState.getUserId();
@@ -477,7 +501,7 @@ public final class CasesController {
 	}
 
 	private void addCaseUpdate(CaseCardVm vm) {
-		if (vm == null || caseDao == null || appState == null) return;
+		if (vm == null || (remote == null && caseDao == null) || appState == null) return;
 		Integer shaleClientId = appState.getShaleClientId();
 		Integer currentUserId = appState.getUserId();
 		if (shaleClientId == null || shaleClientId <= 0 || currentUserId == null || currentUserId <= 0) {
@@ -501,7 +525,8 @@ public final class CasesController {
 			if (text.isBlank()) return;
 			dbExec.submit(() -> {
 				try {
-					caseDao.addCaseNote(vm.id, shaleClientId, text, currentUserId);
+					if(remote!=null) remote.note(new CaseManagement.Note(vm.id,text));
+                    else caseDao.addCaseNote(vm.id, shaleClientId, text, currentUserId);
 					refreshCaseRowFromDb(vm.id);
 				} catch (Exception ex) {
 					Platform.runLater(() -> showActionError("Unable to add the case update right now."));
@@ -521,7 +546,7 @@ public final class CasesController {
 	}
 
 	private void exportCases(ExportFormat format) {
-		if (exportInProgress || caseExportService == null || appState == null) return;
+		if (exportInProgress || (remote==null && caseExportService == null) || appState == null) return;
 		Integer tenantId = appState.getShaleClientId();
 		if (tenantId == null || tenantId <= 0) { showActionError("No tenant is selected."); return; }
 		if (statusFilterOptions.isEmpty()) { showActionError("Cases are still initializing. Please try again."); return; }
@@ -543,7 +568,10 @@ public final class CasesController {
 		exportMenuButton.setDisable(true);
 		dbExec.submit(() -> {
 			try {
-				var daoRows = caseExportService.exportCases(criteria);
+				var daoRows = remote==null ? caseExportService.exportCases(criteria)
+                        : remote.export(new CaseManagement.Query(0,pageSize,criteria.order(),criteria.query(),
+                                criteria.statusMode(),criteria.statusIds())).stream()
+                                .map(CaseExportService.ExportCaseRow::from).toList();
 				if (format == ExportFormat.XLSX) xlsxExporter.writeCases(file.toPath(), daoRows);
 				else writeCsv(file, daoRows.stream().map(this::toViewModel).toList());
 				Platform.runLater(() -> finishExport(() -> showExportSuccess(file)));
@@ -856,7 +884,7 @@ public final class CasesController {
 	private void loadNextPage() {
 		if (loading || !hasMore)
 			return;
-		if (caseDao == null)
+		if ((remote == null && caseDao == null))
 			return;
 
 		loading = true;
@@ -879,7 +907,8 @@ public final class CasesController {
 				long daoStartNanos = PerfLog.start();
 				PerfLog.log("DAO", "start", "method=findCasesViewPage page=cases_list pageIndex=" + pageToLoad + " grid=" + gridAtSubmit);
 				int tenantId = requireTenantId();
-				var page = caseSummaryDao.findActiveGridPage(tenantId, pageToLoad, pageSize, gridOrder(sortAtSubmit), queryAtSubmit,
+				var page = remote!=null ? remote.grid(new CaseManagement.Query(pageToLoad,pageSize,gridOrder(sortAtSubmit),
+                        queryAtSubmit,statusModeAtSubmit,statusesAtSubmit)) : caseSummaryDao.findActiveGridPage(tenantId, pageToLoad, pageSize, gridOrder(sortAtSubmit), queryAtSubmit,
 						statusModeAtSubmit, statusesAtSubmit, knownTotalAtSubmit);
 				PerfLog.logDone("DAO", "method=findCasesViewPage page=cases_list pageIndex=" + pageToLoad + " rows=" + (page == null || page.items() == null ? 0 : page.items().size()), daoStartNanos);
 				PerfLog.logDone("CTRL", "operation=cases-load boundary=dao-complete loadGeneration="
@@ -896,7 +925,8 @@ public final class CasesController {
 				List<CaseCardVm> newItems = page.items().stream()
 						.map(this::toViewModel)
 						.toList();
-				var cardDates=caseSummaryDao.resolveCardDates(newItems.stream().map(v->v.id).toList(),tenantId,appState.getUserId());
+				var cardDates=remote!=null ? remote.dates(new CaseManagement.Cards(
+                        newItems.stream().map(v->(long)v.id).toList())).entries() : caseSummaryDao.resolveCardDates(newItems.stream().map(v->v.id).toList(),tenantId,appState.getUserId());
 				newItems.forEach(v->v.presentationDates=CaseCardFactory.toPresentationDates(cardDates.getOrDefault(v.id,List.of())));
 				PerfLog.logDone("DAO_MAP", "operation=cases-load phase=projection-merge-dto-map pageIndex="
 						+ pageToLoad + " resultCount=" + newItems.size(), mapStartNanos);
@@ -950,7 +980,7 @@ public final class CasesController {
 	}
 
 	private void loadRemainingPagesForGrid() {
-		if (loading || !hasMore || caseDao == null || !isGridViewActive()) {
+		if (loading || !hasMore || (remote == null && caseDao == null) || !isGridViewActive()) {
 			return;
 		}
 		loadNextPage();
@@ -1008,7 +1038,7 @@ public final class CasesController {
 	}
 
 	private void refreshResultsCountAsync(String normalizedQuery, Set<Integer> selectedStatuses) {
-		if (caseDao == null) {
+		if ((remote == null && caseDao == null)) {
 			updateResultsCountLabel(0);
 			return;
 		}
@@ -1022,7 +1052,8 @@ public final class CasesController {
 			try {
 				long daoStartNanos = PerfLog.start();
 				PerfLog.log("DAO", "start", "method=countForCasesView page=cases_list");
-				long total = caseSummaryDao.countActiveGrid(requireTenantId(), query,
+				long total = remote!=null ? remote.count(new CaseManagement.Query(0,pageSize,gridOrder(CaseSort.values()[0]),
+                        query,statusMode(statusesSnapshot,statusFilterOptions),statusesSnapshot)) : caseSummaryDao.countActiveGrid(requireTenantId(), query,
 						statusMode(statusesSnapshot, statusFilterOptions), statusesSnapshot);
 				PerfLog.logDone("DAO", "method=countForCasesView page=cases_list rows=1", daoStartNanos);
 				Platform.runLater(() ->
@@ -1112,7 +1143,7 @@ public final class CasesController {
 
 	private void reloadStatusFilterOptionsAndThen(Runnable onLoaded) {
 		Integer tenantId = appState == null ? null : appState.getShaleClientId();
-		if (tenantId == null || tenantId <= 0 || caseDao == null) {
+		if (tenantId == null || tenantId <= 0 || (remote == null && caseDao == null)) {
 			statusFilterOptions = List.of();
 			selectedStatusIds.clear();
 			CaseListUiSupport.initializeStatusFilterMenu(statusFilterMenuButton, selectedStatusIds, statusFilterOptions, onLoaded);
@@ -1123,7 +1154,7 @@ public final class CasesController {
 		dbExec.submit(() -> {
 			long daoStartNanos = PerfLog.start();
 			PerfLog.log("DAO", "start", "method=listStatusesForTenant page=cases_list organizationId=" + tenantId);
-			List<CaseDao.StatusRow> statuses = caseDao.listStatusesForTenant(tenantId);
+			List<CaseDao.StatusRow> statuses = remote!=null ? remote.statuses() : caseDao.listStatusesForTenant(tenantId);
 			PerfLog.logDone("DAO", "method=listStatusesForTenant page=cases_list organizationId=" + tenantId + " rows=" + (statuses == null ? 0 : statuses.size()), daoStartNanos);
 			List<CaseListUiSupport.StatusFilterOption> options = statuses == null
 					? List.of()

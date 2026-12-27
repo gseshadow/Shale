@@ -23,6 +23,8 @@ public final class ApiSession implements UiAuthService {
     private final DesktopServerSession tokens = new DesktopServerSession();
     private final DesktopSessionEnrollmentLifecycle lifecycle;
     private final Gson gson = new com.google.gson.GsonBuilder()
+            .registerTypeAdapter(java.time.LocalTime.class, (com.google.gson.JsonSerializer<java.time.LocalTime>)
+                    (value,type,context) -> new com.google.gson.JsonPrimitive(value.format(java.time.format.DateTimeFormatter.ISO_LOCAL_TIME)))
             .registerTypeAdapterFactory(new OptionalValues())
             .registerTypeAdapter(java.time.LocalDateTime.class, (com.google.gson.JsonSerializer<java.time.LocalDateTime>)
                     (value, type, context) -> new com.google.gson.JsonPrimitive(value.toString()))

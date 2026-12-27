@@ -90,7 +90,7 @@ public final class CaseExportService {
     public record ExportCaseRow(com.shale.core.dto.CaseSummaryProjection summary, LocalDate intakeDate,
 			LocalDate dateOfIncident, LocalDate statuteOfLimitationsDate, LocalDate tortClaimsNoticeDeadline,
 			String clientName, String opposingPartiesName, String latestCaseUpdate, String description) {
-		static ExportCaseRow from(CaseGridRow row) {
+		public static ExportCaseRow from(CaseGridRow row) {
 			return new ExportCaseRow(row.summary(), row.intakeDate(), row.dateOfIncident(),
 					row.statuteOfLimitationsDate(), row.tortClaimsNoticeDeadline(), row.clientName(),
 					row.opposingPartiesName(), row.latestCaseUpdate(), row.description());
