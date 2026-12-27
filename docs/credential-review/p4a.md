@@ -50,7 +50,7 @@ Read and write columns describe the connected desktop route. Existing server han
 | Contacts | directory, details, options, related cases and shared links | aggregate create/edit, primary organization, admin removal | definition administration | cards, profile, organization and case routes | [P4D integration checks](p4d-closeout.md) |
 | Organizations | directory, profile, related cases and contacts | aggregate create/edit, admin remove and restore | definition administration | cards, profile and contact routes | [P4D integration checks](p4d-closeout.md) |
 | Universal search | suggestions, seven result groups, employee lookup | restore deleted case from administrator results | remaining destination editors | case, contact, organization, task, calendar event | [P4D integration checks](p4d-closeout.md) |
-| Employees and firm roles | current flags and schedules | Edit Case Overview grant | employee administration and role definitions | Settings grants and schedule | P4C and P4H |
+| Employees and firm roles | Team, profiles, assignments, schedules, users, roles and grants | profile, account lifecycle, roles, assignments and Edit Case Overview | legacy DAO constructors retained outside API navigation | Team, Profile, Settings and user links | [P4J verification](p4j.md) |
 | Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
 | Reports, audit and history | none | none | report projections and audit history | closed | pending |
 | Forms, suggestions and admin settings | none | none | configuration and review | closed | pending |

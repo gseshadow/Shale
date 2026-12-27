@@ -587,10 +587,6 @@ public final class UserDao {
 		}
 	}
 
-	public boolean resetPassword(int userId, String newPassword) {
-        return resetPassword(userId,newPassword,false);
-    }
-
     public boolean resetPassword(int userId, String newPassword,boolean restrictedRuntime) {
 		if (userId <= 0) throw new IllegalArgumentException("userId must be > 0");
 		validatePassword(newPassword);
@@ -624,6 +620,10 @@ public final class UserDao {
 		}
 	}
 
+
+	public boolean resetPassword(int userId, String newPassword) {
+        return resetPassword(userId,newPassword,false);
+    }
 
 	/** Permanently removes tenant membership without deleting the historical Users row. */
 	public boolean removeUserFromTenant(int userId, byte[] expectedRowVer) {

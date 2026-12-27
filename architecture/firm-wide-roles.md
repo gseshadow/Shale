@@ -144,3 +144,22 @@ Settings reads /api/workspace/role-permissions and posts to /{role}/overview bel
 The initial migration is database-wide. Provision ADMIN and ATTORNEY definitions through the existing role foundation. A later firm starts with administrator authority only. Its other roles, including attorney and newly defined tenant roles, require explicit grants. Rerunning the seed cannot initialize a new firm.
 
 The authenticated request supplies the verified session and access token identifier. The overview, permission and date confirmation write paths recheck the current session, bearer and live user under HOLDLOCK immediately before commit. Revocation or rotation already committed rejects a pending write. Once the write holds that lock a competing revocation waits for commit. Later revocation cannot undo history. See [independent acceptance](../docs/credential-review/p4c-independent.md).
+
+## Employee management through the API (P4J)
+
+Team, Profile, Settings user and role windows use EmployeeWorkspace under
+`/api/workspace/directory/employees`. Scope comes from the server session.
+Only administrators manage accounts, role definitions and assignments. Basic
+profile updates are self or administrator. Tenant and actor fields in legacy
+role commands must match the session. Built-in status still comes from user
+flags. Custom assignments retain their history and versions. The separate
+CASE_OVERVIEW_EDIT grant controls and server policy remain authoritative.
+
+DirectoryController owns one transaction across the enlisted UserDao, audit,
+session fence and DirectoryReceipts insert. The managed edit locks the user
+and assignment range, checks the original versions and reconciles assignments.
+Credential writes use the restricted procedure described in
+[the deployment register](../docs/credential-review/p4c.md). Only bcrypt
+output goes into the procedure. Credential command receipts contain a digest
+bound to a random client nonce. No password, nonce or hash is returned in
+employee records. Keep command bodies out of diagnostics.
