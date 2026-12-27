@@ -32,9 +32,9 @@ public final class MaterialLocationController {
     }
 
     @ExceptionHandler(IllegalStateException.class)
-    public void conflict(IllegalStateException failure){
-        throw new org.springframework.web.server.ResponseStatusException(
-            "Location changed".equals(failure.getMessage())?HttpStatus.CONFLICT:HttpStatus.INTERNAL_SERVER_ERROR);
+    public org.springframework.http.ResponseEntity<Void> conflict(IllegalStateException failure){
+        boolean stale="Location changed".equals(failure.getMessage());
+        return org.springframework.http.ResponseEntity.status(stale ? HttpStatus.CONFLICT : HttpStatus.INTERNAL_SERVER_ERROR).build();
     }
 
     @ExceptionHandler(SecurityException.class)

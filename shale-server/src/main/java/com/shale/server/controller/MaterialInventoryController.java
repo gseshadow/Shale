@@ -69,10 +69,12 @@ public final class MaterialInventoryController {
     public void forbidden(){}
 
     @ExceptionHandler(IllegalStateException.class)
-    public void conflict(IllegalStateException failure){
-        if("Material item changed.".equals(failure.getMessage()) || "Request changed".equals(failure.getMessage()))
-            throw new ResponseStatusException(HttpStatus.CONFLICT);
-        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);
+    public org.springframework.http.ResponseEntity<Void> conflict(IllegalStateException failure){
+        boolean stale="Material item changed.".equals(failure.getMessage())
+                || "Material changed".equals(failure.getMessage())
+                || "Material changed.".equals(failure.getMessage())
+                || "Request changed".equals(failure.getMessage());
+        return org.springframework.http.ResponseEntity.status(stale ? HttpStatus.CONFLICT : HttpStatus.INTERNAL_SERVER_ERROR).build();
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
