@@ -404,3 +404,12 @@ The desktop renders the projections and writes XLSX locally. The server records
 the export read before returning rows. Only current administrators can fetch history.
 The API reduces PHI field changes to display metadata and action labels.
 See [P4L acceptance](../docs/credential-review/p4l.md).
+
+## Session administration (P4M)
+
+Settings attaches the current ApiSession to My Sessions and administrator
+Sessions through UiRuntimeBridge. Existing clients use the same bearer owner
+and existing server checks and audit transactions. The employee selector uses
+the authenticated team endpoint. Workstation automatic updates remain local
+and cannot override release policy. See [P4M](../docs/credential-review/p4m.md)
+for the remaining legacy entry points and client dependency removal order.
