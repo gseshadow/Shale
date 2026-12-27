@@ -1,5 +1,7 @@
 package com.shale.ui.controller;
 
+import com.shale.data.dao.Reporting;
+import com.shale.data.dao.Reporting.*;
 import com.shale.data.dao.AuditLogDao;
 import com.shale.data.dao.EntityActionAuditDao;
 import com.shale.data.dao.EntityActionAuditViewerRow;
@@ -91,6 +93,26 @@ public final class AuditLogViewerController {
         configureColumns(); configureTableReadability(); configureFilterFieldActions(); runInitialLoadIfReady();
     }
 
+    private Reporting remote;
+    private boolean loading;
+    private ParsedFilters applied;
+
+    public void initWorkspace(AppState state, Reporting remote) {
+        this.appState = state;
+        this.remote = remote;
+        initialLoadPending = true;
+        runInitialLoadIfReady();
+    }
+
+    public void refreshActivity() {
+        if (!loading && applied != null && mode() != ViewerMode.PHI_AUDIT) loadAuditRows(true);
+    }
+
+    public void disposeWorkspace() {
+        requestGeneration.incrementAndGet();
+        auditTable.setItems(FXCollections.emptyObservableList());
+    }
+
     public void init(AppState appState, AuditLogDao auditLogDao, EntityActionAuditDao entityActionAuditDao, UserDao userDao, DbSessionProvider dbSessionProvider, UiRuntimeBridge runtimeBridge) {
         this.appState = Objects.requireNonNull(appState, "appState");
         this.auditLogDao = Objects.requireNonNull(auditLogDao, "auditLogDao");
@@ -132,20 +154,48 @@ public final class AuditLogViewerController {
     private ViewerMode mode() { return modeComboBox == null || modeComboBox.getValue() == null ? ViewerMode.ALL : modeComboBox.getValue(); }
 
     private void loadAuditRows() {
+        loadAuditRows(false);
+    }
+
+    private void loadAuditRows(boolean background) {
         Integer tenant = appState == null ? null : appState.getShaleClientId(); if (tenant == null || tenant <= 0) { auditTable.setItems(FXCollections.emptyObservableList()); setStatus("No audit activity matches the current filters."); return; }
-        ParsedFilters filters = parseFilters(mode()); if (filters == null) return;
-        long generation = requestGeneration.incrementAndGet(); ViewerMode selectedMode = mode(); auditTable.setItems(FXCollections.emptyObservableList()); setStatus("Loading " + selectedMode.label + "...");
+        ParsedFilters filters = background ? applied : parseFilters(mode());
+        if (filters == null) return;
+        applied = filters;
+        loading = true;
+        long generation = requestGeneration.incrementAndGet(); ViewerMode selectedMode = mode();
+        if (!background) {
+            auditTable.setItems(FXCollections.emptyObservableList());
+            setStatus("Loading " + selectedMode.label + "...");
+        }
         CompletableFuture.supplyAsync(() -> loadRowsForMode(tenant, selectedMode, filters), AUDIT_EXECUTOR).whenComplete((result, error) -> Platform.runLater(() -> {
             if (generation != requestGeneration.get()) return;
-            if (error != null) { error.printStackTrace(); auditTable.setPlaceholder(new Label("Failed to load audit activity. Use Refresh/Apply to retry.")); setStatus("Failed to load " + selectedMode.label + "."); return; }
+            loading = false;
+            if (error != null) { auditTable.setItems(FXCollections.emptyObservableList()); auditTable.setPlaceholder(new Label("Failed to load audit activity. Use Refresh/Apply to retry.")); setStatus("Failed to load " + selectedMode.label + "."); return; }
+            if (background && auditTable.getItems().equals(result) && !result.isEmpty()) return;
             auditTable.setItems(FXCollections.observableArrayList(result)); auditTable.setPlaceholder(new Label(emptyCopy(selectedMode))); setStatus(result.isEmpty() ? emptyCopy(selectedMode) : result.size() + " audit entries");
         }));
     }
 
     private List<AuditViewerRow> loadRowsForMode(int tenant, ViewerMode selectedMode, ParsedFilters f) {
-        loadUserDisplayNames(tenant); List<AuditViewerRow> rows = new ArrayList<>();
+        List<AuditViewerRow> rows = new ArrayList<>();
+        if (remote != null) {
+            var result = remote.history(new Filters(ReportMode.valueOf(selectedMode.name()), f.userId,
+                    f.objectTypeId, f.objectId, f.fieldName, f.startDate, f.endDate));
+            for (var r : result.fields()) {
+                String actor = r.userId() == null || r.userId() <= 0 ? "" : r.name() == null
+                        ? "User #" + r.userId() : r.name() + " (#" + r.userId() + ")";
+                rows.add(new AuditViewerRow(RowSource.PHI_FIELD_AUDIT, r.date(),
+                        r.date() == null ? java.time.Instant.EPOCH : r.date().atZone(DISPLAY_ZONE).toInstant(),
+                        actor, "PHI Audit", r.field(), r.action(), "ObjectType " + r.type() + " / Object #" + r.id(),
+                        r.id() == null ? 0 : r.id()));
+            }
+            result.events().forEach(event -> rows.add(fromEntity(event)));
+        } else {
+            loadUserDisplayNames(tenant);
         if (selectedMode != ViewerMode.ENTITY_ACTIVITY) rows.addAll(auditLogDao.listAuditLogEntries(tenant, f.userId, f.objectId, f.fieldName, f.objectTypeId, f.startDate, f.endDate, VIEWER_LIMIT).stream().map(this::fromPhi).toList());
         if (selectedMode != ViewerMode.PHI_AUDIT) rows.addAll(entityActionAuditDao.listViewerRows(dbSessionProvider, tenant, f.userId, f.startDate, f.endDate, VIEWER_LIMIT).stream().map(this::fromEntity).toList());
+        }
         rows.sort(Comparator.comparing(AuditViewerRow::sortInstant, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(r -> r.source().name()).thenComparing(AuditViewerRow::sourceId, Comparator.reverseOrder()));
         return rows.size() > VIEWER_LIMIT ? new ArrayList<>(rows.subList(0, VIEWER_LIMIT)) : rows;
     }
@@ -171,6 +221,7 @@ public final class AuditLogViewerController {
     private Window dialogOwner() { return auditTable == null || auditTable.getScene() == null ? null : auditTable.getScene().getWindow(); }
     private static boolean hasText(String v) { return v != null && !v.isBlank(); }
     private static String trimToNull(String v) { return v == null || v.isBlank() ? null : v.trim(); }
-    private static String deriveAction(AuditLogDao.AuditLogEntryRow row) { String p = row == null ? null : row.stringValue(); if (p == null || p.isBlank()) return ""; String oldValue = extractTokenValue(p, "old="); String newValue = extractTokenValue(p, "new="); if (oldValue == null || newValue == null) return p.toLowerCase(Locale.ROOT).contains("action=read") ? "READ" : ""; boolean oldNull = "null".equalsIgnoreCase(oldValue.trim()); boolean newNull = "null".equalsIgnoreCase(newValue.trim()); if (oldNull && !newNull) return "CREATE"; if (!oldNull && newNull) return "DELETE"; return !oldNull && !newNull && !oldValue.equals(newValue) ? "UPDATE" : ""; }
-    private static String extractTokenValue(String payload, String token) { int s = payload.indexOf(token); if (s < 0) return null; s += token.length(); int e = payload.indexOf(';', s); return payload.substring(s, e < 0 ? payload.length() : e).trim(); }
+    private static String deriveAction(AuditLogDao.AuditLogEntryRow row) {
+        return Reporting.action(row);
+    }
 }
