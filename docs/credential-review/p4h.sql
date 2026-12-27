@@ -4,7 +4,7 @@ SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 IF DATABASE_PRINCIPAL_ID('shale_runtime_role') IS NULL
     THROW 51100,'Restricted API role required',1;
-IF ISNULL(COL_LENGTH('dbo.CalendarEvents','RowVer'),0)<>8 OR COL_LENGTH('dbo.CalendarEvents','CaseDateId') IS NULL
+IF ISNULL(COL_LENGTH('dbo.CalendarEvents','RowVer'),0)<>8
     OR ISNULL(COL_LENGTH('dbo.CaseDatePresentationConfigurations','RowVer'),0)<>8
     OR OBJECT_ID('dbo.CaseDatePresentationSelections','U') IS NULL
     THROW 51101,'Calendar and presentation prerequisites missing',1;
@@ -22,7 +22,7 @@ BEGIN
         THROW 51102,''Authenticated transaction required'',1;
     DELETE FROM dbo.CalendarEvents
         WHERE CalendarEventId=@event AND ShaleClientId=@tenant AND RowVer=@version
-          AND CaseDateId IS NULL AND SourceType IN (''MANUAL'',''CALENDAR_EVENT'');
+          AND UPPER(LTRIM(RTRIM(SourceType))) IN (''MANUAL'',''CALENDAR_EVENT'');
     IF @@ROWCOUNT<>1 THROW 51103,''Event unavailable or stale'',1;
 END');
 

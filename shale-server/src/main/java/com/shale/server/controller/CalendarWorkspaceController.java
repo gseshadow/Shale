@@ -94,12 +94,11 @@ public final class CalendarWorkspaceController {
 
     private static Event event(Unit u,int id) throws SQLException {
         byte[] version;
-        try(var p=u.c.prepareStatement("SELECT RowVer,CaseDateId FROM dbo.CalendarEvents WITH(UPDLOCK,HOLDLOCK) WHERE CalendarEventId=? AND ShaleClientId=?")) {
+        try(var p=u.c.prepareStatement("SELECT RowVer FROM dbo.CalendarEvents WITH(UPDLOCK,HOLDLOCK) WHERE CalendarEventId=? AND ShaleClientId=?")) {
             p.setInt(1,id);
             p.setInt(2,u.tenant);
             try(var r=p.executeQuery()) {
                 if(!r.next()) throw new IllegalArgumentException();
-                if(r.getObject(2)!=null) throw new SecurityException();
                 version=r.getBytes(1);
             }
         }
@@ -155,7 +154,7 @@ public final class CalendarWorkspaceController {
     public ResponseEntity<Receipt> remove(@PathVariable("key") UUID key,@RequestBody Delete q) {
         return directory.write(key,"calendar-delete",q,false,u -> {
             current(u,q.id(),q.version());
-            new CalendarEventDao(u.local).deleteManualEvent(q.id(),u.tenant);
+            CalendarEventDao.workspace(u.local).deleteCalendarEvent(q.id(),u.tenant);
             return q.id();
         });
     }
