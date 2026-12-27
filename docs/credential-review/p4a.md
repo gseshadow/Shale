@@ -53,7 +53,10 @@ Read and write columns describe the connected desktop route. Existing server han
 | Employees and firm roles | Team, profiles, assignments, schedules, users, roles and grants | profile, account lifecycle, roles, assignments and Edit Case Overview | legacy DAO constructors retained outside API navigation | Team, Profile, Settings and user links | [P4J verification](p4j.md) |
 | Session administration | existing admin API | existing revocation API | management shell | closed | API used externally |
 | Reports, audit and history | none | none | report projections and audit history | closed | pending |
-| Forms, suggestions and admin settings | none | none | configuration and review | closed | pending |
+| Configuration and firm settings | classifications, organization types, practice areas, statuses, task policy, date mappings | create, edit and lifecycle actions through existing managers | legacy service constructors retained | Settings and contextual managers | [P4K](p4k.md) |
+| Intake form and case presentation | P4I intake configuration, P4H date presentation | established form and presentation contracts | legacy router retained | New Intake and case controls | P4H/I, no new editor |
+| Personal settings | dictionary and notification switches, appearance and dashboard choices | authenticated owner-scoped persistence | workstation update preference is local | Settings | [P4K](p4k.md) |
+| Suggestions and audit review | separate workflows | separate workflows | outside configuration | follow-up | not exercised by P4K |
 | Updates | policy and compatibility | lifecycle heartbeat | legacy release state and admin tools | packaged handoff | development policy only |
 
 ## Evidence

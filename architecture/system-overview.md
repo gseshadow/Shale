@@ -374,3 +374,23 @@ installation binding, current JTI, account checks and tenant-qualified SQL trans
 No domain mutation or new PHI read is introduced. Existing session operations retain their
 audit paths. Local scheduling and protected writes generate no entity-action rows. Diagnostics
 must exclude credentials and response bodies. No database or Azure changes are required.
+
+## Settings and configuration (P4K)
+
+The API workspace loads the original JavaFX Settings controls and uses the
+ConfigurationWorkspace contract. Its authenticated configuration routes are
+under `/api/workspace/directory/config`. Reuse the existing intake, date,
+link, material, role and employee endpoints. Authorization is rechecked on
+the server. Never infer it from visible controls or a supplied actor ID.
+
+DirectoryController enlists the existing storage adapters on one connection
+for mutation, receipt and the desktop session check. Classification, task
+policy, date mappings and organization type operations retain DAO versions
+and entity audits. Case status create, update and reorder and practice area
+changes add entity audits with stable IDs and no field values. Status
+deactivation and restoration retain their existing transactional audits.
+Practice areas require a new allowed audit entity. Lookup reads carry no
+case content. Personal spelling words and notification switches are owner
+preferences without an applicable audit entity. Do not put dictionary
+content or settings in an audit payload. Preserve the existing preference
+receipt and owner restrictions. See [P4K](../docs/credential-review/p4k.md).
