@@ -182,24 +182,8 @@ public final class SceneManager {
 	private volatile boolean foregroundVisible;
 	private final CooperativeShutdownCoordinator cooperativeShutdownCoordinator;
 
-	public SceneManager(Stage stage,
-			AppState appState,
-			UiAuthService authService,
-			UiRuntimeBridge runtimeBridge,
-			DbSessionProvider dbSessionProvider,
-			UiUpdateLauncher updateLauncher) {
-		this(stage, appState, authService, runtimeBridge, dbSessionProvider, updateLauncher,
-				new NoOpDesktopNotificationPresenter(), () -> new WorkstationUpdatePreference(WorkstationUpdatePreference.Status.UNAVAILABLE));
-	}
-
-	public SceneManager(Stage stage, AppState appState, UiAuthService authService,
-			UiRuntimeBridge runtimeBridge, DbSessionProvider dbSessionProvider,
-			UiUpdateLauncher updateLauncher, DesktopNotificationPresenter notificationPresenter) {
-		this(stage, appState, authService, runtimeBridge, dbSessionProvider, updateLauncher, notificationPresenter,
-				() -> new WorkstationUpdatePreference(WorkstationUpdatePreference.Status.UNAVAILABLE));
-	}
-
-	public SceneManager(Stage stage, AppState appState, UiAuthService authService,
+	// Legacy controller signatures still reference this type. No desktop composition uses it.
+	private SceneManager(Stage stage, AppState appState, UiAuthService authService,
 			UiRuntimeBridge runtimeBridge, DbSessionProvider dbSessionProvider,
 			UiUpdateLauncher updateLauncher, DesktopNotificationPresenter notificationPresenter,
 			WorkstationUpdatePreferenceProvider automaticUpdatePreference) {

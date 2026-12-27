@@ -1,5 +1,6 @@
 """Index tracked Java coupling separately from inventory.py method reachability."""
 import csv
+import sys
 import re
 import subprocess
 from collections import Counter
@@ -36,7 +37,8 @@ for name in sorted(files):
     if hits:
         rows.append((area, name, " | ".join(hits)))
 
-with Path(__file__).with_name("p4m-files.csv").open("w", encoding="utf8", newline="") as out:
+output = "p5-files.csv" if "--p5" in sys.argv else "p4m-files.csv"
+with Path(__file__).with_name(output).open("w", encoding="utf8", newline="") as out:
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(("category", "file", "signal and first line"))
     writer.writerows(rows)

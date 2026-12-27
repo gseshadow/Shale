@@ -212,7 +212,7 @@ does not couple heartbeat or instance abandonment to revocation. Phase 7A itself
 
 ## Durable server API authentication (Phase 7B)
 
-Desktop server-session clients receive one centrally validated API origin from `DesktopConfig`. Installed production
+The P5 desktop resolves one API origin through `DesktopApiOrigin.startup` in MainApp. Installed production
 packages carry the production HTTPS origin, while development ignores that packaged value unless a destination is
 explicitly selected. Enrollment, self-session management, and administrator-session management do not independently
 read environment or system properties. The post-JDBC enrollment exchange is background work and the resulting
@@ -413,3 +413,13 @@ and existing server checks and audit transactions. The employee selector uses
 the authenticated team endpoint. Workstation automatic updates remain local
 and cannot override release policy. See [P4M](../docs/credential-review/p4m.md)
 for the remaining legacy entry points and client dependency removal order.
+
+## P5 desktop entry point (supersedes historical JDBC bootstrap descriptions)
+
+MainApp always starts ApiDesktop, including unpackaged development builds.
+Development requires the explicit loopback origin. DesktopConfig, legacy
+router, JDBC leases, runtime provider and direct login adapter were removed.
+Legacy shared controller signatures still exist pending P6. The active shell
+uses ApiSession for authentication, policy, workspace and release announcements.
+The server binds acknowledgment to its session and transaction. Older installed
+clients retain their existing contracts. See [P5](../docs/credential-review/p5.md).

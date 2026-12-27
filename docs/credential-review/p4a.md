@@ -31,7 +31,7 @@ Read and write columns describe the connected desktop route. Existing server han
 
 | Screen | API reads | API writes | SQL still required in legacy code | Navigation | Application evidence |
 |---|---|---|---|---|---|
-| Login and workspace | session, policy, context | register, heartbeat, end, renew, logout | legacy startup | open | Windows P4A |
+| Login and workspace | session, policy, context | register, heartbeat, end, renew, logout | SQL startup removed | open | [P5](p5.md) Windows |
 | My Shale overview | counts, radar, dates, recent activity | preferences | underlying detail screens | open | populated and empty |
 | My Tasks | assigned, created, filters, assignees, paged projections | display and lane preferences, completion and reopening | legacy board | open | Windows including 1,007 rows |
 | Task editor | detail, history, notes, members, lookups, policy | create, edit, status, priority, due, assignment, notes, delete | legacy case controller and calendar paths | dashboard and task notifications | JavaFX and API, see P4B |
@@ -58,7 +58,7 @@ Read and write columns describe the connected desktop route. Existing server han
 | Intake form and case presentation | P4I intake configuration, P4H date presentation | established form and presentation contracts | legacy router retained | New Intake and case controls | P4H/I, no new editor |
 | Personal settings | dictionary and notification switches, appearance and dashboard choices | authenticated owner-scoped persistence | workstation update preference is local | Settings | [P4K](p4k.md) |
 | Suggestions | separate workflows | separate workflows | outside configuration | follow-up | not exercised by P4K |
-| Updates | authenticated policy and published metadata | workstation setting remains local | legacy What's New acknowledgments | Settings and packaged handoff | [P4M](p4m.md) synthetic metadata only |
+| Updates | policy, published metadata and announcement state | own acknowledgment via API, workstation setting local | dormant UI adapters | workspace and Settings | [P5](p5.md) synthetic metadata |
 
 ## Evidence
 

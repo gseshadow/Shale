@@ -25,7 +25,7 @@ import javafx.stage.Window;
 public final class WhatsNewDialog {
 	private WhatsNewDialog() {}
 
-	public static void show(Window owner, WhatsNewPresentation presentation, Runnable onDismissed) {
+	public static Stage show(Window owner, WhatsNewPresentation presentation, Runnable onDismissed) {
 		Stage stage = AppDialogs.createModalStage(owner, "What's New in Shale");
 		stage.setResizable(true);
 		stage.setMinWidth(560);
@@ -46,6 +46,7 @@ public final class WhatsNewDialog {
 		ThemeManager.application().register(scene);
 		stage.setScene(scene);
 		stage.show();
+		return stage;
 	}
 
 	static VBox createContent(WhatsNewPresentation presentation, Runnable dismiss) {

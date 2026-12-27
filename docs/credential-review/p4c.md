@@ -149,6 +149,17 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P5 API-only startup and release acknowledgment
+
+No DDL, identity, grants, policy or release catalog changes. Verify the existing
+UserReleaseState schema and runtime access under tenant isolation. Stage the
+API with GET and POST /api/workspace/release-state before the new client.
+Check the [coexistence and rollback requirements](p5.md) before any rollout.
+Keep the preexisting SQL path available to installed 1.1.139, including its
+database permissions and network access. Do not raise the minimum allowed
+version or retire old credentials during coexistence. A desktop rollback
+requires an already approved compatible binary. Retain acknowledgment rows.
+
 ### P4M Remaining administration
 
 Desktop wiring only. No DDL, new permissions, policy changes or release import.

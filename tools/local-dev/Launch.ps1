@@ -20,26 +20,24 @@ function Start-Local($kind) {
     if($kind -eq 'Api' -and (Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 8080)){throw 'Port 8080 in use'}
     $module=if($kind -eq 'Desktop'){'shale-desktop'}else{'shale-server'}
     $target="$Source\$module\target"
-    $classes="$state\$kind-isolated-classes"
+    $classes=if($kind -eq 'Desktop'){"$state\Desktop-api-classes"}else{"$state\$kind-isolated-classes"}
     $null=New-Item -ItemType Directory -Force $classes
     $cp="$classes;$target\classes;"+(Get-Content "$target\dev.cp" -Raw).Trim()
     $sources=@("$PSScriptRoot\LocalBoot.java","$PSScriptRoot\DevWorkers.java")
     if($kind -eq 'Probe'){$sources+="$PSScriptRoot\DevSmoke.java"}
     if($kind -eq 'Desktop'){
-        $router=Get-Content "$Source\shale-desktop\src\main\java\com\shale\desktop\navigation\SceneRouter.java" -Raw
-        $anchor='var serverSession=new DesktopServerSession();'
-        if(!$router.Contains($anchor) -or !$router.Contains('dispatcher, dbProvider, negotiateEndpointUrl,')){throw 'Review changed desktop composition'}
-        $router.Replace($anchor,$anchor+' localdev.LocalHints.start(dispatcher,serverSession);').Replace('dispatcher, dbProvider, negotiateEndpointUrl,','dispatcher, dbProvider, null,') | Set-Content "$classes\SceneRouter.java"
-        $sources+=@("$PSScriptRoot\DevDesktop.java","$PSScriptRoot\LocalHints.java","$classes\SceneRouter.java","$PSScriptRoot\..\..\build\local-recovery\substitutes\DesktopUiUpdateLauncher.java")
+        $sources+=@("$PSScriptRoot\DevDesktop.java","$PSScriptRoot\..\..\build\local-recovery\substitutes\DesktopUiUpdateLauncher.java")
+        $cp=($cp.Split(';') | Where-Object {$_ -notmatch 'mssql-jdbc|HikariCP'}) -join ';'
+    }else{
+        # Build only the local Hikari pool adapter into the private, leading classpath directory.
+        # The normal source pins Azure TLS properties after parsing the supplied URL.
+        $original=Get-Content "$Source\shale-data\src\main\java\com\shale\data\config\DataSources.java" -Raw
+        $pin='c.addDataSourceProperty("hostNameInCertificate", "*.database.windows.net");'
+        if(([regex]::Matches($original,[regex]::Escape($pin))).Count -ne 1){throw 'Review changed Hikari TLS configuration'}
+        $replacement='if (!url.equals("'+$jdbc+'")) throw new IllegalStateException("Nonlocal database"); c.addDataSourceProperty("trustServerCertificate","true");'
+        $original.Replace($pin,$replacement) | Set-Content "$state\$kind-isolated-classes\DataSources.java"
+        $sources+="$classes\DataSources.java"
     }
-    # Build only the local Hikari pool adapter into the private, leading classpath directory.
-    # The normal source pins Azure TLS properties after parsing the supplied URL.
-    $original=Get-Content "$Source\shale-data\src\main\java\com\shale\data\config\DataSources.java" -Raw
-    $pin='c.addDataSourceProperty("hostNameInCertificate", "*.database.windows.net");'
-    if(([regex]::Matches($original,[regex]::Escape($pin))).Count -ne 1){throw 'Review changed Hikari TLS configuration'}
-    $replacement='if (!url.equals("'+$jdbc+'")) throw new IllegalStateException("Nonlocal database"); c.addDataSourceProperty("trustServerCertificate","true");'
-    $original.Replace($pin,$replacement) | Set-Content "$state\$kind-isolated-classes\DataSources.java"
-    $sources+="$classes\DataSources.java"
     if($kind -eq 'Api'){
         $sources+="$PSScriptRoot\LocalInvalidations.java"
         $null=New-Item -ItemType Directory -Force "$classes\META-INF"
@@ -65,11 +63,13 @@ function Start-Local($kind) {
         if($kind -eq 'Desktop' -and $key -ne 'ProgramData'){$info.Environment[$key]="$state\profiles\$Firm-$Account\$key"}
         $null=New-Item -ItemType Directory -Force "$state\$key"
     }
-    foreach($role in 'APP','RT'){
-        $id=if($role -eq 'APP'){'app'}else{'runtime'}
-        $info.Environment["SHALE_$( $role )_DB_URL"]=$jdbc
-        $info.Environment["SHALE_$( $role )_DB_USER"]="ShaleDev_$id"
-        $info.Environment["SHALE_$( $role )_DB_PASSWORD"]=Get-LocalSecret $id
+    if($kind -ne 'Desktop'){
+        foreach($role in 'APP','RT'){
+            $id=if($role -eq 'APP'){'app'}else{'runtime'}
+            $info.Environment["SHALE_$( $role )_DB_URL"]=$jdbc
+            $info.Environment["SHALE_$( $role )_DB_USER"]="ShaleDev_$id"
+            $info.Environment["SHALE_$( $role )_DB_PASSWORD"]=Get-LocalSecret $id
+        }
     }
     $info.Environment['APP_ENV']='dev'
     $info.Environment['SHALE_SERVER_API_BASE_URL']=$api

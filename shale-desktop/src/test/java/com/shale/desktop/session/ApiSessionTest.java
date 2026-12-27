@@ -124,6 +124,37 @@ class ApiSessionTest {
         assertTrue(requests.getFirst().contains(key.toString()));
     }
 
+    @Test void releaseStateIsBoundToTheSessionAndUsesOptimisticVersion() throws Exception {
+        client.login("pilot@example.test","synthetic");
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        api.createContext("/api/workspace/release-state", exchange -> {
+            if (!"Bearer synthetic".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    || exchange.getRequestURI().getQuery() != null) invalid.set(true);
+            if ("POST".equals(exchange.getRequestMethod())) {
+                var payload = com.google.gson.JsonParser.parseString(
+                        new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                if (!payload.keySet().equals(Set.of("releaseId","expectedRowVersion"))
+                        || payload.get("releaseId").getAsLong() != 42
+                        || !"AAAAAAAAAAA=".equals(payload.get("expectedRowVersion").getAsString()))
+                    invalid.set(true);
+            }
+            requests.incrementAndGet();
+            var bytes = new Gson().toJson(Map.of("current",Map.of("releaseId",42,"rowVersion","AAAAAAAAAAA=")))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200,bytes.length);
+            try (var stream = exchange.getResponseBody()) { stream.write(bytes); }
+        });
+        var releases = new ReleaseAnnouncements(client);
+        var type = com.shale.core.model.ClientType.DESKTOP;
+        var channel = com.shale.core.model.ReleaseChannel.PRODUCTION;
+        var prior = releases.findCurrent(99, 88, type, channel).orElseThrow();
+        assertEquals(42, releases.acknowledge(99, 88, type, channel, 42, prior.rowVersion()).releaseId());
+        client.logout();
+        assertThrows(IllegalStateException.class, () -> releases.findCurrent(99, 88, type, channel));
+        assertEquals(2, requests.get());
+    }
+
     @Test void settingsUseOwnerBearerAndRejectDisposedActions() throws Exception {
         client.login("pilot@example.test", "synthetic");
         var current = new AtomicBoolean(true);
