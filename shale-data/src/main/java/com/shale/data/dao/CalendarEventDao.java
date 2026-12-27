@@ -208,8 +208,17 @@ public final class CalendarEventDao {
     }
 
     public void deleteCalendarEvent(int calendarEventId, int shaleClientId) {
+        deleteCalendarEvent(calendarEventId,shaleClientId,false);
+    }
+
+    /** Workspace writers already hold the authenticated session and receipt transaction. */
+    public void deleteManualEvent(int calendarEventId,int tenant) {
+        deleteCalendarEvent(calendarEventId,tenant,true);
+    }
+
+    private void deleteCalendarEvent(int calendarEventId, int shaleClientId,boolean restricted) {
         if (calendarEventId <= 0 || shaleClientId <= 0) return;
-        String sql = """
+        String sql = restricted ? "EXEC dbo.ShaleRemoveManualEvent ?,?,?" : """
                 DELETE FROM dbo.CalendarEvents
                 WHERE CalendarEventId = ?
                   AND ShaleClientId = ?

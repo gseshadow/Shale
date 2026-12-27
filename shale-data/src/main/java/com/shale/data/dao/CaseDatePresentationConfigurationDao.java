@@ -21,13 +21,28 @@ public final class CaseDatePresentationConfigurationDao {
     }
 
     public CaseDatePresentationConfigurationDto replace(ReplaceCaseDatePresentationConfigurationCommand c){
+        return replace(c,false);
+    }
+
+    public CaseDatePresentationConfigurationDto replaceFromWorkspace(ReplaceCaseDatePresentationConfigurationCommand c){
+        return replace(c,true);
+    }
+
+    private CaseDatePresentationConfigurationDto replace(ReplaceCaseDatePresentationConfigurationCommand c,boolean restricted){
         Objects.requireNonNull(c,"command");Objects.requireNonNull(c.purpose(),"purpose");
         List<String> identities=normalizeDistinct(c.orderedSelectionIdentities());requireRowVer(c.expectedRowVer());
         try(Connection con=db.requireConnection()){verifySession(con,c.shaleClientId(),c.actorUserId(),true);con.setAutoCommit(false);try{
             Config current=lock(con,c.shaleClientId(),c.purpose());
             if(current==null||!Arrays.equals(current.rowVer,c.expectedRowVer()))throw stale();
             for(String identity:identities) requireEligibleSelection(con,c.shaleClientId(),identity);
-            try(PreparedStatement ps=con.prepareStatement("DELETE FROM dbo.CaseDatePresentationSelections WHERE ShaleClientId=? AND CaseDatePresentationConfigurationId=?")){ps.setInt(1,c.shaleClientId());ps.setLong(2,current.id);ps.executeUpdate();}
+            try(PreparedStatement ps=con.prepareStatement(restricted
+                    ? "EXEC dbo.ShaleClearDateSelections ?,?,?"
+                    : "DELETE FROM dbo.CaseDatePresentationSelections WHERE ShaleClientId=? AND CaseDatePresentationConfigurationId=?")){
+                ps.setInt(1,c.shaleClientId());
+                ps.setLong(2,current.id);
+                if(restricted) ps.setBytes(3,c.expectedRowVer());
+                ps.executeUpdate();
+            }
             try(PreparedStatement ps=con.prepareStatement("INSERT dbo.CaseDatePresentationSelections(ShaleClientId,CaseDatePresentationConfigurationId,SelectionIdentity,SortOrder,CreatedByUserId) VALUES(?,?,?,?,?)")){
                 for(int i=0;i<identities.size();i++){ps.setInt(1,c.shaleClientId());ps.setLong(2,current.id);ps.setString(3,identities.get(i));ps.setInt(4,i);ps.setInt(5,c.actorUserId());ps.addBatch();}ps.executeBatch();}
             try(PreparedStatement ps=con.prepareStatement("UPDATE dbo.CaseDatePresentationConfigurations SET UpdatedAt=SYSUTCDATETIME(),UpdatedByUserId=? WHERE Id=? AND ShaleClientId=? AND RowVer=?")){ps.setInt(1,c.actorUserId());ps.setLong(2,current.id);ps.setInt(3,c.shaleClientId());ps.setBytes(4,c.expectedRowVer());if(ps.executeUpdate()!=1)throw stale();}

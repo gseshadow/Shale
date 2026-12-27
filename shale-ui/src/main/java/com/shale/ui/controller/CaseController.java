@@ -913,6 +913,28 @@ public class CaseController {
     private int timelineGeneration;
     private boolean refreshActivity;
 
+    public void datesChanged() {
+        caseDatesStale=true;
+        caseCalendarStale=true;
+        if(isSectionActive("Dates")) queueRemoteCaseDatesRefresh();
+        if(isSectionActive("Calendar")) loadCaseCalendarAsync();
+    }
+
+    public void attachCalendar(com.shale.data.dao.CalendarWorkspace workspace) {
+        calendarService=new CalendarService(workspace);
+        caseService=workspace.dates();
+        initializeDateEditors(caseService);
+    }
+
+    private void initializeDateEditors(CaseServicePort caseService) {
+        this.caseDateOccurrenceEditorLauncher = caseService == null ? null : new CaseDateOccurrenceEditorLauncher(caseService, caseDateExecutor,
+				() -> new CaseDateOccurrenceEditorLauncher.Context(appState == null || appState.getShaleClientId() == null ? 0 : appState.getShaleClientId(), appState == null || appState.getUserId() == null ? 0 : appState.getUserId(), this.caseId == null ? 0 : this.caseId, caseDatesTabPane != null && caseDatesTabPane.getScene() != null),
+				this::caseDatesOwner, result -> { long savedCaseId = result.context().caseId(); refreshCaseDateViewsAfterLocalMutation(savedCaseId, isMigratedCaseDateSystemKey(result.date().typeSystemKey())); if (runtimeBridge != null) runtimeBridge.publishCaseDatesChanged(savedCaseId, result.context().tenantId(), result.context().actorId(), result.removed() ? LiveUpdateEvents.CHANGE_REMOVED : LiveUpdateEvents.CHANGE_UPDATED); loadCaseDatesAsync(); },
+				this::showCaseDatesMessage, open -> { caseDateEditorOpen = open; if (!open) applyDeferredCaseDatesRefresh(); }, id -> this.onOpenCase.accept(id));
+		this.caseDateTypeManagementLauncher = caseService == null ? null : new CaseDateTypeManagementLauncher(caseService, caseDateExecutor,
+				typeId -> { if (this.runtimeBridge != null && this.appState != null && this.appState.getShaleClientId() != null && this.appState.getUserId() != null) this.runtimeBridge.publishCaseDateTypeChanged(typeId, this.appState.getShaleClientId(), this.appState.getUserId()); });
+    }
+
     public void attachActivity(com.shale.data.dao.CaseActivity.Remote remote) {
         activityRemote=Objects.requireNonNull(remote);
         remoteUpdates=remote.updates();
@@ -936,6 +958,8 @@ public class CaseController {
 
     public void disposeApiParticipants() {
         if (participantRemote == null) return;
+        caseCalendarLoadGeneration++;
+        caseDatesLoadGeneration++;
         clearInventory();
         resetMaterialRequestsState();
         caseMaterialRequestsTabController.dispose();
@@ -995,7 +1019,9 @@ public class CaseController {
     public void acceptProfile(CaseProfile value) {
         boolean changed=profile==null || refreshActivity || !Objects.equals(profile.version(),value.version());
         refreshActivity=false;
+        boolean reloadDates=profile!=null && changed;
         profile = value;
+        if(reloadDates) datesChanged();
         if (participantRemote!=null && isSectionActive("Parties")) renderPartiesSection();
         caseParties = value.parties();
         partiesLoadedOnce = true;
@@ -1112,12 +1138,7 @@ public class CaseController {
 		this.calendarService = calendarService;
 		this.calendarFeedDao = calendarFeedDao;
 		this.caseService = caseService;
-		this.caseDateOccurrenceEditorLauncher = caseService == null ? null : new CaseDateOccurrenceEditorLauncher(caseService, caseDateExecutor,
-				() -> new CaseDateOccurrenceEditorLauncher.Context(appState == null || appState.getShaleClientId() == null ? 0 : appState.getShaleClientId(), appState == null || appState.getUserId() == null ? 0 : appState.getUserId(), this.caseId == null ? 0 : this.caseId, caseDatesTabPane != null && caseDatesTabPane.getScene() != null),
-				this::caseDatesOwner, result -> { long savedCaseId = result.context().caseId(); refreshCaseDateViewsAfterLocalMutation(savedCaseId, isMigratedCaseDateSystemKey(result.date().typeSystemKey())); if (runtimeBridge != null) runtimeBridge.publishCaseDatesChanged(savedCaseId, result.context().tenantId(), result.context().actorId(), result.removed() ? LiveUpdateEvents.CHANGE_REMOVED : LiveUpdateEvents.CHANGE_UPDATED); loadCaseDatesAsync(); },
-				this::showCaseDatesMessage, open -> { caseDateEditorOpen = open; if (!open) applyDeferredCaseDatesRefresh(); }, id -> this.onOpenCase.accept(id));
-		this.caseDateTypeManagementLauncher = caseService == null ? null : new CaseDateTypeManagementLauncher(caseService, caseDateExecutor,
-				typeId -> { if (this.runtimeBridge != null && this.appState != null && this.appState.getShaleClientId() != null && this.appState.getUserId() != null) this.runtimeBridge.publishCaseDateTypeChanged(typeId, this.appState.getShaleClientId(), this.appState.getUserId()); });
+		initializeDateEditors(caseService);
 		this.linkTypeManagementLauncher = caseService == null ? null : new LinkTypeManagementLauncher(caseService, caseDateExecutor,
 				(typeId, change) -> { if (this.runtimeBridge != null && this.appState != null && this.appState.getShaleClientId() != null && this.appState.getUserId() != null) { this.runtimeBridge.publishLinkTypeChanged(typeId, this.appState.getShaleClientId(), this.appState.getUserId(), change); this.runtimeBridge.publishEntityAuditActivityAdded(null, this.appState.getShaleClientId(), this.appState.getUserId()); } }, runtimeBridge);
 		this.caseTeamRoleManagementLauncher = caseService == null ? null : new CaseTeamRoleManagementLauncher(caseService,caseDateExecutor);
@@ -1821,7 +1842,7 @@ public class CaseController {
 	// ----------------------------
 
 	private void onSectionSelected(String sectionName, boolean userInitiated) {
-        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline", "Materials", "Requests").contains(sectionName)) { api.unavailable(sectionName); return; } }
+        if (api != null) { if (("Tasks".equals(sectionName) && profile != null && !profile.memberOrAdmin()) || !List.of("Overview", "Tasks", "Parties", "Case Updates", "Timeline", "Materials", "Requests", "Calendar", "Dates").contains(sectionName)) { api.unavailable(sectionName); return; } }
 		String selectedSection = resolveAvailableSection(sectionName);
 
         if (!"Case Updates".equals(selectedSection)) {
@@ -2309,9 +2330,10 @@ public class CaseController {
 		caseDateTypeManagementLauncher.open(caseDatesOwner(), appState.getShaleClientId(), appState.getUserId(), result -> {
 			if (!result.changed() || caseId == null || caseId != openingCaseId) return;
 			caseDatesStale = true;
-			loadCaseDatesAsync();
-			loadOverviewConfigurationAsync();
-			compatibilityDates.invalidate();
+            loadCaseDatesAsync();
+            if(api!=null) { api.refresh(); return; }
+            loadOverviewConfigurationAsync();
+            compatibilityDates.invalidate();
 			loadCompatibilityDatesAsync(openingCaseId);
 		});
 	}
@@ -2371,7 +2393,8 @@ public class CaseController {
 				Platform.runLater(() -> {
 					try {
 						if (!isCaseDatesCurrent(activeCaseId, generation)) return;
-						effectiveCaseDateTypes = types == null ? List.of() : List.copyOf(types);
+						if(api!=null && profile!=null) currentOverview=profile.overview();
+                        effectiveCaseDateTypes = types == null ? List.of() : List.copyOf(types);
 						caseDates = sortCaseDates(active); removedCaseDates = sortCaseDates(removed);
 						caseDateConfirmations=confirmations.stream().collect(Collectors.toUnmodifiableMap(c->c.caseDate().id(),Function.identity()));
 						confirmationRoleNames=roles.stream().collect(Collectors.toUnmodifiableMap(CaseServicePort.ConfirmationRole::id,CaseServicePort.ConfirmationRole::name));
@@ -4900,7 +4923,14 @@ public class CaseController {
 	private void refreshCaseDateViewsAfterLocalMutation(long activeCaseId, boolean compatibilityAffected) {
 		if (caseId == null || caseId.longValue() != activeCaseId) return;
 		caseDatesStale = true;
-		loadOverviewConfigurationAsync();
+        if(api!=null) {
+            caseCalendarStale=true;
+            if("Dates".equals(activeSectionName)) loadCaseDatesAsync();
+            if("Calendar".equals(activeSectionName)) loadCaseCalendarAsync();
+            api.refresh();
+            return;
+        }
+        loadOverviewConfigurationAsync();
 		if ("Dates".equals(activeSectionName)) loadCaseDatesAsync();
 		if (compatibilityAffected) loadCompatibilityDatesAsync(activeCaseId);
 	}
@@ -4928,8 +4958,8 @@ public class CaseController {
 			}
 			long activeCaseId = caseId.longValue();
 			caseDatesStale = true;
-			loadCaseDatesAsync();
-			loadCompatibilityDatesAsync(activeCaseId);
+            loadCaseDatesAsync();
+            if(api==null) loadCompatibilityDatesAsync(activeCaseId);
 		});
 	}
 

@@ -13,6 +13,16 @@ import java.util.List;
 import java.util.Objects;
 
 public final class CalendarService {
+    private final com.shale.data.dao.CalendarWorkspace remote;
+
+    public CalendarService(com.shale.data.dao.CalendarWorkspace remote) {
+        this.remote=Objects.requireNonNull(remote);
+        this.calendarEventTypeDao=null;
+        this.calendarEventDao=null;
+        this.calendarFeedDao=null;
+        this.calendarAssignmentNotificationService=null;
+    }
+
     private final CalendarEventTypeDao calendarEventTypeDao;
     private final CalendarEventDao calendarEventDao;
     private final CalendarFeedDao calendarFeedDao;
@@ -24,6 +34,7 @@ public final class CalendarService {
             CalendarFeedDao calendarFeedDao,
             NotificationDao notificationDao,
             UiRuntimeBridge runtimeBridge) {
+        this.remote=null;
         this.calendarEventTypeDao = Objects.requireNonNull(calendarEventTypeDao, "calendarEventTypeDao");
         this.calendarEventDao = Objects.requireNonNull(calendarEventDao, "calendarEventDao");
         this.calendarFeedDao = Objects.requireNonNull(calendarFeedDao, "calendarFeedDao");
@@ -31,12 +42,14 @@ public final class CalendarService {
     }
 
     public List<CalendarEventType> listEffectiveEventTypes(int shaleClientId) {
+        if(remote!=null) { return remote.types(); }
         return calendarEventTypeDao.listEffectiveEventTypes(shaleClientId).stream()
                 .filter(CalendarService::isSelectableManualType)
                 .toList();
     }
 
     public Integer createEvent(CalendarEvent event) {
+        if(remote!=null) { return remote.create(event); }
         Integer calendarEventId = calendarEventDao.create(event);
         if (calendarEventId != null && calendarEventId > 0) {
             CalendarEvent persisted = calendarEventDao.getById(calendarEventId, event.shaleClientId());
@@ -46,6 +59,7 @@ public final class CalendarService {
     }
 
     public void updateEvent(CalendarEvent event) {
+        if(remote!=null) { remote.edit(event); return; }
         CalendarEvent previous = calendarEventDao.getById(event.calendarEventId(), event.shaleClientId());
         calendarEventDao.update(event);
         CalendarEvent current = calendarEventDao.getById(event.calendarEventId(), event.shaleClientId());
@@ -53,26 +67,32 @@ public final class CalendarService {
     }
 
     public List<CalendarEvent> listEventsByDateRange(int shaleClientId, LocalDateTime startsAt, LocalDateTime endsAt) {
+        if(remote!=null) { throw new UnsupportedOperationException("Use calendar feed"); }
         return calendarEventDao.listByDateRange(shaleClientId, startsAt, endsAt);
     }
 
     public List<CalendarFeedItem> listCalendarFeed(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive) {
+        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,null,null)); }
         return calendarFeedDao.listCalendarFeed(shaleClientId, startInclusive, endExclusive);
     }
 
     public List<CalendarFeedItem> listCalendarFeedForCase(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, int caseId) {
+        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,caseId,null)); }
         return calendarFeedDao.listCalendarFeedForCase(shaleClientId, startInclusive, endExclusive, caseId);
     }
 
     public List<CalendarFeedItem> listCalendarFeedForUserSchedule(int shaleClientId, LocalDateTime startInclusive, LocalDateTime endExclusive, int viewedUserId) {
+        if(remote!=null) { return remote.feed(new com.shale.data.dao.CalendarWorkspace.Range(startInclusive,endExclusive,null,viewedUserId)); }
         return calendarFeedDao.listCalendarFeedForUserSchedule(shaleClientId, startInclusive, endExclusive, viewedUserId);
     }
 
     public CalendarEvent getEventById(int calendarEventId, int shaleClientId) {
+        if(remote!=null) { return remote.event(calendarEventId); }
         return calendarEventDao.getById(calendarEventId, shaleClientId);
     }
 
     public void deleteCalendarEvent(int calendarEventId, int shaleClientId) {
+        if(remote!=null) { remote.remove(calendarEventId); return; }
         calendarEventDao.deleteCalendarEvent(calendarEventId, shaleClientId);
     }
 

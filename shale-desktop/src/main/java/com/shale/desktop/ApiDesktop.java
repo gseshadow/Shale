@@ -236,7 +236,7 @@ final class ApiDesktop {
                     if (active != session || ticket != revision) return;
                     // Do not destroy the editor's worker, draft or replay ID during a network outage.
                     // The disconnected scene cannot be restored until the same session passes bootstrap.
-                    if((directoryRoot!=null || documents.containsKey(page)) && shell!=null && failure instanceof IOException
+                    if((directoryRoot!=null || calendarRoot!=null || employeeCalendarRoot!=null || documents.containsKey(page)) && shell!=null && failure instanceof IOException
                             && !(failure instanceof ApiSession.BoardTooLarge) && !(failure instanceof ApiSession.Denied)) {
                         if(suspendedDirectory==null) {
                             suspendedDirectory=stage.getScene().getRoot();
@@ -270,6 +270,7 @@ final class ApiDesktop {
         }
         var prior = data;
         data = next;
+        if(calendar!=null && "Calendar".equals(page)) calendar.refreshCurrentRange();
         String message = optional && !next.policy().optional() ? "Update available" : next.policy().message();
         shell.workspaceStatus(next.session().profile().email(), next.session().unread(), message, optional);
         if (!next.equals(prior) || page.startsWith("Case ")) {
@@ -281,7 +282,49 @@ final class ApiDesktop {
     private final java.util.Map<String, Document> documents = new java.util.LinkedHashMap<>();
     private long navigation;
 
+    private com.shale.ui.controller.CalendarController calendar;
+    private javafx.scene.Parent calendarRoot;
+    private Long calendarEvent;
+
+    private com.shale.ui.controller.UserController employeeCalendar;
+    private VBox employeeCalendarRoot;
+    private Long openDate;
+
+    private VBox employeeSchedule(int employee) throws IOException {
+        if(employeeCalendar==null) {
+            if(dashboard==null) loadDashboard();
+            var session=active;
+            var loader=new FXMLLoader(getClass().getResource("/fxml/user.fxml"));
+            loader.load();
+            com.shale.ui.controller.UserController view=loader.getController();
+            employeeCalendar=view;
+            var bridge=new DirectoryClient(session,()->session==active && employeeCalendar==view,
+                    ()->end(session),0,ignored->{});
+            employeeCalendarRoot=view.attachSchedule(state,bridge.calendar(),employee,
+                    id->navigate("Case "+id),id->openTask(session,id,false,null),
+                    (id,date)->{navigate("Case "+id); openDate=date;});
+        }
+        return employeeCalendarRoot;
+    }
+
+    private void closeCalendar() {
+        if(employeeCalendar!=null) employeeCalendar.disposeSchedule();
+        employeeCalendar=null;
+        employeeCalendarRoot=null;
+        if(calendar!=null) calendar.disposeWorkspace();
+        calendar=null;
+        calendarRoot=null;
+    }
+
+    private void openCalendarEvent(long id) {
+        calendarEvent=id;
+        navigate("Calendar");
+    }
+
     private void disposeCases() {
+        closeCalendar();
+        calendarEvent=null;
+        openDate=null;
         documents.values().forEach(Document::dispose);
         documents.clear();
     }
@@ -328,7 +371,11 @@ final class ApiDesktop {
             worker.execute(() -> {
                 try {
                     session.confirmDate(id, confirmation);
-                    Platform.runLater(this::refresh);
+                    Platform.runLater(() -> {
+                        if(!current()) return;
+                        if(controller!=null) controller.datesChanged();
+                        refresh();
+                    });
                 } catch (ApiSession.Ended ended) {
                     Platform.runLater(() -> end(session));
                 } catch (Exception error) {
@@ -456,15 +503,22 @@ final class ApiDesktop {
                                 var bridge = new DirectoryClient(session,this::current,() -> end(session),0,ignored -> {});
                                 controller.attachParticipants(bridge);
                                 controller.attachActivity(bridge);
+                                controller.attachCalendar(bridge.calendar());
                                 controller.initProfile(value, state, this);
                                 controller.attachMaterials(new com.shale.desktop.session.MaterialInventoryClient(
                                     session,this::current,()->end(session)),bridge.materials(value.id()));
+                                controller.setOnOpenUser(user -> { if(current()) employee(user); });
                                 controller.setOnOpenContact(contact -> { if(current())navigate("Contact "+contact); });
                                 controller.setOnOpenOrganization(org -> { if(current())navigate("Organization "+org); });
                             } else if (tasks) controller.acceptTasks(batch);
                             else controller.acceptProfile(value);
                             if (displayed != route) shell.workspacePage(key, "", root, true);
                             displayed = route;
+                            if(openDate!=null) {
+                                long date=openDate;
+                                openDate=null;
+                                controller.openAuthoritativeCaseDate(date);
+                            }
                         } catch (IOException | RuntimeException invalid) {
                             failed(ticket, route);
                         }
@@ -578,7 +632,7 @@ final class ApiDesktop {
 
     private void employee(long id) {
         if (id == data.context().employee()) navigate("Profile");
-        else taskError(stage,"Employee profiles are not available in this workspace.");
+        else navigate("Schedule "+id);
     }
 
     private boolean directory(String subtitle) {
@@ -677,7 +731,7 @@ final class ApiDesktop {
                     c.bindSearch(() -> client.search(term,index));
                     c.init(state,null,null,null,term,openCase,contact,firm,this::employee,
                             id -> {if(current.getAsBoolean())openTask(session,id,false,null);},
-                            id -> taskError(stage,"Calendar is not yet available."));
+                            id -> openCalendarEvent(id));
                 }
             }
             var footer = new VBox(6,controls);
@@ -862,6 +916,8 @@ final class ApiDesktop {
     private void navigate(String destination) {
         if (data == null) return;
         navigation++;
+        openDate=null;
+        closeCalendar();
         disposeDirectoryView();
         directoryGeneration++;
         directoryOffset=0;
@@ -957,7 +1013,7 @@ final class ApiDesktop {
         };
         controller.initDashboard(state, actions, center, () -> navigate("Notifications"), id -> {
             if (active == session && data != null && id == data.context().employee()) navigate("Profile");
-            else actions.unavailable("Team profiles");
+            else if(active==session && data!=null) employee(id);
         });
         loader.setControllerFactory(type -> {
             if (type != controller.getClass()) throw new IllegalStateException();
@@ -1049,6 +1105,16 @@ final class ApiDesktop {
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
         if (directory(subtitle)) return;
+        if(page.startsWith("Schedule ")) {
+            try {
+                var schedule=employeeSchedule(Integer.parseInt(page.substring(9)));
+                shell.workspacePage("Calendar",subtitle,schedule,true);
+            } catch(IOException | RuntimeException failure) {
+                closeCalendar();
+                shell.workspacePage("Calendar","",new Label("Calendar unavailable."),true);
+            }
+            return;
+        }
         if (page.startsWith("Case ")) {
             int id = Integer.parseInt(page.substring(5));
             if (dashboard == null) {
@@ -1061,6 +1127,37 @@ final class ApiDesktop {
             return;
         }
         switch (page) {
+            case "Calendar" -> {
+                if(calendar==null) {
+                    try {
+                        if(dashboard==null) loadDashboard();
+                        var session=active;
+                        var loader=new FXMLLoader(getClass().getResource("/fxml/calendar.fxml"));
+                        calendarRoot=loader.load();
+                        com.shale.ui.controller.CalendarController view=loader.getController();
+                        calendar=view;
+                        var bridge=new DirectoryClient(session,
+                                () -> session==active && calendar==view && "Calendar".equals(page),
+                                () -> end(session),0,ignored -> {});
+                        String key="calendar.layer.case_dates.visible";
+                        view.initWorkspace(state,bridge.calendar(),id -> navigate("Case "+id),
+                                id -> openTask(session,id,false,null),
+                                Boolean.parseBoolean(settings.getOrDefault(key,"true")),
+                                visible -> preference(session,s -> s.save(key,visible.toString())));
+                    } catch(IOException | RuntimeException error) {
+                        closeCalendar();
+                        shell.workspacePage(page,"",new Label("Calendar unavailable. Reopen to retry."),true);
+                        return;
+                    }
+                }
+                shell.workspacePage(page,subtitle,calendarRoot,!history.isEmpty());
+                if(calendarEvent!=null) {
+                    long id=calendarEvent;
+                    calendarEvent=null;
+                    calendar.openCalendarEventFromNotification(id);
+                }
+                return;
+            }
             case "My Shale" -> {
                 try { loadDashboard(); }
                 catch (IOException e) { throw new IllegalStateException("Dashboard could not be loaded.", e); }
@@ -1069,6 +1166,11 @@ final class ApiDesktop {
             }
             case "Profile" -> {
                 box.getChildren().add(roleLabel);
+                try { box.getChildren().add(employeeSchedule(context.employee())); }
+                catch(IOException | RuntimeException failure) {
+                    closeCalendar();
+                    box.getChildren().add(new Label("Calendar unavailable."));
+                }
                 if (identity.organizationId() != null)
                     box.getChildren().add(new Label("Organization " + identity.organizationId()));
                 box.getChildren().add(button("Unread notifications: " + data.session().unread(),
@@ -1088,6 +1190,16 @@ final class ApiDesktop {
                         if (!permissions.isDisabled()) manageRolePermissions(permissions, session, null);
                     });
                     box.getChildren().addAll(row, permissions);
+                    var dateTypes=new com.shale.ui.component.SettingsManagementRow();
+                    dateTypes.setTitle("Case Date Types");
+                    dateTypes.setActionText("Manage");
+                    dateTypes.setOnAction(event -> {
+                        var dates=new DirectoryClient(session,()->session==active && "Settings".equals(page),
+                                () -> end(session),0,ignored -> {}).calendar().dates();
+                        new com.shale.ui.controller.CaseDateTypeManagementLauncher(dates,worker,ignored -> {})
+                                .open(stage,context.tenant(),context.employee(),ignored -> {});
+                    });
+                    box.getChildren().add(dateTypes);
                     var materialSettings = new DirectoryClient(session,() -> session == active && "Settings".equals(page),
                             () -> end(session),0,ignored -> {}).materials(0);
                     for (String title : java.util.List.of("Storage Locations","Request Definitions")) {
@@ -1142,6 +1254,8 @@ final class ApiDesktop {
                     var row = new javafx.scene.layout.HBox(10, new Label(notice.title()));
                     if (!notice.read()) row.getChildren().add(button("Mark read", "read" + notice.id(),
                             () -> change(s -> s.notification(notice.id(), false))));
+                    if ("CalendarEvent".equalsIgnoreCase(notice.entityType()) && notice.entityId()!=null)
+                        row.getChildren().add(button("Open event","openEvent"+notice.id(),()->openCalendarEvent(notice.entityId())));
                     if ("Task".equalsIgnoreCase(notice.entityType()) && notice.entityId() != null && notice.entityId() > 0) {
                         var session = active;
                         row.getChildren().add(button("Open task", "openTask" + notice.id(),

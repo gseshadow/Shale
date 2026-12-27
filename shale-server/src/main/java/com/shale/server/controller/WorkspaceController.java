@@ -50,7 +50,7 @@ public final class WorkspaceController {
     static boolean allowed(String key, String value) {
         if (key == null || value == null) return false;
         return switch (key) {
-            case "my_shale_tasks.show_completed" -> value.equals("true") || value.equals("false");
+            case "calendar.layer.case_dates.visible", "my_shale_tasks.show_completed" -> value.equals("true") || value.equals("false");
             case "my_shale_tasks.lane_order" -> Set.of("Case Name", "Oldest Incomplete Due Date").contains(value);
             case "my_shale_tasks.case_filter", "my_shale_tasks.priority_filter" -> value.matches("[0-9]{0,18}");
             default -> VALUES.getOrDefault(key, Set.of()).contains(value);
