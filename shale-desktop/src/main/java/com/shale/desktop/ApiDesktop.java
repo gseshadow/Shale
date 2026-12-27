@@ -270,6 +270,7 @@ final class ApiDesktop {
         }
         var prior = data;
         data = next;
+        if (audit != null && next.context().identity().admin()) audit.refreshActivity();
         if(calendar!=null && "Calendar".equals(page)) calendar.refreshCurrentRange();
         String message = optional && !next.policy().optional() ? "Update available" : next.policy().message();
         shell.workspaceStatus(next.session().profile().email(), next.session().unread(), message, optional);
@@ -644,7 +645,20 @@ final class ApiDesktop {
         return configurationPanel;
     }
 
+    private volatile javafx.scene.Parent reportingRoot;
+    private com.shale.ui.controller.ReportsController reports;
+    private com.shale.ui.controller.AuditLogViewerController audit;
+
+    private void closeReporting() {
+        reportingRoot = null;
+        if (reports != null) reports.disposeWorkspace();
+        if (audit != null) audit.disposeWorkspace();
+        reports = null;
+        audit = null;
+    }
+
     private void clearDirectory() {
+        closeReporting();
         disposeConfiguration();
         com.shale.ui.component.spellcheck.UserDictionarySession.clearWorkspace();
         suspendedDirectory=null;
@@ -992,6 +1006,7 @@ final class ApiDesktop {
     private void navigate(String destination) {
         if (data == null) return;
         if("New Intake".equals(destination)){ intake(); return; }
+        closeReporting();
         disposeConfiguration();
         closeGrid();
         navigation++;
@@ -1189,6 +1204,39 @@ final class ApiDesktop {
         var roleLabel = new Label(role);
         roleLabel.setId("employeeRole");
         String subtitle = data.session().profile().email();
+        if ("Reports".equals(page) || "Audit Log".equals(page)) {
+            boolean historyPage = "Audit Log".equals(page);
+            if (historyPage && !identity.admin()) {
+                closeReporting();
+                shell.workspacePage(page, "", new Label("Access unavailable."), true);
+                return;
+            }
+            try {
+                if (reportingRoot == null) {
+                    if (dashboard == null) loadDashboard();
+                    var loader = new FXMLLoader(getClass().getResource(historyPage
+                            ? "/fxml/audit-log-viewer.fxml" : "/fxml/reports.fxml"));
+                    javafx.scene.Parent root = loader.load();
+                    reportingRoot = root;
+                    var session = active;
+                    var client = new DirectoryClient(session, () -> active == session && root == reportingRoot,
+                            () -> end(session), 0, ignored -> {});
+                    if (historyPage) {
+                        audit = loader.getController();
+                        audit.initWorkspace(state, client);
+                    } else {
+                        reports = loader.getController();
+                        reports.initWorkspace(state, client);
+                    }
+                }
+                shell.workspacePage(page, historyPage ? "Review PHI audit and entity activity for the current tenant."
+                        : "Analyze case activity and status trends.", reportingRoot, true);
+            } catch (IOException ex) {
+                closeReporting();
+                shell.workspacePage(page, "", new Label("View unavailable. Reopen to retry."), true);
+            }
+            return;
+        }
         if (directory(subtitle)) return;
         if(page.startsWith("Employee ") || page.equals("Team")) {
             try {
@@ -1302,6 +1350,13 @@ final class ApiDesktop {
                 }
                 if (identity.admin()) {
                     var row = new com.shale.ui.component.SettingsManagementRow();
+                    var log = new com.shale.ui.component.SettingsManagementRow();
+                    log.setTitle("Audit Log");
+                    log.setDescription("Review PHI audit and entity activity for the current tenant.");
+                    log.setActionText("Open");
+                    log.getActionButton().setId("viewAuditLogButton");
+                    log.setOnAction(event -> navigate("Audit Log"));
+                    box.getChildren().add(log);
                     row.setTitle("Firm-wide roles");
                     row.setDescription("Manage which roles can edit the case overview.");
                     row.setActionText("Manage permissions");

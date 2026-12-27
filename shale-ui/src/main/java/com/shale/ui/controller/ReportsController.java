@@ -3,6 +3,8 @@ package com.shale.ui.controller;
 import com.shale.core.dto.CaseStatusReportRowDto;
 import com.shale.core.dto.ReportCaseDetailRowDto;
 import com.shale.core.dto.CaseStatusDto;
+import com.shale.data.dao.Reporting;
+import com.shale.data.dao.Reporting.*;
 import com.shale.data.dao.CaseDao;
 import com.shale.data.dao.CaseSummaryDao;
 import com.shale.ui.component.StatisticCard;
@@ -100,6 +102,23 @@ public final class ReportsController {
     private boolean exportInProgress;
     private final AtomicLong loadGeneration = new AtomicLong();
 
+    private Reporting remote;
+    private Dialog<Void> detailDialog;
+    private volatile boolean disposed;
+
+    public void initWorkspace(AppState state, Reporting remote) {
+        appState = state;
+        this.remote = remote;
+        loadStatusesAndReport();
+    }
+
+    public void disposeWorkspace() {
+        disposed = true;
+        loadGeneration.incrementAndGet();
+        if (detailDialog != null) detailDialog.close();
+        executor.shutdownNow();
+    }
+
     public void init(AppState appState, CaseDao caseDao, CaseSummaryDao caseSummaryDao, CaseExportService caseExportService) {
         this.appState = Objects.requireNonNull(appState, "appState");
         this.caseDao = Objects.requireNonNull(caseDao, "caseDao");
@@ -144,7 +163,7 @@ public final class ReportsController {
     }
 
     private void loadStatusesAndReport() {
-        if (appState == null || caseDao == null) {
+        if (appState == null || (remote == null && caseDao == null)) {
             return;
         }
         Integer shaleClientId = appState.getShaleClientId();
@@ -156,7 +175,9 @@ public final class ReportsController {
         long generation = loadGeneration.incrementAndGet();
         executor.submit(() -> {
             try {
-                List<CaseStatusDto> statuses = caseDao.listCaseStatuses(shaleClientId, true);
+                List<CaseStatusDto> statuses = remote != null
+                        ? remote.report(new ReportQuery(Operation.STATUSES, null, null, List.of())).statuses()
+                        : caseDao.listCaseStatuses(shaleClientId, true);
                 Platform.runLater(() -> {
                     if (!isCurrentLoad(generation, shaleClientId)) return;
                     applyAvailableStatuses(statuses);
@@ -174,7 +195,7 @@ public final class ReportsController {
     }
 
     private void refreshReport() {
-        if (appState == null || caseDao == null) {
+        if (appState == null || (remote == null && caseDao == null)) {
             return;
         }
         Integer shaleClientId = appState.getShaleClientId();
@@ -196,7 +217,9 @@ public final class ReportsController {
         setLoading(true);
         executor.submit(() -> {
             try {
-                List<CaseStatusReportRowDto> rows = caseSummaryDao.listActiveStatusReport(shaleClientId, startDate, endDate, selectedStatusIds);
+                List<CaseStatusReportRowDto> rows = remote != null
+                        ? remote.report(new ReportQuery(Operation.SUMMARY, startDate, endDate, selectedStatusIds)).summary()
+                        : caseSummaryDao.listActiveStatusReport(shaleClientId, startDate, endDate, selectedStatusIds);
                 Platform.runLater(() -> { if (isCurrentLoad(generation, shaleClientId)) applyRows(rows); });
             } catch (RuntimeException ex) {
                 Platform.runLater(() -> {
@@ -318,7 +341,7 @@ public final class ReportsController {
     }
 
     private void openCaseStatusCasesDialog(CaseStatusReportRowDto row) {
-        if (row == null || row.caseCount() <= 0 || appState == null || caseDao == null) return;
+        if (row == null || row.caseCount() <= 0 || appState == null || (remote == null && caseDao == null)) return;
         Integer shaleClientId = appState.getShaleClientId();
         if (shaleClientId == null || shaleClientId <= 0) {
             setReportStatus("No tenant is selected.", ReportState.UNAVAILABLE);
@@ -331,7 +354,10 @@ public final class ReportsController {
         setLoading(true);
         executor.submit(() -> {
             try {
-                List<ReportCaseDetailRowDto> rows = caseSummaryDao.listActiveStatusReportCases(
+                List<ReportCaseDetailRowDto> rows = remote != null
+                        ? remote.report(new ReportQuery(Operation.DETAILS, startDate, endDate,
+                                List.of(row.statusId()))).details().stream().map(ReportDetail::row).toList()
+                        : caseSummaryDao.listActiveStatusReportCases(
                         shaleClientId, row.statusId(), startDate, endDate).stream()
                         .map(CaseSummaryDao.ReportCaseRow::toDetailRow).toList();
                 Platform.runLater(() -> { if (isCurrentLoad(generation, shaleClientId))
@@ -385,7 +411,8 @@ public final class ReportsController {
             exportReport(criteria, statusName, statusName + " Cases", drillExport);
         });
         dialog.initOwner(statusPieChart == null || statusPieChart.getScene() == null ? null : statusPieChart.getScene().getWindow());
-        dialog.showAndWait();
+        detailDialog = dialog;
+        try { dialog.showAndWait(); } finally { detailDialog = null; }
     }
 
     @FXML
@@ -406,7 +433,7 @@ public final class ReportsController {
         chooser.setInitialFileName(safeFileName(fileLabel) + ".xlsx");
         chooser.getExtensionFilters().setAll(new FileChooser.ExtensionFilter("Excel Workbook (*.xlsx)", "*.xlsx"));
         File file = chooser.showSaveDialog(statusPieChart == null || statusPieChart.getScene() == null ? null : statusPieChart.getScene().getWindow());
-        if (file == null) return;
+        if (file == null || disposed) return;
         Map<Integer, String> statusNames = new LinkedHashMap<>();
         availableStatusesById.forEach((id, status) -> statusNames.put(id, status.name()));
         Map<Integer, String> namesSnapshot = Map.copyOf(statusNames);
@@ -414,11 +441,15 @@ public final class ReportsController {
         if (button != null) button.setDisable(true);
         executor.submit(() -> {
             try {
-                var rows = caseExportService.exportReport(criteria, namesSnapshot);
+                var rows = remote == null ? caseExportService.exportReport(criteria, namesSnapshot)
+                        : remote.report(new ReportQuery(Operation.EXPORT, criteria.startDate(), criteria.endDate(),
+                                criteria.statusIds())).details().stream().map(detail -> new CaseExportService.ReportExportRow(
+                                namesSnapshot.getOrDefault(detail.status(), "Unknown"), detail.row())).toList();
+                if (disposed) return;
                 xlsxExporter.writeReport(file.toPath(), sheetName, rows);
-                Platform.runLater(() -> finishExport(button, () -> AppDialogs.showInfo(fileChooserOwner(), "Export Complete", "Report exported to:\n" + file.getAbsolutePath())));
+                Platform.runLater(() -> { if (!disposed) finishExport(button, () -> AppDialogs.showInfo(fileChooserOwner(), "Export Complete", "Report exported to:\n" + file.getAbsolutePath())); });
             } catch (RuntimeException | java.io.IOException ex) {
-                Platform.runLater(() -> finishExport(button, () -> AppDialogs.showError(fileChooserOwner(), "Export Failed", "Unable to export the report. Please try again.")));
+                Platform.runLater(() -> { if (!disposed) finishExport(button, () -> AppDialogs.showError(fileChooserOwner(), "Export Failed", "Unable to export the report. Please try again.")); });
             }
         });
     }

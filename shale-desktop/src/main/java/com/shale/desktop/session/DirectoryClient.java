@@ -28,13 +28,21 @@ import java.util.*;
 import java.util.function.*;
 
 /** Per-document bridge. Only the fixed REST contracts below can cross the network. */
-public final class DirectoryClient implements CaseActivity.Remote, ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
+public final class DirectoryClient implements com.shale.data.dao.Reporting, CaseActivity.Remote, ParticipantView.Remote, UniversalSearchPopup.Source, OrganizationRecords, ContactDetailService.Remote {
     private final ApiSession session;
     private final Runnable ended;
     private final BooleanSupplier current;
     private Options options;
     private volatile Person person;
     private volatile Links displayedEmployer;
+
+    public ReportResult report(ReportQuery query) {
+        return request("report/cases", query, ReportResult.class);
+    }
+
+    public History history(Filters filters) {
+        return request("report/history", filters, History.class);
+    }
 
     public boolean changedSinceLoad(boolean contact,int id) {
         var p=person;

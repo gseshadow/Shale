@@ -149,6 +149,15 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4L Reporting and audit history
+
+No new DDL or grants. Preserve combined P4B/P4K audit prerequisites, tenant
+policies and existing runtime access to cases, dates, employees, statuses,
+AuditLog (read and export audit insert) and EntityActionAuditLog (read).
+Verify dbo.CheckTaskReplay returns 1. Stage API before desktop. Repeat the
+[report and administrator checks](p4l.md) on disposable data. Roll desktop
+back first and retain export audit records. Never restore client SQL access.
+
 ### P4K Configuration and firm settings
 
 **Mandatory order for replay compatibility**
