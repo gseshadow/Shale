@@ -149,6 +149,10 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4J Employee management and firm-wide roles
+
+Keep P4C permissions, P4D DirectoryReceipts, authentication/session fencing, user and assignment row versions, tenant policies and transactional USER, FIRM_WIDE_ROLE and USER_FIRM_WIDE_ROLE audit support. Before enabling the API, review and apply [p4j-credential.sql](p4j-credential.sql) using a GO-aware operator tool. Verify same-owner chaining for the procedure and Users, execute for the restricted API role and continued denial of hash reads. Never grant password hash SELECT. Verify the deployed runtime role name first. See [verification and rollback](p4j.md). Stage API before desktop. No client SQL configuration.
+
 ### P4I Cases, intake, Details and lifecycle
 
 Requires P4C through P4H, the existing DirectoryReceipts schema, restricted runtime role, tenant policies, current case row versions, configured intake dates and duplicate reconciliation, case party roles, links and shares, case timeline and entity/PHI audit contracts. Check each tenant's presentation defaults, intake semantic mapping, practice areas and active statuses. Rehearse [the disposable checks](p4i.md) with the restricted API role. No P4I DDL, new service secret or additional table grants. Stage the API before enabling the desktop. Withdraw the desktop first for rollback, drain writes and preserve receipts, audits, cases and timelines. A binary rollback does not undo committed writes.

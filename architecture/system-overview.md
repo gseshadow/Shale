@@ -2,6 +2,17 @@ Shale is a multi-tenant law firm case management platform.
 
 ## P4B authenticated task editor (draft)
 
+## Permanent requirement for persistent application data
+
+Every new feature involving persistent application data must address all three layers. Reuse existing implementations wherever possible and document the contract and verification for each layer in the change.
+
+1. **Database.** Define storage, queries, transactions, concurrency and data integrity. Preserve tenant policies and enforce constraints at the storage boundary.
+2. **API.** Authenticate requests, derive actor and tenant from the authenticated context, enforce authorization, tenant isolation, validation and business rules server-side, and audit sensitive reads and meaningful changes. Preserve required API compatibility.
+3. **Client.** Desktop, web and mobile interfaces perform persistent operations through authenticated APIs. Client controls may reflect permissions but cannot grant them.
+
+Never introduce direct application database connectivity, database credentials or a SQL fallback in any desktop, web or mobile client. Database credentials belong exclusively in authorized server infrastructure. Existing legacy paths are migration obligations and are never precedent for new work. A layer that needs no change still requires review of its existing contract.
+
+
 [Task management](../docs/credential-review/p4b.md) reuses TaskWorkflow in the server and legacy adapter. The editor obtains an authenticated task snapshot and submits a typed command with a revision and request ID. The server owns the transaction, PHI field and view audit, durable notifications and case-scoped entity action. The TASK constraint, unique request index, scoped validator and nullable request digest require a reviewed schema change. Exact retries recover the committed identifier. The digest stays outside audit metadata and client projections. No task body or title belongs in entity-action metadata. Case-profile navigation remains a separate migration.
 
 ## P4A workspace boundary (draft)

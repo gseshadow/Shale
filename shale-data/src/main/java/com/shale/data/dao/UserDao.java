@@ -373,6 +373,10 @@ public final class UserDao {
     static String validatedUserPhone(String proposed,String baseline){if(Objects.equals(proposed,baseline))return baseline;var v=ContactValues.INSTANCE.phone(proposed,null,false,"phone");String stored=v==null?null:v.displayInput()+(v.extension()==null?"":" ext. "+v.extension());if(stored!=null&&stored.length()>100)throw new com.shale.core.validation.FieldValidationException("phone","display_too_long","Use a shorter phone display (at most 100 characters including the extension).");return stored;}
 
 	public UserDetailRow createUser(UserCreateRequest request) {
+        return createUser(request,false);
+    }
+
+    public UserDetailRow createUser(UserCreateRequest request, boolean restrictedRuntime) {
 		Objects.requireNonNull(request, "request");
 		validateCreateRequest(request);
 
@@ -387,6 +391,29 @@ public final class UserDao {
 				throw new IllegalArgumentException(duplicateEmailMessage(existingEmail.deleted()));
 			}
 			String passwordHash = hashPassword(request.temporaryPassword());
+            if(restrictedRuntime) {
+                int id;
+                try(var ps=con.prepareStatement("EXEC dbo.WriteEmployeeCredentialV1 NULL,?,?,?,?,?,?,?,?")) {
+                    ps.setString(1,passwordHash);
+                    setNullableString(ps,2,request.firstName());
+                    setNullableString(ps,3,request.lastName());
+                    ps.setString(4,email);
+                    setNullableString(ps,5,request.color());
+                    setNullableString(ps,6,request.initials());
+                    ps.setBoolean(7,request.attorney());
+                    ps.setBoolean(8,request.admin());
+                    try(var rs=ps.executeQuery()){
+                        if(!rs.next()) throw new IllegalStateException("Employee creation failed.");
+                        id=rs.getInt(1);
+                    }
+                }
+                entityActionAuditDao.append(con,EntityActionAuditEvent.now(shaleClientId,actor,
+                        EntityActionAuditEvent.EntityType.USER,id,EntityActionAuditEvent.Action.CREATED,null,null,
+                        Map.of(EntityActionAuditEvent.MetadataKey.TARGET_USER_ID,id)));
+                var created=findById(id,shaleClientId);
+                con.commit();
+                return created;
+            }
 			String phoneColumn = existingPhoneColumn(con);
 
 			StringBuilder sql = new StringBuilder("""
@@ -494,7 +521,7 @@ public final class UserDao {
 				if(old.admin()&&!admin&&(!old.deleted()&&countActiveAdmins(con,tenant)<=1)) throw new IllegalArgumentException("Cannot remove the last active admin in this tenant.");
 				String phoneColumn=existingPhoneColumn(con); String phoneValue=validatedUserPhone(request.phone(),old.phone()), initials=blankToNull(request.initials()), color=blankToNull(request.color());
 				boolean changed=!old.firstName().equals(first)||!old.lastName().equals(last)||!Objects.equals(old.email(),email)||!Objects.equals(old.phone(),phoneValue)||!Objects.equals(blankToNull(old.initials()),initials)||!Objects.equals(blankToNull(old.color()),color)||old.admin()!=admin||old.attorney()!=attorney;
-				if(!changed){ con.rollback(); return new UserUpdateResult(old,false); }
+				if(!changed){ con.commit(); return new UserUpdateResult(old,false); }
 				String sql="UPDATE dbo.Users SET name_first=?,name_last=?,email=?,Initials=?,Color=?,is_admin=?,is_attorney=?,UpdatedAt=SYSUTCDATETIME()"+(phoneColumn==null?"":","+phoneColumn+"=?")+" WHERE Id=? AND ShaleClientId=? AND RowVer=?";
 				try(PreparedStatement ps=con.prepareStatement(sql)){int i=1;ps.setString(i++,first);ps.setString(i++,last);ps.setString(i++,email);setNullableString(ps,i++,initials);setNullableString(ps,i++,color);ps.setBoolean(i++,admin);ps.setBoolean(i++,attorney);if(phoneColumn!=null)ps.setString(i++,phoneValue);ps.setInt(i++,request.userId());ps.setInt(i++,tenant);ps.setBytes(i++,request.expectedRowVer());if(ps.executeUpdate()!=1)throw new IllegalStateException("This user was changed by someone else. Reload and try again.");}
 				var md=new EnumMap<EntityActionAuditEvent.MetadataKey,Object>(EntityActionAuditEvent.MetadataKey.class);md.put(EntityActionAuditEvent.MetadataKey.TARGET_USER_ID,request.userId());md.put(EntityActionAuditEvent.MetadataKey.ADMIN_ROLE,admin);md.put(EntityActionAuditEvent.MetadataKey.ATTORNEY_ROLE,attorney);
@@ -560,7 +587,7 @@ public final class UserDao {
 		}
 	}
 
-	public boolean resetPassword(int userId, String newPassword) {
+    public boolean resetPassword(int userId, String newPassword,boolean restrictedRuntime) {
 		if (userId <= 0) throw new IllegalArgumentException("userId must be > 0");
 		validatePassword(newPassword);
 		String passwordHash = hashPassword(newPassword);
@@ -570,7 +597,19 @@ public final class UserDao {
 			UserManagementRow target = findManagementUser(con, shaleClientId, userId);
 			if (target == null) throw new IllegalArgumentException("User was not found for this tenant.");
 			if (target.removed()) throw new IllegalArgumentException("Passwords cannot be reset for removed users.");
-			try (PreparedStatement ps = con.prepareStatement("UPDATE dbo.Users SET password_hash = ?, password_alg = 'bcrypt' WHERE Id = ? AND ShaleClientId = ? AND COALESCE(IsRemoved,0)=0")) {
+			if(restrictedRuntime) {
+                try(var ps=con.prepareStatement("EXEC dbo.WriteEmployeeCredentialV1 ?,?")){
+                    ps.setInt(1,userId);
+                    ps.setString(2,passwordHash);
+                    try(var r=ps.executeQuery()){
+                        if(!r.next() || r.getInt(1)!=userId)throw new IllegalStateException("Employee unavailable.");
+                    }
+                }
+                revokeAllSessions(con,shaleClientId,userId);
+                con.commit();
+                return true;
+            }
+            try (PreparedStatement ps = con.prepareStatement("UPDATE dbo.Users SET password_hash = ?, password_alg = 'bcrypt' WHERE Id = ? AND ShaleClientId = ? AND COALESCE(IsRemoved,0)=0")) {
 				ps.setString(1, passwordHash);
 				ps.setInt(2, userId);
 				ps.setInt(3, shaleClientId);
@@ -581,6 +620,10 @@ public final class UserDao {
 		}
 	}
 
+
+	public boolean resetPassword(int userId, String newPassword) {
+        return resetPassword(userId,newPassword,false);
+    }
 
 	/** Permanently removes tenant membership without deleting the historical Users row. */
 	public boolean removeUserFromTenant(int userId, byte[] expectedRowVer) {

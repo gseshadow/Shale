@@ -760,8 +760,10 @@ public final class UserController {
 				long assignedTaskUsersStartNanos = PerfLog.start();
 				PerfLog.log("DAO", "start", "method=loadAssignedUsersForTasks page=user_view userId=" + targetUserId + " organizationId=" + tenantId);
 				java.util.Map<Long, List<TaskCardFactory.AssignedUserModel>> usersByTask = caseTaskService == null
-						? java.util.Map.of()
-						: caseTaskService.loadAssignedUsersForTasks(taskIds, tenantId).stream()
+						? userDetailService.taskAssignees().stream().collect(java.util.stream.Collectors.groupingBy(
+                            com.shale.data.dao.TaskDao.TaskAssignedTaskUserRow::taskId,
+                            java.util.stream.Collectors.mapping(r->new TaskCardFactory.AssignedUserModel(r.userId(),r.displayName(),r.color()),java.util.stream.Collectors.toList())))
+                        : caseTaskService.loadAssignedUsersForTasks(taskIds, tenantId).stream()
 								.collect(java.util.stream.Collectors.groupingBy(
 										CaseTaskService.TaskAssignedUsersByTask::taskId,
 										java.util.stream.Collectors.mapping(
@@ -843,7 +845,30 @@ public final class UserController {
         return calendarSection;
     }
 
+    private java.util.function.BiConsumer<Long,Boolean> workspaceComplete;
+    public void workspaceTasks(Consumer<Long> open,java.util.function.BiConsumer<Long,Boolean> toggle){
+        workspaceTask=open;
+        workspaceComplete=toggle;
+    }
+    public void refreshWorkspaceAccess() {
+        if(currentUser!=null && !dbExec.isShutdown()) {
+            refreshActionVisibility();
+            refreshRolesAsync();
+        }
+    }
+    public void refreshWorkspaceTasks() {
+        if(currentUser!=null && !dbExec.isShutdown()) refreshAssignedTasksAsync();
+    }
     public void disposeSchedule() {
+        userLoadSequence++;
+        rolesRefreshSequence++;
+        assignedTasksRefreshSequence++;
+        assignedCasesRefreshSequence++;
+        assignedTasksRenderSequence++;
+        assignedCasesRenderSequence++;
+        unsubscribeLiveCaseUpdates();
+        if(roleVisibilitySubscription!=null)roleVisibilitySubscription.unsubscribe();
+        setRoleRefreshActive(false);
         userCalendarRefreshSequence++;
         workspaceUser=null;
         dbExec.shutdownNow();
@@ -1838,6 +1863,10 @@ public final class UserController {
 	}
 
 	private void onToggleAssignedTaskComplete(Long taskId) {
+        if(workspaceComplete!=null){
+            findAssignedTaskById(taskId).ifPresent(t->workspaceComplete.accept(taskId,t.completedAt()==null));
+            return;
+        }
 		if (taskId == null || taskId <= 0 || caseTaskService == null || appState == null) {
 			return;
 		}
@@ -1886,6 +1915,7 @@ public final class UserController {
 	}
 
 	private void showTaskDetailPopup(Long taskId) {
+        if(workspaceTask!=null){workspaceTask.accept(taskId);return;}
 		if (taskId == null || taskId <= 0 || caseTaskService == null || appState == null) {
 			return;
 		}

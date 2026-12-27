@@ -1,5 +1,6 @@
 package com.shale.ui.controller;
 
+import com.shale.data.dao.EmployeeWorkspace;
 import com.shale.data.dao.UserDao;
 import com.shale.data.dao.UserDao.DirectoryUserRow;
 import com.shale.ui.component.ScrollableListRegion;
@@ -28,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class TeamController {
+    private EmployeeWorkspace remote;
 
 	private static final UserCardFactory.Variant TEAM_CARD_VARIANT = UserCardFactory.Variant.TEAM_ACCENTED;
 	private static final double TEAM_CARD_WIDTH = 320;
@@ -57,7 +59,12 @@ public final class TeamController {
 		return t;
 	});
 
-	public void init(AppState appState, UserDao userDao, Consumer<Integer> onOpenUser) {
+	public void initWorkspace(AppState state,EmployeeWorkspace remote,Consumer<Integer> open) {
+        this.remote=java.util.Objects.requireNonNull(remote);
+        init(state,null,open);
+    }
+    public void disposeWorkspace(){ dbExec.shutdownNow(); }
+    public void init(AppState appState, UserDao userDao, Consumer<Integer> onOpenUser) {
 		this.appState = appState;
 		this.userDao = userDao;
 		this.userCardFactory = new UserCardFactory(onOpenUser == null ? id -> {
@@ -95,7 +102,7 @@ public final class TeamController {
 		loadGeneration++;
 		final int generationAtSubmit = loadGeneration;
 
-		if (userDao == null) {
+		if (remote==null && userDao == null) {
 			loadedUsers = List.of();
 			setEmptyStateMessage("Team is unavailable right now.");
 			rerender();
@@ -114,7 +121,7 @@ public final class TeamController {
 			try {
 				long daoStartNanos = PerfLog.start();
 				PerfLog.log("DAO", "start", "method=listUsersForTenant page=team_list organizationId=" + tenantId + " generation=" + generationAtSubmit);
-				List<DirectoryUserRow> users = new ArrayList<>(userDao.listUsersForTenant(tenantId));
+				List<DirectoryUserRow> users = new ArrayList<>(remote!=null?remote.team():userDao.listUsersForTenant(tenantId));
 				PerfLog.logDone("DAO", "method=listUsersForTenant page=team_list organizationId=" + tenantId + " rows=" + users.size() + " generation=" + generationAtSubmit, daoStartNanos);
 				users.sort(Comparator.comparing((DirectoryUserRow row) -> safe(row.displayName()), String.CASE_INSENSITIVE_ORDER)
 						.thenComparingInt(DirectoryUserRow::id));
