@@ -149,6 +149,16 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### P4K Configuration and firm settings
+
+**Mandatory order for replay compatibility**
+
+1. Apply the current [P4B migration](p4b-audit.sql) even if P4B was installed previously. Run `EXEC dbo.CheckTaskReplay;` under the restricted API principal and require VerifiedContract = 1. The validator recognizes only the two reviewed TASK-capable catalog definitions. The original pre-TASK shape is only an input to the upgrade.
+2. Apply [P4K](p4k-configuration.sql). The script validates the exact incoming definition and checks the expected combined definition and replay procedure before commit. An older procedure raises 51002 and rolls the extension back. Reapply step 1 before retrying. If the earlier P4K extension was already committed with the old procedure, task writes can return 503. Reinstall the updated P4B migration on that reviewed combined schema, then rerun P4K. Both are repeatable.
+3. Require VerifiedContract = 1 again under the restricted API identity. Stop on any mismatch. Review the complete constraint and index instead of accepting a new fingerprint. Retain the compatible procedure when rolling back binaries. Never remove task receipts, audit rows or the uniqueness guard. Rehearse the [combined schema test](p4k-replay-test.ps1) and [authenticated operations](p4k-task-test.ps1) only in disposable revision-2 fixtures.
+
+Review [p4k-configuration.sql](p4k-configuration.sql) against the target schema before rollout. It extends the enabled, trusted entity allowlist with PRACTICE_AREA and grants the existing API role dictionary removal on the tenant-filtered table. Confirm the runtime principal and predicate first. Provision existing task policies for every firm using the established [task policy migration](../sql/2026-10-05_task_due_date_policy.sql). Verify under deployment-wide visibility. A missing row is an error, never a client default. Keep DirectoryReceipts, versioned classifications and organization types, confirmation mappings, UserPreferences, dictionary ownership, audit log and tenant policies in place. Verify the existing audit action constraint permits CREATED, UPDATED, REORDERED and DEACTIVATED. Rehearse [P4K acceptance](p4k.md). Roll out prerequisite SQL, API, then desktop. Roll back desktop first and drain requests before retiring the API. Retain the expanded audit check, history, receipts and saved settings. Revoke DELETE only if it was added here and no remaining caller needs it.
+
 ### P4J Employee management and firm-wide roles
 
 Keep P4C permissions, P4D DirectoryReceipts, authentication/session fencing, user and assignment row versions, tenant policies and transactional USER, FIRM_WIDE_ROLE and USER_FIRM_WIDE_ROLE audit support. Before enabling the API, review and apply [p4j-credential.sql](p4j-credential.sql) using a GO-aware operator tool. Verify same-owner chaining for the procedure and Users, execute for the restricted API role and continued denial of hash reads. Never grant password hash SELECT. Verify the deployed runtime role name first. See [verification and rollback](p4j.md). Stage API before desktop. No client SQL configuration.

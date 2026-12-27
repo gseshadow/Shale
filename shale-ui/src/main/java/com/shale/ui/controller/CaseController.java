@@ -986,6 +986,11 @@ public class CaseController {
     private final List<Button> overviewDetailActions=new ArrayList<>();
     private byte[] openedDetailsVersion;
     private boolean editingDetailField;
+    public void attachLookupManagement(com.shale.data.dao.ConfigurationWorkspace remote) {
+        practiceAreaManagementLauncher=new PracticeAreaManagementLauncher(remote.lookups(),caseDateExecutor);
+        caseStatusManagementLauncher=new CaseStatusManagementLauncher(remote.lookups(),caseDateExecutor);
+    }
+
     public void attachManagement(com.shale.data.dao.CaseManagement service,Runnable deleted) {
         management=service;
         caseDocumentService=new CaseDocumentService(service);
@@ -6061,7 +6066,7 @@ public class CaseController {
 				false, null, changeStatusButton,
                 (owner, field) -> CaseStatusSelector.showPicker(owner, field.getCandidates(), field.getSelectedUser(),
                         CaseDao.StatusRow::id, CaseDao.StatusRow::name, CaseDao.StatusRow::color),
-                () -> statusesForTenantCached(tenantId))
+                () -> api!=null && management!=null ? management.statuses() : statusesForTenantCached(tenantId))
                 .ifPresent(v -> saveStatusField(v.id()));
 	}
 
@@ -6080,7 +6085,7 @@ public class CaseController {
 				false, null, changePracticeAreaButton,
                 (owner, field) -> PracticeAreaSelector.showPicker(owner, field.getCandidates(), field.getSelectedUser(),
                         CaseDao.PracticeAreaRow::id, CaseDao.PracticeAreaRow::name, CaseDao.PracticeAreaRow::color),
-                () -> practiceAreasForTenantCached(tenantId))
+                () -> api!=null && management!=null ? management.defaults().areas() : practiceAreasForTenantCached(tenantId))
                 .ifPresent(v -> savePracticeAreaField(v.id()));
 	}
 

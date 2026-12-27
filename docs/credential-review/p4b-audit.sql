@@ -44,7 +44,10 @@ BEGIN
   THROW 51001,''Task replay index is missing or incompatible'',1;
  IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=@target
       AND name=N''CK_EntityActionAuditLog_EntityType'' AND is_disabled=0 AND is_not_trusted=0
-      AND is_not_for_replication=0 AND HASHBYTES(''SHA2_256'',definition)=0xD376B115659E508F2B74169CE3402DBE6993E2A8ACA5D7F3BC2FC948EFBB4C34)
+      AND is_not_for_replication=0 AND HASHBYTES(''SHA2_256'',definition) IN (
+          0xD376B115659E508F2B74169CE3402DBE6993E2A8ACA5D7F3BC2FC948EFBB4C34, -- P4B
+          0x21F6A71580D98BEC46B98DE6259F9C9C82C7E6C2C7A18D70CC4A412F4D4546D5  -- P4K, adds PRACTICE_AREA only
+      ))
   THROW 51002,''Review TASK audit constraint'',1;
  IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=@target AND name=N''TaskRequestDigest''
       AND system_type_id=173 AND max_length=32 AND is_nullable=1 AND is_computed=0)
