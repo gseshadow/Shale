@@ -882,7 +882,7 @@ public final class ContactViewController {
 
     private void refreshContactActions() {
         setVisibleManaged(editButton, canEditContact() && currentContact != null);
-        boolean managementAvailable = (contactDetailService == null || !contactDetailService.remote()) && appState != null && appState.isAdmin() && contactService != null
+        boolean managementAvailable = appState != null && appState.isAdmin() && contactService != null
                 && currentContact != null && currentContact.shaleClientId() > 0
                 && appState.getUserId() != null && appState.getUserId() > 0;
         ControlAvailability.apply(manageClassificationsButton, managementAvailable, e -> openClassificationManagement());

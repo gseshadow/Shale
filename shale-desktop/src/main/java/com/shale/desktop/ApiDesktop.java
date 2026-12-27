@@ -516,6 +516,7 @@ final class ApiDesktop {
                                 controller.attachParticipants(bridge);
                                 controller.attachActivity(bridge);
                                 controller.attachCalendar(bridge.calendar());
+                                controller.attachLookupManagement(bridge.configuration());
                                 controller.attachManagement(bridge.management(),()->{
                                     if(current()) { dispose(); documents.remove(key); navigate("Cases"); }
                                 });

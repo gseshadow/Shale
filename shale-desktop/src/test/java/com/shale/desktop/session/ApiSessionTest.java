@@ -71,6 +71,36 @@ class ApiSessionTest {
         assertThrows(ApiSession.Ended.class, client::poll);
     }
 
+    @Test void interruptedConfigurationSaveRetainsRequestAndRejectsChangedPayload() throws Exception {
+        client.login("pilot@example.test","synthetic");
+        var attempts=new java.util.concurrent.CopyOnWriteArrayList<String>();
+        var command=new com.shale.data.dao.ConfigurationWorkspace.Notifications(
+                Map.of("TASK_ASSIGNED_TO_ME",true),"baseline");
+        var expected=new com.shale.data.dao.ConfigurationWorkspace.Notifications(command.values(),"updated");
+        api.createContext("/api/workspace/directory/config/notifications",exchange->{
+            try(exchange){
+                Object value=expected;
+                if("POST".equals(exchange.getRequestMethod())){
+                    attempts.add(exchange.getRequestURI().getPath()+" "+new String(
+                            exchange.getRequestBody().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+                    if(attempts.size()==1)return;
+                    value=Map.of("id",7,"replayed",true);
+                }
+                byte[] response=new Gson().toJson(value).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200,response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        var configuration=new DirectoryClient(client,()->true,()->fail("unexpected logout"),0,b->{}).configuration();
+        assertThrows(IllegalStateException.class,()->configuration.save(command));
+        var changed=new com.shale.data.dao.ConfigurationWorkspace.Notifications(
+                Map.of("TASK_ASSIGNED_TO_ME",false),"baseline");
+        assertThrows(IllegalStateException.class,()->configuration.save(changed));
+        assertEquals(expected,configuration.save(command));
+        assertEquals(2,attempts.size());
+        assertEquals(attempts.get(0),attempts.get(1));
+    }
+
     @Test void lostTaskResponseResendsOnlyTheIdenticalCommand() throws Exception {
         client.login("pilot@example.test", "synthetic");
         var requests = new java.util.concurrent.CopyOnWriteArrayList<String>();

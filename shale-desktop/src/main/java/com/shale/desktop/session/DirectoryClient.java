@@ -13,11 +13,6 @@ import com.shale.core.service.*;
 import com.shale.core.service.ContactServicePort.*;
 import com.shale.core.service.OrganizationServicePort.*;
 import com.shale.data.dao.*;
-import com.shale.core.dto.*;
-import com.shale.core.service.*;
-import com.shale.core.service.CaseServicePort.*;
-import com.shale.core.service.ContactServicePort.*;
-import com.shale.core.service.OrganizationServicePort.*;
 import com.shale.core.service.TaskPolicyConfigurationServicePort.*;
 import com.shale.core.service.UserDictionaryServicePort.UserDictionaryWord;
 
@@ -691,99 +686,9 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
                 };
             }
 
-            public ContactServicePort classifications(){
-                return port(ContactServicePort.class,(method,args)->switch(method){
-                    case "listDefinitionsForAdministration" -> request("config/contacts/"+args[0],null,Contacts.class).items();
-                    case "createDefinition" -> {
-                        var q=(CreateDefinitionCommand)args[0];
-                        yield saveAndRead("config/createDefinition",q,id->{
-                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
-                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
-                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "updateDefinition" -> {
-                        var q=(UpdateDefinitionCommand)args[0];
-                        yield saveAndRead("config/updateDefinition",q,id->{
-                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
-                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
-                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "setDefinitionActive" -> {
-                        var q=(DefinitionLifecycleCommand)args[0];
-                        yield saveAndRead("config/setDefinitionActive",q,id->{
-                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
-                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
-                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "removeDefinition" -> {
-                        var q=(DefinitionLifecycleCommand)args[0];
-                        yield saveAndRead("config/removeDefinition",q,id->{
-                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
-                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
-                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "restoreDefinition" -> {
-                        var q=(DefinitionLifecycleCommand)args[0];
-                        yield saveAndRead("config/restoreDefinition",q,id->{
-                            var r=request("config/contacts/"+q.category(),null,Contacts.class).items()
-                                    .stream().filter(x->x.id()==id).findFirst().orElseThrow();
-                            return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    default -> throw new UnsupportedOperationException(method);
-                });
-            }
+            public ContactServicePort classifications(){ return DirectoryClient.this.contacts(); }
 
-            public OrganizationServicePort types(){
-                return port(OrganizationServicePort.class,(method,args)->switch(method){
-                    case "listOrganizationTypesForAdministration" -> request("config/organizations",null,Organizations.class).items();
-                    case "createOrganizationType" -> {
-                        var q=(CreateOrganizationTypeCommand)args[0];
-                        yield saveAndRead("config/createOrganizationType",q,id->{
-                            var r=request("config/organizations",null,Organizations.class).items()
-                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
-                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "updateOrganizationType" -> {
-                        var q=(UpdateOrganizationTypeCommand)args[0];
-                        yield saveAndRead("config/updateOrganizationType",q,id->{
-                            var r=request("config/organizations",null,Organizations.class).items()
-                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
-                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "setOrganizationTypeActive" -> {
-                        var q=(OrganizationTypeLifecycleCommand)args[0];
-                        yield saveAndRead("config/setOrganizationTypeActive",q,id->{
-                            var r=request("config/organizations",null,Organizations.class).items()
-                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
-                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "removeOrganizationType" -> {
-                        var q=(OrganizationTypeLifecycleCommand)args[0];
-                        yield saveAndRead("config/removeOrganizationType",q,id->{
-                            var r=request("config/organizations",null,Organizations.class).items()
-                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
-                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    case "restoreOrganizationType" -> {
-                        var q=(OrganizationTypeLifecycleCommand)args[0];
-                        yield saveAndRead("config/restoreOrganizationType",q,id->{
-                            var r=request("config/organizations",null,Organizations.class).items()
-                                    .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
-                            return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
-                        });
-                    }
-                    default -> throw new UnsupportedOperationException(method);
-                });
-            }
+            public OrganizationServicePort types(){ return DirectoryClient.this.organizations(); }
 
             private volatile StatusesPage statuses;
             private volatile AreasPage areas;
@@ -884,7 +789,53 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
             case "getClassificationProfile" -> Optional.of(person.profile());
             case "createContactProfile" -> changed("contacts/create",args[0]);
             case "updateContactProfile" -> changed("contacts/edit",args[0]);
-            default -> throw new UnsupportedOperationException("Classification administration is unavailable.");
+            case "listDefinitionsForAdministration" -> request("config/contacts/"+args[0],null,ConfigurationWorkspace.Contacts.class).items();
+            case "createDefinition" -> {
+                var q=(CreateDefinitionCommand)args[0];
+                yield saveAndRead("config/createDefinition",q,id->{
+                    options=null;
+                    var r=request("config/contacts/"+q.category(),null,ConfigurationWorkspace.Contacts.class).items()
+                            .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                    return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "updateDefinition" -> {
+                var q=(UpdateDefinitionCommand)args[0];
+                yield saveAndRead("config/updateDefinition",q,id->{
+                    options=null;
+                    var r=request("config/contacts/"+q.category(),null,ConfigurationWorkspace.Contacts.class).items()
+                            .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                    return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "setDefinitionActive" -> {
+                var q=(DefinitionLifecycleCommand)args[0];
+                yield saveAndRead("config/setDefinitionActive",q,id->{
+                    options=null;
+                    var r=request("config/contacts/"+q.category(),null,ConfigurationWorkspace.Contacts.class).items()
+                            .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                    return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "removeDefinition" -> {
+                var q=(DefinitionLifecycleCommand)args[0];
+                yield saveAndRead("config/removeDefinition",q,id->{
+                    options=null;
+                    var r=request("config/contacts/"+q.category(),null,ConfigurationWorkspace.Contacts.class).items()
+                            .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                    return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "restoreDefinition" -> {
+                var q=(DefinitionLifecycleCommand)args[0];
+                yield saveAndRead("config/restoreDefinition",q,id->{
+                    options=null;
+                    var r=request("config/contacts/"+q.category(),null,ConfigurationWorkspace.Contacts.class).items()
+                            .stream().filter(x->x.id()==id).findFirst().orElseThrow();
+                    return new DefinitionMutationResult(r.category(),r.id(),r.systemKey(),r.color(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            default -> throw new UnsupportedOperationException(method);
         });
     }
 
@@ -973,7 +924,48 @@ public final class DirectoryClient implements CaseActivity.Remote, ParticipantVi
                 confirmed("organizations/save",id);
                 yield new OrganizationAggregateResult(id,firm.version(),firm.types(),q.fields(),firm.methods());
             }
-            default -> throw new UnsupportedOperationException("Organization type administration is unavailable.");
+            case "listOrganizationTypesForAdministration" -> request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items();
+            case "createOrganizationType" -> {
+                var q=(CreateOrganizationTypeCommand)args[0];
+                yield saveAndRead("config/createOrganizationType",q,id->{
+                    var r=request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items()
+                            .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                    return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "updateOrganizationType" -> {
+                var q=(UpdateOrganizationTypeCommand)args[0];
+                yield saveAndRead("config/updateOrganizationType",q,id->{
+                    var r=request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items()
+                            .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                    return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "setOrganizationTypeActive" -> {
+                var q=(OrganizationTypeLifecycleCommand)args[0];
+                yield saveAndRead("config/setOrganizationTypeActive",q,id->{
+                    var r=request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items()
+                            .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                    return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "removeOrganizationType" -> {
+                var q=(OrganizationTypeLifecycleCommand)args[0];
+                yield saveAndRead("config/removeOrganizationType",q,id->{
+                    var r=request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items()
+                            .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                    return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            case "restoreOrganizationType" -> {
+                var q=(OrganizationTypeLifecycleCommand)args[0];
+                yield saveAndRead("config/restoreOrganizationType",q,id->{
+                    var r=request("config/organizations",null,ConfigurationWorkspace.Organizations.class).items()
+                            .stream().filter(x->x.organizationTypeId()==id).findFirst().orElseThrow();
+                    return new OrganizationTypeMutationResult(r.organizationTypeId(),r.systemKey(),r.active(),r.deleted(),r.rowVer());
+                });
+            }
+            default -> throw new UnsupportedOperationException(method);
         });
     }
 

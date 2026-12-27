@@ -710,7 +710,7 @@ public final class OrganizationController {
 		boolean activeOrganization = currentOrganization != null && !currentOrganization.isDeleted();
 		boolean showDelete = isAdminUser() && activeOrganization;
 		setVisibleManaged(deleteOrganizationButton, showDelete);
-		boolean managementAvailable=apiRelated==null&&showDelete&&organizationService!=null&&currentTenantId()!=null
+		boolean managementAvailable=showDelete&&organizationService!=null&&currentTenantId()!=null
 				&&currentTenantId()>0&&appState.getUserId()!=null&&appState.getUserId()>0;
 		ControlAvailability.apply(manageOrganizationTypesButton,managementAvailable,e->onManageOrganizationTypes());
 	}
