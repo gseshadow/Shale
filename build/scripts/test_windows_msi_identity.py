@@ -68,6 +68,15 @@ class IdentityMutationTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
+    def test_no_recursive_uninstall(self):
+        root = ET.fromstring('<Component><RemoveFolderEx On="uninstall" Property="RM_RF123"/><RemoveFolder/></Component>')
+        with self.assertRaises(ValueError):
+            m.protect_unowned_files(root, False)
+        m.protect_unowned_files(root, True)
+        self.assertEqual(["RemoveFolder"], [n.tag for n in root])
+        with self.assertRaises(ValueError):
+            m.protect_unowned_files(ET.fromstring('<Component><RemoveFile Name="*.*"/></Component>'), False)
+
     def test_generated_program_menu_directory_and_target_resolve(self):
         path = self.file(fixture(menu_id="dir-random-one", file_id="file-random-one"))
         m.inspect(path)
