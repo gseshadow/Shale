@@ -1,6 +1,6 @@
 # macOS 1.1.140 workstation prerequisite and acceptance
 
-Base 402545ce. Review builds only. Hold employee distribution pending interactive acceptance and Apple trust checks.
+Base 402545ce. Review builds only. Hold employee distribution pending Apple trust checks.
 
 ## Workstation identity
 
@@ -39,7 +39,7 @@ Sign nested code inside out, then the app with hardened runtime and secure times
 
 - Mac Intel 12.7.6, Liberica 21.0.10+10. The release build passed version preflight, produced app and ZIP and generated matching metadata. P0 cleared the app, ZIP, metadata and a separately mounted review DMG. The wrapper's final log tail failed because Maven clean removed the root target log. Rechecked metadata separately.
 - 52 focused Java tests passed on both Mac and Windows. The unreadable protected-store test now asserts the existing platform distinction. A locked Mac Keychain preserves the entry, Windows clears unreadable state, and neither sends HTTP. These are synthetic store tests.
-- Three native installer script tests passed using a temporary root and simulated installer UID. Expanded PKG contained the matching executable script. Actual privileged Installer execution remains pending.
+- Three native installer script tests passed using a temporary root and simulated installer UID. Expanded PKG contained the matching executable script. See the subsequent system verification below.
 - Windows ran all 20 P0 tests successfully. On the Mac with PyYAML 6.0.2, 16 passed, two skipped and two errored (no Windows WiX candle, Python 3.8 missing tomllib). Use Python 3.11+ with PyYAML and the Windows WiX runner for full coverage.
 
 ## System installer preflight
@@ -55,5 +55,14 @@ The owner subsequently authorized the existing development console account and a
 - Used the SHA-256 matched Mac 1.1.139 release archive and its original updater classes in a private copy. Executed extraction, backup and bundle replacement without manifest access. Compared the active bundle against the reviewed app and validated the ad hoc signature. No SQL Server JDBC, HikariCP or shale-data JAR remained active. An internal synthetic marker moved to the backup along with the three legacy libraries. External preference and support markers survived. Removed the lab backups. Do not rely on the ZIP updater for credential retirement.
 - The GUI restored through the native Keychain in a separate process, renewed twice with a four-minute test bearer, recovered from an actual tunnel interruption, and returned to Login after explicit logout. The synthetic account was absent afterward (security find-generic-password status 44). No interactive approval was required. The network interruption was shorter than token expiry.
 - A clean DMG copy started with the same private workstation state. Used Settings to change Light to Dark on the synthetic account and verified the appearance.theme value in ShaleDev. Repeated the actual legacy updater replacement and launched the resulting client. My Shale opened in Dark. Application Support and Preferences markers and the original private UUID were unchanged. The preference was seeded through 1.1.140 Settings, not a live 1.1.139 login.
-- All tested JavaFX runs reported zero disallowed socket attempts and SQL Server driver absence. No native launcher or packet capture claim. The unchanged host lacked a system identity, so privileged package installation and the actual /Library ACL path still need disposable-system testing. Apple signing, notarization and Gatekeeper remain open. No production manifest handoff, automatic relaunch or live legacy authentication was attempted.
+- All tested JavaFX runs reported zero disallowed socket attempts and SQL Server driver absence. No native launcher or packet capture claim. This initial run used a private identity before system provisioning. Apple signing, notarization and Gatekeeper remain open. No production manifest handoff, automatic relaunch or live legacy authentication was attempted.
 - After logout, a fresh process remained on Login without a credential. The Keychain lookup again returned item not found. Removed the test-only theme row to restore the synthetic fixture, stopped the API and tunnel, and unloaded the five temporary GUI jobs.
+
+## System provisioning and startup verified on the dedicated Mac
+
+The operator ran the hash-checked prerequisite twice and reported PASS on the between-installation file comparison. The Mac installer log independently confirmed two postinstall executions and two Installed events for ShaleIdentity-1.1.140. The no-payload package had no pkgutil receipt on this host. Use the installer log and actual file validation for detection.
+
+- The previously absent /Library/Application Support/Shale directory was root:admin 0755. Its regular machine-id file was root:admin 0644, canonical UUID v4 plus LF (37 bytes). Neither was a symbolic link. The non-elevated console process had read access and no write access. No writable lock was needed.
+- Two fresh JVMs ran the clean DMG copy's embedded runtime, release JARs and JavaFX MainApp through the loopback-only acceptance harness. Both resolved the real platform default with no identity injection. Each in-memory ID matched the system file. Its SHA-256 stayed unchanged across both launches. No UUID or digest was recorded.
+- Both synthetic logins reached My Shale (6.517 s and 2.576 s), navigated to Cases and back, and returned to Login on logout. ShaleDev recorded two application instances, one distinct machine ID and two ended instances. Both harnesses counted zero disallowed connections. The short runs did not test a timed heartbeat.
+- Unloaded both GUI jobs and stopped the tunnel and isolated API. The test Keychain account remained absent. The installed system identity remains in place. This verifies the development Mac, not a signed Finder launch or Gatekeeper acceptance.
