@@ -26,5 +26,5 @@ BEGIN
  ) THROW 51414,''Directory tracking is incomplete.'',1;
  SELECT @v;
 END');
-GRANT EXECUTE ON dbo.DirectoryCommitVersion TO shale_runtime_role;
+GRANT EXECUTE ON dbo.DirectoryCommitVersion TO ShaleApiRuntime140;
 COMMIT;

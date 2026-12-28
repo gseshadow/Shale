@@ -24,7 +24,7 @@ END;
 IF NOT EXISTS(SELECT 1 FROM sys.security_predicates p JOIN sys.security_policies s ON p.object_id=s.object_id
     WHERE target_object_id=OBJECT_ID(N'dbo.UserDictionaryWords') AND predicate_type_desc='FILTER' AND s.is_enabled=1)
     THROW 51000,'Verify dictionary isolation first.',1;
-GRANT DELETE ON dbo.UserDictionaryWords TO shale_runtime_role;
+GRANT DELETE ON dbo.UserDictionaryWords TO ShaleApiRuntime140;
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
     WHERE parent_object_id=OBJECT_ID(N'dbo.EntityActionAuditLog')
       AND name=N'CK_EntityActionAuditLog_EntityType'

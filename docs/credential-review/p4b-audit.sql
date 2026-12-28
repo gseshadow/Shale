@@ -70,7 +70,7 @@ BEGIN
  SELECT ISNULL(@task,0) AS PriorTask;
 END';
  EXEC dbo.CheckTaskReplay;
- GRANT EXECUTE ON OBJECT::dbo.CheckTaskReplay TO shale_runtime_role;
+ GRANT EXECUTE ON OBJECT::dbo.CheckTaskReplay TO ShaleApiRuntime140;
  COMMIT;
 END TRY
 BEGIN CATCH

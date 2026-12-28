@@ -25,6 +25,8 @@ try {
     $upgrade=Get-Content -LiteralPath "$PSScriptRoot/p4b-audit.sql" -Raw
     $extend=Get-Content -LiteralPath "$PSScriptRoot/p4k-configuration.sql" -Raw
     Invoke-ContractBatch 'BEGIN TRANSACTION;'
+    Invoke-ContractBatch "IF DATABASE_PRINCIPAL_ID('ShaleApiRuntime140') IS NULL CREATE ROLE ShaleApiRuntime140 AUTHORIZATION dbo;"
+    Invoke-ContractBatch "CREATE USER ReplayFixture140 WITHOUT LOGIN; ALTER ROLE ShaleApiRuntime140 ADD MEMBER ReplayFixture140;"
     foreach($batch in @($upgrade,$extend,$extend,$upgrade)){
         Invoke-ContractBatch $batch
         Invoke-ContractBatch 'IF @@TRANCOUNT<>1 THROW 51112,''Transaction lost'',1; EXEC dbo.CheckTaskReplay;'
@@ -34,7 +36,7 @@ IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_
  AND name='CK_EntityActionAuditLog_EntityType'
  AND HASHBYTES('SHA2_256',definition)=0x21F6A71580D98BEC46B98DE6259F9C9C82C7E6C2C7A18D70CC4A412F4D4546D5)
  THROW 51113,'Expected combined constraint',1;
-EXECUTE AS USER='shale_runtime';
+EXECUTE AS USER='ReplayFixture140';
 EXEC dbo.CheckTaskReplay;
 REVERT;
 -- A trusted superset with both legitimate tokens must still fail.
