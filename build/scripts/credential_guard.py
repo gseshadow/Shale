@@ -168,7 +168,8 @@ def inspect_xml(text, plist=False):
 
     def doctype(name, system, public, internal):
         require(plist and name == "plist" and not internal and
-                system == "http://www.apple.com/DTDs/PropertyList-1.0.dtd" and
+                system in ("http://www.apple.com/DTDs/PropertyList-1.0.dtd",
+                           "https://www.apple.com/DTDs/PropertyList-1.0.dtd") and
                 public == "-//Apple//DTD PLIST 1.0//EN")
 
     def declaration(version, encoding, standalone):
@@ -436,7 +437,18 @@ class Guard:
         if name in ("pom.xml", "effective_tld_names.dat", "message.properties", "sqlservercertificateutils.class"):
             if hashlib.sha256(data).hexdigest() in REVIEWED:
                 return
-        if name.endswith(ARCHIVES) or data.startswith((b"PK\x03\x04", b"PK\x05\x06")) or zipfile.is_zipfile(io.BytesIO(data)):
+        # Liberica 21.0.10+10 macOS x64 jpackage ad hoc image. The launcher
+        # implements ZIP parsing and embeds EOCD magic. Still inspect as binary.
+        # Rebuilt byte-for-byte from Apple-anchored Team 8LBATW8FZA.
+        # Only disambiguate zipfile's EOCD heuristic at these bundle paths.
+        reviewed_jli = name == "libjli.dylib" and (
+            (path.endswith("shale.app/contents/runtime/contents/home/lib/libjli.dylib")
+             and len(data) == 97152 and hashlib.sha256(data).hexdigest() ==
+             "703199d17bc332bfd42ce55f178675e751bbe9be7450c8eb5960a4ab6f96a5a6")
+            or (path.endswith("shale.app/contents/runtime/contents/macos/libjli.dylib")
+                and len(data) == 97184 and hashlib.sha256(data).hexdigest() ==
+                "7e6f81efb12414c367cce3b82287418a65ee4e5611362980a485d8198a0ad8c2"))
+        if name.endswith(ARCHIVES) or data.startswith((b"PK\x03\x04", b"PK\x05\x06")) or (not reviewed_jli and zipfile.is_zipfile(io.BytesIO(data))):
             require(depth < 7, "depth")
             self.archive(data, depth + 1, name)
         elif name.endswith(CONFIG + (".properties.example",)):

@@ -35,6 +35,25 @@ def payload(*entries):
 
 
 class CredentialTest(unittest.TestCase):
+    def test_mac_launcher_false_zip_is_not_a_filename_exemption(self):
+        for folder, size in (("Home/lib", 97152), ("MacOS", 97184)):
+            path = "Shale.app/Contents/runtime/Contents/" + folder + "/libjli.dylib"
+            for prefix in (b"", b"password=synthetic-test-only\n"):
+                data = prefix.ljust(size - 22, b"X") + b"PK\x05\x06" + bytes(18)
+                self.assertTrue(zipfile.is_zipfile(io.BytesIO(data)))
+                with self.assertRaises(gate.Block):
+                    gate.Guard().content(path, data)
+
+    def test_jpackage_https_plist(self):
+        import plistlib
+        clean = plistlib.dumps({"theme": "dark"}).replace(b"http:", b"https:")
+        gate.inspect_config("info.plist", clean)
+        for bad in (clean.replace(b"theme", b"password"),
+                    clean.replace(b"www.apple.com", b"invalid.test"),
+                    clean.replace(b'.dtd">', b'.dtd" [<!ENTITY x "test">]>')):
+            with self.assertRaises(gate.Block):
+                gate.inspect_config("info.plist", bad)
+
     def test_database_dependencies(self):
         for entry, body in (
             ("lib/shale-data-1.jar", archive(("x", b""))),

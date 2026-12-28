@@ -1,0 +1,33 @@
+#!/bin/sh
+# Run by Installer only on the current startup volume. No app, user or keychain access.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export LC_ALL=C
+umask 022
+[ "$(id -u)" = 0 ] && [ "$3" = / ] || exit 1
+cd '/Library/Application Support'
+[ "$(pwd -P)" = '/Library/Application Support' ] || exit 1
+if [ ! -e Shale ]; then mkdir -m 755 Shale; fi
+[ ! -L Shale ] && [ -d Shale ] || exit 1
+cd Shale
+[ "$(pwd -P)" = '/Library/Application Support/Shale' ] || exit 1
+# Never replace or chmod a legacy identity. Reject links, non-files and malformed IDs.
+[ ! -L machine-id ] || exit 1
+if [ -e machine-id ]; then
+    [ -f machine-id ] && [ "$(stat -f %z machine-id)" -le 38 ] || exit 1
+    value=$(head -c 36 machine-id)
+    printf '%s\n' "$value" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' || exit 1
+    for ending in '' '\n' '\r\n'; do
+        if printf '%s%b' "$value" "$ending" | cmp -s - machine-id; then exit 0; fi
+    done
+    exit 1
+fi
+# Never write into a user-owned or group/world-writable pre-existing directory.
+[ "$(stat -f '%u:%Lp' .)" = 0:755 ] || exit 1
+tmp=$(mktemp ./machine-id.XXXXXXXX)
+trap 'rm -f "$tmp"' EXIT
+uuidgen | tr 'A-F' 'a-f' > "$tmp"
+[ "$(wc -c < "$tmp")" -eq 37 ] || exit 1
+chmod 644 "$tmp"
+# Same-volume atomic publication without overwriting a competing installer.
+ln "$tmp" machine-id
