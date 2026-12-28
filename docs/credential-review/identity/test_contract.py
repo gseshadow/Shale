@@ -44,6 +44,17 @@ class IdentityContract(unittest.TestCase):
         self.assertIn("Legacy only - never assign to DB-F", scripts[2])
         self.assertIn("@dependencyOnly bit=0", scripts[2])
 
+    def test_case_date_presentation_reads_are_runtime_140_only(self):
+        # Both resolution branches reference these tables, even for a card
+        # with no overview override. Keep legacy and mutation rights unchanged.
+        for script in ("03-Provision.sql", "04-Verify.sql", "09-Reconcile.sql"):
+            rules = re.findall(r"\((\d+),'([A-Z]+)','([^']+)'\)", read(HERE / script))
+            for table in ("CaseOverviewConfigurations", "CaseOverviewDateSelections"):
+                with self.subTest(script=script, table=table):
+                    rights = [(stage, ops) for stage, ops, objects in rules
+                              if table.lower() in objects.lower().split()]
+                    self.assertEqual(rights, [("140", "S")])
+
     def test_pinned_authentication_batches(self):
         hashes = source_hashes()
         self.assertEqual(len(set(hashes)), 2)

@@ -59,6 +59,7 @@ INSERT @rules VALUES
 (139,'SIU','Cases CaseUsers CaseUpdates CaseContacts Tasks TaskAssignments TaskUpdates Contacts ContactAddresses ContactContactTypes ContactCredentials ContactEmailAddresses ContactPhoneNumbers ContactSpecialties Organizations OrganizationAddresses OrganizationEmailAddresses OrganizationOrganizationTypes OrganizationPhoneNumbers OrganizationWebsites'),
 (139,'D','TaskAssignments DesktopRememberCredentials'),
 (139,'I','SessionSecurityAuditLog AdministrativeReadAuditLog EntityActionAuditLog auditLog'),
+(140,'S','CaseOverviewConfigurations CaseOverviewDateSelections'),
 (140,'S','ParticipantRelease CasePrimaryResponsibilities CaseTeamRoleRows ActiveCaseUsers ActiveCaseParties EffectiveCasePartyRoles CaseDateSemanticRoles FormFieldPolicyKeys SavedValueConfirmationRequirements PartySides'),
 (140,'SI','DirectoryReceipts TaskTimelineEvents CaseTimelineEvents SavedValueConfirmations FirmRolePermissions'),
 (140,'I','CasePartyHistory'),
