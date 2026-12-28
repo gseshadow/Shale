@@ -254,6 +254,14 @@ class CredentialTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32" and shutil.which("candle") and shutil.which("light"),
                          "Windows and WiX 3 required")
+    def test_jaas_binary_is_content_bound(self):
+        fake = bytearray(28328)
+        fake[:2] = b"MZ"
+        fake[10626:10636] = b"token = %s"
+        for data in (bytes(fake), bytes(fake) + b"password=" + MARK):
+            with self.assertRaises(gate.Block):
+                gate.Guard().content("jaas.dll", data)
+
     def test_native_msi(self):
         source = self.root/"app.wxs"
         source.write_text("""<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
