@@ -31,6 +31,15 @@ internal static class Setup {
     static readonly HashSet<string> Current = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     static string phase;
     static Label label;
+    static bool heldForReview;
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileDetails {
+        public uint attributes, creationLow, creationHigh, accessLow, accessHigh, writeLow,
+            writeHigh, serial, lengthHigh, lengthLow, links, indexHigh, indexLow;
+    }
+    [DllImport("kernel32.dll")]
+    static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+                                                 out FileDetails details);
     static void Status(string s) { phase = s; label.Invoke((Action)delegate {label.Text = s;}); }
     static void Require(bool ok) { if (!ok) throw new InvalidDataException(); }
 
@@ -74,7 +83,11 @@ internal static class Setup {
         using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(src)).Replace("-", "");
     }
     static string Hash(string path) {
-        using (var f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read)) return Digest(f);
+        using (var f = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+            FileDetails info;
+            Require(GetFileInformationByHandle(f.SafeFileHandle, out info) && info.links == 1);
+            return Digest(f);
+        }
     }
     static void Index(string key, HashSet<string> dest) {
         using (var r = new StreamReader(Resource(key))) {
@@ -82,6 +95,26 @@ internal static class Setup {
             while ((line = r.ReadLine()) != null) dest.Add(line);
         }
         Require(dest.Count > 100);
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    struct StreamDetails {
+        public long length;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=296)] public string name;
+    }
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr FindFirstStreamW(string path, int level, out StreamDetails result, int flags);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool FindNextStreamW(IntPtr handle, out StreamDetails result);
+    [DllImport("kernel32.dll")]
+    static extern bool FindClose(IntPtr handle);
+    static void OnlyDefaultStream(string file) {
+        StreamDetails stream;
+        var handle=FindFirstStreamW(file,0,out stream,0);
+        Require(handle!=new IntPtr(-1));
+        try {
+            Require(stream.name=="::$DATA");
+            Require(!FindNextStreamW(handle,out stream) && Marshal.GetLastWin32Error()==38);
+        } finally { FindClose(handle); }
     }
     static void Plain(string path, bool dir) {
         var a = File.GetAttributes(path);
@@ -137,6 +170,7 @@ internal static class Setup {
                 foreach (string file in Walk(name)) yield return file;
             } else {
                 Plain(name,false);
+                OnlyDefaultStream(name);
                 yield return name;
             }
         }
@@ -209,7 +243,12 @@ internal static class Setup {
                 Parents(Path.GetDirectoryName(dest));
                 if (!File.Exists(dest)) {
                     string temp = Path.Combine(Pending,Guid.NewGuid().ToString("N"));
-                    File.Copy(file,temp,false);
+                    // Copy the verified default stream only. Never propagate hidden alternate streams.
+                    using (var src=File.OpenRead(file))
+                    using (var dst=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                        src.CopyTo(dst);
+                        dst.Flush(true);
+                    }
                     Require(Hash(temp) == sha);
                     File.Move(temp,dest);
                 }
@@ -243,6 +282,7 @@ internal static class Setup {
         bool legacy=Installed139();
         bool resume=Directory.Exists(Pending);
         if (!legacy && !resume && Complete()) return;
+        // An unregistered app tree cannot be assumed to belong to this installation.
         Require(legacy || resume || !Directory.Exists(Root));
         PrivateDirectory(Pending);
         string done=Path.Combine(Pending,"installed");
@@ -251,11 +291,14 @@ internal static class Setup {
             if (legacy || !Complete()) {
                 if (legacy) Require(Directory.Exists(Root) || Directory.Exists(Path.Combine(Pending,"active")));
                 if (!legacy && Directory.Exists(Root)) throw new InvalidDataException();
-                Stage(Root,"active");
                 if (Directory.Exists(backup)) {
+                    // Never claim an unrelated sibling just because its name ends in -backup.
                     Plain(backup,true);
-                    Require(File.Exists(Path.Combine(backup,"Shale.exe")) && Directory.Exists(Path.Combine(backup,"app")));
+                    var launcher = Path.Combine(backup,"Shale.exe");
+                    Plain(launcher,false);
+                    Require((legacy || resume) && Known.Contains(Hash(launcher)+" Shale.exe"));
                 }
+                Stage(Root,"active");
                 Stage(backup,"backup");
                 Require(!Directory.Exists(Root) && Installed139()==legacy);
                 Status("Installing Shale 1.1.140. Please wait…");
@@ -270,8 +313,7 @@ internal static class Setup {
         Require(!Installed139() && Complete());
         int held=Restore("active",Root)+Restore("backup",backup);
         Directory.Move(Pending, Path.Combine(Vault,"completed-"+Guid.NewGuid().ToString("N")));
-        if (held>0) MessageBox.Show("Shale is installed. Additional files were kept for review in " + Vault,
-                                      "Shale Setup",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        heldForReview = held > 0;
     }
     static void Run() {
         Status("Checking the installer and Windows account…");
@@ -284,12 +326,19 @@ internal static class Setup {
             Index("current",Current);
             Index("legacy",Known);
             Known.UnionWith(Current);
-            string path=Path.Combine(Vault,Guid.NewGuid().ToString("N")+".msi");
+            string path=Path.Combine(Vault,"Shale-"+Payload.Hash+".msi");
+            if (File.Exists(path)) {
+                Plain(path,false);
+                Require(Hash(path)==Payload.Hash);
+                File.Delete(path);
+            }
             try {
+                string temp=Path.Combine(Vault,Guid.NewGuid().ToString("N")+".partial");
                 using (var src=Resource("package"))
-                using (var dst=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                using (var dst=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     src.CopyTo(dst); dst.Flush(true);
                 }
+                File.Move(temp,path);
                 using (var check=File.OpenRead(path)) {
                     Require(Digest(check)==Payload.Hash);
                     Trusted(path);
@@ -309,7 +358,9 @@ internal static class Setup {
             window.Shown += async delegate {
             try {
                 await System.Threading.Tasks.Task.Run((Action)Run);
-                MessageBox.Show(window,"Shale 1.1.140 is ready. Open Shale from the Start menu.","Shale Setup");
+                string message = "Shale 1.1.140 is ready. Open Shale from the Start menu.";
+                if (heldForReview) message += "\n\nAdditional files were kept for review in " + Vault;
+                MessageBox.Show(window,message,"Shale Setup");
                 exit=0;
             } catch (Exception) {
                 MessageBox.Show(window,"Setup stopped during this step:\n"+phase+
@@ -323,4 +374,3 @@ internal static class Setup {
         }
     }
 }
-

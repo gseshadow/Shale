@@ -69,4 +69,3 @@ def main(msi, update, out, legacy=False):
 
 if __name__ == "__main__":
     main(*map(Path, sys.argv[1:4]), legacy=sys.argv[4:] == ["legacy"])
-
