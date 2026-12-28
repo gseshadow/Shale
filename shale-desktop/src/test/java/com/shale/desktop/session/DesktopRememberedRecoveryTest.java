@@ -55,7 +55,11 @@ class DesktopRememberedRecoveryTest {
         try (var fixture = new Fixture()) {
             fixture.store.readFailure = true;
             assertThrows(IllegalStateException.class, fixture.lifecycle::restore);
-            assertNull(fixture.store.value, "unreadable protected state must be removed");
+            if (com.shale.core.platform.AppPaths.isMac()) {
+                assertEquals(fixture.accepted, fixture.store.value, "a locked Keychain must preserve the saved login");
+            } else {
+                assertNull(fixture.store.value, "unreadable protected state must be removed");
+            }
             assertEquals(0, fixture.requests.get());
             assertTrue(fixture.lifecycle.session().current().isEmpty());
         }

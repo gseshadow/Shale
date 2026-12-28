@@ -16,7 +16,9 @@ public final class MachineIdentityProvider {
 
 	public static MachineIdentityProvider platformDefault() {
 		Path identityFile = AppPaths.machineDataDir("Shale").resolve("machine-id");
-		return new MachineIdentityProvider(new FileMachineIdentityStore(identityFile), UUID::randomUUID);
+		MachineIdentityStore storage = AppPaths.isMac() ? FileMachineIdentityStore.macStore(identityFile)
+				: new FileMachineIdentityStore(identityFile);
+		return new MachineIdentityProvider(storage, UUID::randomUUID);
 	}
 
 	MachineIdentityProvider(MachineIdentityStore store, Supplier<UUID> generator) {

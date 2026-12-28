@@ -110,6 +110,22 @@ final class FileMachineIdentityStore implements MachineIdentityStore {
 				: StoredMachineIdentity.State.CREATED);
 	}
 
+	// The installer owns the shared directory on clean Macs. Existing IDs are
+	// immutable across app upgrades and do not require a writable lock file.
+	static MachineIdentityStore macStore(Path path) {
+		return generator -> {
+			if (Files.isSymbolicLink(path.getParent())) throw new IOException("Linked identity directory");
+			try (var input = Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+				String text = new String(input.readNBytes(39), StandardCharsets.US_ASCII);
+				return new StoredMachineIdentity(parse(text), StoredMachineIdentity.State.EXISTING);
+			} catch (java.nio.file.NoSuchFileException | IllegalArgumentException absentOrMalformed) {
+				// Preserve the existing serialized initialization and corruption recovery
+				// on writable legacy installations. No user-scoped ID on access failure.
+				return new FileMachineIdentityStore(path).getOrCreate(generator);
+			}
+		};
+	}
+
 	private static UUID parse(String content) {
 		String value = content.endsWith("\r\n") ? content.substring(0, content.length() - 2)
 				: content.endsWith("\n") ? content.substring(0, content.length() - 1) : content;
