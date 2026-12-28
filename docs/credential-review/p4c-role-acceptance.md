@@ -8,12 +8,7 @@
 
 1. Review the [consolidated register](p4c.md) and the role foundation first. Confirm all-tenant visibility, enabled tenant policies and ADMIN and ATTORNEY definitions in every firm. Before migration run just the ActiveEmployeesWithoutQualifyingRole SELECT from [verification](p4c-permissions-verify.sql). Review the aggregate with each firm under its own scope. Six synthetic employees lacked a qualifying role in the initial lab. No roles were assigned by the migration.
 2. In an authorized maintenance window, stop conflicting role administration and review a backup. Run [migration](p4c-permissions.sql) as the authorized all-tenant operator. The transaction takes an application lock, creates a composite foreign key, row version, tenant filter and insert/update blocks and marks the initial seed. Initial creation seeded six grants across two fixture firms. A missing grant thereafter means off. Treat any schema or marker error as a stop.
-3. Review these additional rights for the restricted API role, applied only on the lab copy. Retain existing scoped user, assignment and definition reads and audit append rights. Verify case and confirmation dependencies separately. No grant to a desktop principal is needed.
-
-```sql
-GRANT SELECT, INSERT ON dbo.FirmRolePermissions TO shale_runtime_role;
-GRANT UPDATE ON dbo.FirmRolePermissions(Enabled) TO shale_runtime_role;
-```
+3. Follow the [identity runbook](identity/README.md) for stage 140. Provisioning grants the dedicated API runtime SELECT and INSERT on FirmRolePermissions and column-only UPDATE on Enabled. Never apply earlier shared-role grants.
 
 4. Run full verification under review access. Compare the no-role and no-effective-access aggregates. Check the three enabled predicates and compare seeded counts to active non-admin definitions on first creation. Run the final HAS_PERMS query as runtime and expect three ones. Rehearse a disable, rerun and verify no restored grant in isolation. Validate denial and audit rollback before enabling clients. Review older direct-write clients separately since the server cannot govern writes made outside the API.
 5. On failure stop affected writes. Roll back the application only to a compatible build enforcing the same authorization. Retain the mapping, seed marker, receipts and audit history. Restore intended choices through audited admin changes. Dropping and recreating the mapping would restore revoked permissions.

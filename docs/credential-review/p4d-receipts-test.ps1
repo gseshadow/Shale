@@ -15,9 +15,9 @@ $cases=@(
  @(51402,'ALTER TABLE dbo.DirectoryReceipts NOCHECK CONSTRAINT FK_DirectoryActor'),
  @(51403,'ALTER SECURITY POLICY sec.DirectoryReceiptsPolicy WITH (STATE=OFF)'),
  @(51403,'ALTER SECURITY POLICY sec.DirectoryReceiptsPolicy DROP BLOCK PREDICATE ON dbo.DirectoryReceipts AFTER INSERT'),
- @(51404,'GRANT UPDATE ON dbo.DirectoryReceipts TO shale_runtime_role'),
- @(51404,'REVOKE INSERT ON dbo.DirectoryReceipts FROM shale_runtime_role'),
- @(51404,'DENY SELECT ON dbo.DirectoryReceipts TO shale_runtime_role'),
+ @(51404,'GRANT UPDATE ON dbo.DirectoryReceipts TO ShaleApiRuntime140'),
+ @(51404,'REVOKE INSERT ON dbo.DirectoryReceipts FROM ShaleApiRuntime140'),
+ @(51404,'DENY SELECT ON dbo.DirectoryReceipts TO ShaleApiRuntime140'),
  @(51404,'GRANT DELETE ON dbo.DirectoryReceipts TO public')
 )
 foreach($case in $cases){
@@ -28,6 +28,13 @@ foreach($case in $cases){
   $cmd.CommandText=$guard
   $null=$cmd.ExecuteNonQuery()
   $cmd.Transaction=$db.BeginTransaction()
+  # The historical disposable fixture predates the dedicated role.
+  $cmd.CommandText="IF DATABASE_PRINCIPAL_ID('ShaleApiRuntime140') IS NULL CREATE ROLE ShaleApiRuntime140 AUTHORIZATION dbo;"
+  $null=$cmd.ExecuteNonQuery()
+  $cmd.CommandText="GRANT SELECT, INSERT ON dbo.DirectoryReceipts TO ShaleApiRuntime140;"
+  $null=$cmd.ExecuteNonQuery()
+  $cmd.CommandText=$source
+  $null=$cmd.ExecuteNonQuery() # Require a valid baseline before each negative case.
   $cmd.CommandText=$case[1]
   $null=$cmd.ExecuteNonQuery()
   $cmd.CommandText=$source

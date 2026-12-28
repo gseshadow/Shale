@@ -33,5 +33,5 @@ BEGIN
     SELECT @Target AS EmployeeId;
 END
 GO
-GRANT EXECUTE ON dbo.WriteEmployeeCredentialV1 TO shale_runtime_role;
+GRANT EXECUTE ON dbo.WriteEmployeeCredentialV1 TO ShaleApiRuntime140;
 GO

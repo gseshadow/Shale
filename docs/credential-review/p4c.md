@@ -149,6 +149,15 @@ Limits apply to the collection sizes checked by the controller. More than 1,500 
 
 ## Outstanding 1.1.140 database deployment register
 
+### Controlling identity and migration order
+
+**Use only this checkout’s [identity runbook](identity/README.md) and the canonical scripts linked below.** Earlier scripts targeting the shared runtime role, earlier standalone packs and historical grant examples are superseded. Do not mix revisions. Run the offline contract test before approval. Reconcile previously installed objects and grants before any rerun. Never blindly migrate legacy permissions.
+
+1. Separate the current API first using the 139 stage. Preserve existing installed clients on the unconverted database. Prove API independence before scheduling the employee transition.
+2. At authorized maintenance only, freeze legacy writers, deny legacy access, drain sessions and run [06](identity/06-FrozenRole.sql). Require the new empty, owner-controlled role. Complete the approved Case Parties revision-2 conversion and certification and the other foundation checks below. Reuse approved role mappings. Recheck date mappings, firm coverage, edit permissions and assignments without reseeding disabled grants. Preserve administrator and attorney behavior. No automatic bulk assignments.
+3. Apply [P4B](p4b-audit.sql), verify replay as deployment reviewer, run the P4C migration and verification, then [P4D receipts](p4d-receipts.sql), approved change tracking and [P4D consistency](p4d-consistency.sql). Apply [P4H](p4h.sql), [P4J](p4j-credential.sql) and [P4K](p4k-configuration.sql). All seven role-bound files including [P4D runtime verification](p4d-runtime-verify.sql) require ShaleApiRuntime140. Stop on an obsolete target or receipt ACL conflict. Do not bypass contract checks.
+4. Apply stage 140 only after certification and the preceding prerequisites. Now repeat replay, directory version and receipt verification as the restricted API runtime. Earlier phase-specific runtime checks below are final acceptance gates after these grants. Confirm the intended release channel has a valid policy before employee traffic. Preserve existing database audit constraints, actor checks and transaction rollback. Identity DDL belongs in the restricted DBA change record. No new application audit type or schema is introduced.
+
 ### P6 Desktop dependency removal
 
 Build the complete reactor from clean outputs including shale-contracts.
@@ -192,7 +201,7 @@ back first and retain export audit records. Never restore client SQL access.
 
 **Mandatory order for replay compatibility**
 
-1. Apply the current [P4B migration](p4b-audit.sql) even if P4B was installed previously. Run `EXEC dbo.CheckTaskReplay;` under the restricted API principal and require VerifiedContract = 1. The validator recognizes only the two reviewed TASK-capable catalog definitions. The original pre-TASK shape is only an input to the upgrade.
+1. Apply the current [P4B migration](p4b-audit.sql) even if P4B was installed previously. Run `EXEC dbo.CheckTaskReplay;` as deployment reviewer and again under the restricted API principal after 140 grants and require VerifiedContract = 1. The validator recognizes only the two reviewed TASK-capable catalog definitions. The original pre-TASK shape is only an input to the upgrade.
 2. Apply [P4K](p4k-configuration.sql). The script validates the exact incoming definition and checks the expected combined definition and replay procedure before commit. An older procedure raises 51002 and rolls the extension back. Reapply step 1 before retrying. If the earlier P4K extension was already committed with the old procedure, task writes can return 503. Reinstall the updated P4B migration on that reviewed combined schema, then rerun P4K. Both are repeatable.
 3. Require VerifiedContract = 1 again under the restricted API identity. Stop on any mismatch. Review the complete constraint and index instead of accepting a new fingerprint. Retain the compatible procedure when rolling back binaries. Never remove task receipts, audit rows or the uniqueness guard. Rehearse the [combined schema test](p4k-replay-test.ps1) and [authenticated operations](p4k-task-test.ps1) only in disposable revision-2 fixtures.
 
@@ -208,7 +217,7 @@ Requires P4C through P4H, the existing DirectoryReceipts schema, restricted runt
 
 ### P4H Calendar and deadlines
 
-Verify the existing case date and confirmation migrations, per-firm CASE_CARD and CASE_OVERVIEW defaults and mappings, event rowversion, tenant policies, audits and P4D DirectoryReceipts first. A deployment owner applies [p4h.sql](p4h.sql) before the API, followed by the desktop. Verify both procedure EXECUTE grants for shale_runtime_role under restricted access. Do not grant table DELETE or runtime DDL. Rehearse [P4H checks](p4h.md) on disposable data only. For rollback drain writes, restore a compatible desktop and API pair and withdraw procedure access only after the last caller retires. Preserve receipts, notifications and audits.
+Verify the existing case date and confirmation migrations, per-firm CASE_CARD and CASE_OVERVIEW defaults and mappings, event rowversion, tenant policies, audits and P4D DirectoryReceipts first. A deployment owner applies [p4h.sql](p4h.sql) before the API, followed by the desktop. Verify both procedure EXECUTE grants for ShaleApiRuntime140 under restricted access. Do not grant table DELETE or runtime DDL. Rehearse [P4H checks](p4h.md) on disposable data only. For rollback drain writes, restore a compatible desktop and API pair and withdraw procedure access only after the last caller retires. Preserve receipts, notifications and audits.
 
 ### P4G Materials and Material Requests
 
@@ -230,7 +239,7 @@ Drain clients before rollback. Restore the previous compatible API and desktop t
 
 The [follow-up](p4d-followup.md) adds a stricter deployment gate. Review the existing table before rerunning the migration. The migration grants SELECT and INSERT on first creation only and rejects unexpected existing definitions or grants. Do not drop existing receipts to resolve verification errors. Reconcile differences under operator change control. Run [effective permission verification](p4d-runtime-verify.sql) with the intended restricted API database identity. Stop if either check fails. Test-only scripts and the generated lab launcher are excluded from deployment. No new desktop permissions or role assignments are required.
 
-After the session fence and audit prerequisites, review [receipt DDL](p4d-receipts.sql) in operator scope before enabling directory writes. Confirm the composite user key, tenant predicate, enabled filter and insert block, unique tenant/actor/request key and SELECT/INSERT only on receipts for shale_runtime_role. Verify existing scoped directory and search reads, contact and organization aggregate writes including Contacts.OrganizationId, and audit append using disposable identities. No new desktop grants. Rehearse rollback by stopping new writes, draining requests and rolling back the API and UI together. Retain receipts and audit history for reconciliation. Do not drop protection or restore a previous contact snapshot over concurrent changes. See [acceptance holds](p4d.md).
+After the session fence and audit prerequisites, review [receipt DDL](p4d-receipts.sql) in operator scope before enabling directory writes. Confirm the composite user key, tenant predicate, enabled filter and insert block, unique tenant/actor/request key and SELECT/INSERT only on receipts for ShaleApiRuntime140. Verify existing scoped directory and search reads, contact and organization aggregate writes including Contacts.OrganizationId, and audit append using disposable identities. No new desktop grants. Rehearse rollback by stopping new writes, draining requests and rolling back the API and UI together. Retain receipts and audit history for reconciliation. Do not drop protection or restore a previous contact snapshot over concurrent changes. See [acceptance holds](p4d.md).
 
 The owner directed P4E to retain both single-primary-attorney and single-primary-legal-assistant database constraints. Both remain intact in P4D.
 

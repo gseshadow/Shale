@@ -2,7 +2,7 @@
 -- Procedures use the dbo ownership chain, never EXECUTE AS OWNER.
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
-IF DATABASE_PRINCIPAL_ID('shale_runtime_role') IS NULL
+IF DATABASE_PRINCIPAL_ID('ShaleApiRuntime140') IS NULL
     THROW 51100,'Restricted API role required',1;
 IF ISNULL(COL_LENGTH('dbo.CalendarEvents','RowVer'),0)<>8
     OR ISNULL(COL_LENGTH('dbo.CaseDatePresentationConfigurations','RowVer'),0)<>8
@@ -43,6 +43,6 @@ BEGIN
         WHERE ShaleClientId=@tenant AND CaseDatePresentationConfigurationId=@configuration;
 END');
 
-GRANT EXECUTE ON OBJECT::dbo.ShaleRemoveManualEvent TO shale_runtime_role;
-GRANT EXECUTE ON OBJECT::dbo.ShaleClearDateSelections TO shale_runtime_role;
+GRANT EXECUTE ON OBJECT::dbo.ShaleRemoveManualEvent TO ShaleApiRuntime140;
+GRANT EXECUTE ON OBJECT::dbo.ShaleClearDateSelections TO ShaleApiRuntime140;
 COMMIT TRANSACTION;

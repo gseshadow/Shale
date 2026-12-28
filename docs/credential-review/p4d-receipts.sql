@@ -16,10 +16,10 @@ BEGIN
  ADD FILTER PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.DirectoryReceipts,
  ADD BLOCK PREDICATE sec.fn_FilterByTenant(ShaleClientId) ON dbo.DirectoryReceipts AFTER INSERT
  WITH (STATE=ON,SCHEMABINDING=ON)');
- GRANT SELECT,INSERT ON dbo.DirectoryReceipts TO shale_runtime_role;
+ GRANT SELECT,INSERT ON dbo.DirectoryReceipts TO ShaleApiRuntime140;
 END;
 DECLARE @r int=OBJECT_ID(N'dbo.DirectoryReceipts',N'U'),
-        @role int=DATABASE_PRINCIPAL_ID(N'shale_runtime_role');
+        @role int=DATABASE_PRINCIPAL_ID(N'ShaleApiRuntime140');
 IF @r IS NULL OR @role IS NULL OR OBJECT_ID(N'dbo.Users',N'U') IS NULL
  OR NOT EXISTS(SELECT 1 FROM sys.database_principals WHERE principal_id=@role AND type='R')
  OR (SELECT COUNT(*) FROM sys.columns WHERE object_id=@r)<>6
