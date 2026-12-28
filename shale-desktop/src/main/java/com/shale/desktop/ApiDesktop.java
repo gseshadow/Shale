@@ -307,6 +307,7 @@ final class ApiDesktop {
             render();
         }
         startAnnouncements(session);
+        if (prior == null) worker.execute(WindowsUpgradeResidue::afterLogin);
     }
 
     private final java.util.Map<String, Document> documents = new java.util.LinkedHashMap<>();

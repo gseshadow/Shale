@@ -132,6 +132,8 @@ echo Windows MSI stage started: preliminary-jpackage tool=jpackage expected="%PR
 jpackage --type msi --name Shale --input "%APPINPUT%" --dest "%PRELIM%" --temp "%JPACKAGE_TEMP%" --verbose --resource-dir "%JPACKAGE_RESOURCE_DIR%" ^
  --main-jar "shale-desktop-%VERSION%.jar" --main-class com.shale.desktop.ShaleLauncher ^
  --add-launcher ShaleRegistrationDiagnostic="%DIAGNOSTIC_LAUNCHER_CONFIG%" ^
+ --module-path "%ROOT%\build\assets\javafx-jmods-21.0.10" ^
+ --add-modules javafx.controls,javafx.fxml,java.naming,java.net.http,jdk.crypto.ec ^
  --icon "%ROOT%\build\assets\Shale.ico" --app-version "%VERSION%" --vendor "Get Downing" ^
  --description "Shale Desktop" --win-menu --win-shortcut --win-dir-chooser --win-per-user-install --install-dir Shale >"%JPACKAGE_LOG%" 2>&1
 set "JPACKAGE_EXIT=!ERRORLEVEL!"

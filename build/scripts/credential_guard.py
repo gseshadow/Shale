@@ -442,6 +442,12 @@ class Guard:
         elif name.endswith(CONFIG + (".properties.example",)):
             inspect_config(name, data)
         else:
+            # Temurin 21.0.8+9 Windows x64, verified Eclipse Foundation signature.
+            # Only the reviewed printf field at this offset is a non-secret.
+            if (name == "jaas.dll" and len(data) == 28328 and
+                    hashlib.sha256(data).hexdigest() ==
+                    "0d1b1c3accc44a37aed23c2e7cab4fdf9a1b5c1d69cb04d08f2c3dc280521ac1"):
+                data = data[:10626] + b" " * 10 + data[10636:]
             if data.startswith(b"MZ"):
                 data = data.replace(b'publicKeyToken="', b'"')
             if name == "modules":
