@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
-      [ValidateSet('true','false')][string]$MandatoryUpdate = 'false')
+      [ValidateSet('true','false')][string]$MandatoryUpdate = 'false',
+      [string]$SetupFromDist, [string]$LegacyMsi, [string]$LegacyZip)
 $ErrorActionPreference = 'Stop'
 if (-not [Environment]::Is64BitProcess) { throw 'Use x64 PowerShell.' }
 if ((az account show --query name -o tsv 2>$null) -ne 'Shale Subscription' -or $LASTEXITCODE) {
@@ -30,6 +31,11 @@ try {
     $env:SHALE_SIGN_CERT_PASSWORD = $null
     $env:SHALE_SIGN_CERT_PATH = $null
     $env:SHALE_SIGN_CERT_THUMBPRINT = $null
+    if ($SetupFromDist) {
+        if ($Version -ne '1.1.140' -or !$LegacyMsi -or !$LegacyZip) { throw 'Expected 140 release and both 139 archives.' }
+        & "$PSScriptRoot\build-shale-setup.ps1" -Dist $SetupFromDist -LegacyMsi $LegacyMsi -LegacyZip $LegacyZip
+        return
+    }
     & "$PSScriptRoot\release.bat" $Version $MandatoryUpdate
     if ($LASTEXITCODE) { throw 'Signed build failed. Discard partial outputs.' }
     & "$PSScriptRoot\verify-shale-release.ps1" -Version $Version

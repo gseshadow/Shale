@@ -35,7 +35,7 @@ if ($azure) {
             # The updater can already be signed when copied from its app image.
             $reuse = $true
         } else { throw 'Invalid existing launcher signature.' }
-    } elseif ($name -notmatch '^Shale-\d+\.\d+\.\d+\.msi$') { throw 'Unexpected production signing target.' }
+    } elseif ($name -ne 'ShaleSetup-1.1.140.exe' -and $name -notmatch '^Shale-\d+\.\d+\.\d+\.msi$') { throw 'Unexpected production signing target.' }
 } elseif ($env:SHALE_SIGN_CERT_THUMBPRINT) {
     $identity = @('/sha1', $env:SHALE_SIGN_CERT_THUMBPRINT)
 } elseif ($env:SHALE_SIGN_CERT_PATH) {
