@@ -1,4 +1,6 @@
 import io
+import os
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -261,6 +263,19 @@ class CredentialTest(unittest.TestCase):
         for data in (bytes(fake), bytes(fake) + b"password=" + MARK):
             with self.assertRaises(gate.Block):
                 gate.Guard().content("jaas.dll", data)
+
+    def test_reviewed_temurin_binary_when_installed(self):
+        path = Path(os.environ.get("JAVA_HOME", "")) / "bin" / "jaas.dll"
+        if not path.is_file():
+            self.skipTest("Temurin Windows fixture unavailable")
+        original = path.read_bytes()
+        if hashlib.sha256(original).hexdigest() != "0d1b1c3accc44a37aed23c2e7cab4fdf9a1b5c1d69cb04d08f2c3dc280521ac1":
+            self.skipTest("Different JDK build")
+        gate.Guard().content("jaas.dll", original)
+        for name, data in (("renamed.dll", original), ("jaas.dll", original[:-1] + bytes([original[-1] ^ 1])),
+                           ("jaas.dll", original + b"password=" + MARK)):
+            with self.assertRaises(gate.Block):
+                gate.Guard().content(name, data)
 
     def test_native_msi(self):
         source = self.root/"app.wxs"
