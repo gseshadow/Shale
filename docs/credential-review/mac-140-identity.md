@@ -42,6 +42,10 @@ Sign nested code inside out, then the app with hardened runtime and secure times
 - Three native installer script tests passed using a temporary root and simulated installer UID. Expanded PKG contained the matching executable script. Actual privileged Installer execution remains pending.
 - Windows ran all 20 P0 tests successfully. On the Mac with PyYAML 6.0.2, 16 passed, two skipped and two errored (no Windows WiX candle, Python 3.8 missing tomllib). Use Python 3.11+ with PyYAML and the Windows WiX runner for full coverage.
 
+## System installer preflight
+
+Before execution, the Mac and review copies of `ShaleIdentity-1.1.140.pkg` both matched SHA-256 `6087c9d1ce2ed91dddec1b52fd8ffcc0092e162cfe9995bd848bb0b7dc0a31f3`. The expanded package contained only PackageInfo and the executable Scripts/postinstall (Git blob `d66e16eec00f4610cfce521b5be6ee2123a6a5af`, identical to the reviewed script). Metadata specified com.shale.desktop.identity version 1.1.140, root authorization and the startup volume. No app payload or additional hooks. On the dedicated host the parent Application Support directory was root:admin 0755. Both Shale and machine-id were absent. Noninteractive sudo required local administrator authentication.
+
 ## Dedicated Mac GUI acceptance at 760dc488
 
 The owner subsequently authorized the existing development console account and a single synthetic Keychain account. Testing used a private application home and the candidate's embedded JDK, release JARs, MainApp and JavaFX controls. A user-session test launcher supplied the loopback development origin and a synthetic machine identity from the real Mac file store rooted in a private test volume. A network guard permitted only the isolated API tunnel and blocked access to the workstation identity path. The installed production launcher and its public endpoint were never used. The actual Mac workstation ID was absent before testing. No system provisioning or Keychain reset.
