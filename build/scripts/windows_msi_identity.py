@@ -107,8 +107,22 @@ def inspect(path):
     tree = ET.parse(path)
     identity_property(shortcut(tree.getroot(), "generated-source"), "generated-source")
 
+def protect_unowned_files(root, generated):
+    # jpackage emits a util:RemoveFolderEx on the per-user install root.
+    # Retain ordinary MSI component removal, including empty-directory cleanup.
+    for parent in root.iter():
+        for item in list(parent):
+            kind = item.tag.split("}")[-1]
+            if kind == "RemoveFolderEx":
+                if not generated or item.get("On") != "uninstall" or not item.get("Property", "").startswith("RM_RF"):
+                    raise ValueError("unsafe recursive folder removal")
+                parent.remove(item)
+            if kind == "RemoveFile" and any(c in item.get("Name", "") for c in "*?"):
+                raise ValueError("unsafe wildcard file removal")
+
 def mutate(path):
     tree = ET.parse(path)
+    protect_unowned_files(tree.getroot(), True)
     node = shortcut(tree.getroot(), "generated-source")
     if not identity_property(node, "generated-source"):
         ET.SubElement(node, tag("ShortcutProperty"), {"Key": "System.AppUserModel.ID", "Value": APP_ID})
@@ -116,6 +130,7 @@ def mutate(path):
 
 def validate(path):
     tree = ET.parse(path)
+    protect_unowned_files(tree.getroot(), False)
     props = identity_property(shortcut(tree.getroot(), "compiled/decompiled"), "compiled/decompiled")
     if len(props) != 1:
         raise ValueError("compiled/decompiled: shortcut identity missing or ambiguous")
