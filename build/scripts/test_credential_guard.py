@@ -35,6 +35,33 @@ def payload(*entries):
 
 
 class CredentialTest(unittest.TestCase):
+    def test_signed_mac_launcher_requires_exact_path_size_and_digest(self):
+        from unittest.mock import patch
+        for folder, size, digest in (
+            ("Home/lib", 97280, "b626e6a1eccc64591741574585d6b66f6815dd96e33279dfe73feaa285cecfd8"),
+            ("MacOS", 97376, "443ac4b59bb9dc6f91a44ae93fd8841b8e59c848b60eccc1cc0412bc44ea4019"),
+        ):
+            path = "Shale.app/Contents/runtime/Contents/" + folder + "/libjli.dylib"
+            data = b"X" * (size - 22) + b"PK\x05\x06" + bytes(18)
+            with self.assertRaises(gate.Block):
+                gate.Guard().content(path, data)
+            # Stand in for these specific Apple timestamped files without shipping binaries.
+            with patch.object(gate.hashlib, "sha256") as sha:
+                sha.return_value.hexdigest.return_value = digest
+                gate.Guard().content(path, data)
+                sha.assert_called_once_with(data)
+                gate.Guard().content("/tmp/" + path, data)
+                for wrong in ("Not" + path, "libjli.dylib", path.replace(folder, "other")):
+                    with self.assertRaises(gate.Block):
+                        gate.Guard().content(wrong, data)
+                with self.assertRaises(gate.Block):
+                    gate.Guard().content(path, b"X" + data)
+                marker = b"\0password=synthetic-test-only\n"
+                with self.assertRaises(gate.Block):
+                    gate.Guard().content(path, marker + data[len(marker):])
+                with self.assertRaises(gate.Block):
+                    gate.Guard().content(path, b"PK\x03\x04" + data[4:])
+
     def test_mac_launcher_false_zip_is_not_a_filename_exemption(self):
         for folder, size in (("Home/lib", 97152), ("MacOS", 97184)):
             path = "Shale.app/Contents/runtime/Contents/" + folder + "/libjli.dylib"
