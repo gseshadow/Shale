@@ -1,5 +1,16 @@
 # API SQL identity separation
 
+## Stage 140 workspace check
+
+Only DB-F at stage 140 reads `dbo.Users.organization_id` directly. Neither replacement may update it. Stage 139 has no WorkspaceIdentityDao and authentication reads the procedure result. Keep the original 15-column runtime projection there. Use matching revisions of 02, 03, 04 and 09. In 09 expect DB-C to DB-F SELECT for this column outside 139 and included in 140. Stop on 51529 and reconcile stage and column rights before retrying. Never replay the one-time stage transition on a partially upgraded database.
+
+Disposable restricted-login rehearsal on base `06f20f83` with the two existing date reads in place:
+
+- Without this column the DAO projection failed with SQL 230, 04 rejected F with 51529 and login succeeded but workspace context returned 500. Adding just this read restored context to 200. Both replacement identities passed 04 at both stages, including credential fences. 09 completed and restored both contexts.
+- Two synthetic firms each returned 200 for context, dashboard, notifications, own case, case tasks, participants and card/overview date resolution. Opposite-firm cases returned 404 and participants 403 in both directions. Logout returned 200 and subsequent context 401. The restricted CheckTaskReplay probe passed with the trusted, enabled TASK and PRACTICE_AREA constraint. Temporary fixture grants were removed.
+- Bounded source review matched literal SQL in 285 server/data Java files against 388 fixture dbo objects (236 operation/object pairs). Checked Users aliases and reviewed exceptions including auth procedures, AI attestation, release import, Enabled-only role writes, restricted calendar deletes and overview configuration writes without a server call site. No other missing grant was demonstrated. Dynamic SQL and unexercised writes still require workflow acceptance. This was HTTP and SQL verification, not a signed-client rehearsal.
+
+
 Use this runbook with the [consolidated deployment register](../p4c.md#outstanding-11140-database-deployment-register). No script here authorizes a live change. B and C denote existing desktop-shared auth and runtime users. E and F denote the replacement server-only pair. Names, evidence, logs, digests, assignment lists and decisions stay in a private operator record.
 
 ## Before change approval

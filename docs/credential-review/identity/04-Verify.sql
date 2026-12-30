@@ -18,6 +18,9 @@ IF ISNULL(HAS_PERMS_BY_NAME('dbo.LookupAuthenticationCredentialV1','OBJECT','EXE
  WHERE HAS_PERMS_BY_NAME('dbo.Users','OBJECT','SELECT',n,'COLUMN')=1 OR HAS_PERMS_BY_NAME('dbo.Users','OBJECT','UPDATE',n,'COLUMN')=1)
  OR HAS_PERMS_BY_NAME('dbo.Users','OBJECT','INSERT')=1
  THROW 51521,'Credential boundary violation.',1;
+IF ISNULL(HAS_PERMS_BY_NAME('dbo.Users','OBJECT','SELECT','organization_id','COLUMN'),0)<>IIF(@stage=140 AND @kind='F',1,0)
+ OR HAS_PERMS_BY_NAME('dbo.Users','OBJECT','UPDATE','organization_id','COLUMN')=1
+ THROW 51529,'Workspace organization column authority mismatch.',1;
 IF IS_MEMBER('shale_runtime_role')=1 OR IS_MEMBER('ShaleAdmins')=1
  OR EXISTS(SELECT 1 FROM (VALUES('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('EXECUTE'),('ALTER'),('CONTROL')) x(op)
  WHERE HAS_PERMS_BY_NAME('dbo','SCHEMA',op)=1)
@@ -81,6 +84,7 @@ WHERE r.stage<=@stage AND CHARINDEX(a.symbol,r.ops)>0;
  AND NOT (OBJECT_SCHEMA_NAME(o.object_id)='dbo' AND (
  EXISTS(SELECT 1 FROM @allow a WHERE a.obj=o.name COLLATE DATABASE_DEFAULT AND a.op=p.permission_name COLLATE DATABASE_DEFAULT)
  OR (o.name='Users' AND ((p.permission_name='SELECT' AND p.subentity_name IN ('Id','ShaleClientId','name_first','name_last','email','email_norm','Color','Initials','is_admin','is_deleted','IsRemoved','is_attorney','Phone','UpdatedAt','RowVer'))
+ OR (@stage=140 AND p.permission_name='SELECT' AND p.subentity_name='organization_id')
  OR (@stage=140 AND p.permission_name='UPDATE' AND p.subentity_name IN ('name_first','name_last','email','Initials','Color','is_admin','is_attorney','Phone','UpdatedAt','is_deleted','IsRemoved','RemovedAt','RemovedByUserId'))))
  OR (@stage=140 AND o.name='FirmRolePermissions' AND p.permission_name='UPDATE' AND p.subentity_name='Enabled'))))
  THROW 51528,'Unapproved effective runtime operation.',1;

@@ -60,7 +60,7 @@ BEGIN TRY
  (''LookupAuthenticationCredentialV1'',''EXECUTE''),(''ResolveDesktopRememberCredentialV2'',''EXECUTE''),(''ResolveDesktopRememberCredential'',''EXECUTE''),
  (''CaseParties'',''DELETE''),(''MaterialCustodyEvents'',''INSERT''),(''Users'',''INSERT''),(''DesktopRememberCredentials'',''SELECT''),(''ParticipantRelease'',''SELECT''),(''ParticipantRelease'',''UPDATE''),(''DirectoryReceipts'',''UPDATE'')) v(o,op)
  UNION ALL SELECT ''USERCOL'',0,c,op,HAS_PERMS_BY_NAME(''dbo.Users'',''OBJECT'',op,c,''COLUMN'')
- FROM (VALUES (''password_hash''),(''password_salt''),(''password_iters''),(''password_alg''),(''email'')) v(c) CROSS JOIN (VALUES(''SELECT''),(''UPDATE'')) x(op)
+ FROM (VALUES (''password_hash''),(''password_salt''),(''password_iters''),(''password_alg''),(''email''),(''organization_id'')) v(c) CROSS JOIN (VALUES(''SELECT''),(''UPDATE'')) x(op)
  ) q FOR JSON PATH,INCLUDE_NULL_VALUES);
  REVERT;
  SET @switched=0;
@@ -132,6 +132,7 @@ INSERT @policy SELECT 'DB-C',x.value,p.op,'',MIN(stage) FROM @rules r CROSS APPL
 INSERT @policy VALUES ('DB-B','LookupAuthenticationCredentialV1','EXECUTE','',139),
  ('DB-B','ResolveDesktopRememberCredentialV2','EXECUTE','',139),('DB-B','ParticipantRelease','SELECT','',140),
  ('DB-C','FirmRolePermissions','UPDATE','Enabled',140);
+INSERT @policy VALUES ('DB-C','Users','SELECT','organization_id',140);
 INSERT @policy SELECT 'DB-C','Users','SELECT',value,139 FROM STRING_SPLIT('Id ShaleClientId name_first name_last email email_norm Color Initials is_admin is_deleted IsRemoved is_attorney Phone UpdatedAt RowVer',' ');
 INSERT @policy SELECT 'DB-C','Users','UPDATE',value,140 FROM STRING_SPLIT('name_first name_last email Initials Color is_admin is_attorney Phone UpdatedAt is_deleted IsRemoved RemovedAt RemovedByUserId',' ');
 -- Keep explicit policy separate from rights that an existing role might add.

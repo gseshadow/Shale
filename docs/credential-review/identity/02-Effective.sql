@@ -19,4 +19,4 @@ SELECT o,op,HAS_PERMS_BY_NAME('dbo.'+o,'OBJECT',op) AS effective FROM (VALUES
  ('CaseParties','DELETE'),('MaterialCustodyEvents','INSERT'),('Users','INSERT'),('DesktopRememberCredentials','SELECT'),('ParticipantRelease','SELECT'),('ParticipantRelease','UPDATE'),('DirectoryReceipts','UPDATE')) v(o,op);
 SELECT c,HAS_PERMS_BY_NAME('dbo.Users','OBJECT','SELECT',c,'COLUMN') canRead,
 HAS_PERMS_BY_NAME('dbo.Users','OBJECT','UPDATE',c,'COLUMN') canWrite
-FROM (VALUES ('password_hash'),('password_salt'),('password_iters'),('password_alg'),('email')) v(c);
+FROM (VALUES ('password_hash'),('password_salt'),('password_iters'),('password_alg'),('email'),('organization_id')) v(c);

@@ -124,6 +124,7 @@ BEGIN
  DENY INSERT,UPDATE,DELETE ON dbo.ParticipantRelease TO '+@FName+';
  DENY UPDATE,DELETE ON dbo.DirectoryReceipts TO '+@FName+';
  GRANT UPDATE ON dbo.FirmRolePermissions(Enabled) TO '+@FName+';
+ GRANT SELECT ON dbo.Users(organization_id) TO '+@FName+';
  DENY UPDATE ON dbo.Users TO '+@FName+';
  GRANT UPDATE ON dbo.Users(name_first,name_last,email,Initials,Color,is_admin,is_attorney,Phone,UpdatedAt,is_deleted,IsRemoved,RemovedAt,RemovedByUserId) TO '+@FName+';
 ';
@@ -145,6 +146,7 @@ IF EXISTS(
  (p.minor_id=0 AND EXISTS(SELECT 1 FROM @allow a WHERE a.obj=OBJECT_NAME(p.major_id) AND a.op=p.permission_name COLLATE DATABASE_DEFAULT))
  OR (p.minor_id>0 AND p.major_id=OBJECT_ID('dbo.Users') AND (
  (p.permission_name='SELECT' AND COL_NAME(p.major_id,p.minor_id) IN ('Id','ShaleClientId','name_first','name_last','email','email_norm','Color','Initials','is_admin','is_deleted','IsRemoved','is_attorney','Phone','UpdatedAt','RowVer'))
+ OR (@stage=140 AND p.permission_name='SELECT' AND COL_NAME(p.major_id,p.minor_id)='organization_id')
  OR (@stage=140 AND p.permission_name='UPDATE' AND COL_NAME(p.major_id,p.minor_id) IN ('name_first','name_last','email','Initials','Color','is_admin','is_attorney','Phone','UpdatedAt','is_deleted','IsRemoved','RemovedAt','RemovedByUserId'))))
  OR (@stage=140 AND p.major_id=ISNULL(OBJECT_ID('dbo.FirmRolePermissions'),-1) AND p.minor_id>0 AND COL_NAME(p.major_id,p.minor_id)='Enabled' AND p.permission_name='UPDATE')
  )) )))))

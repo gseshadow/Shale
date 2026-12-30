@@ -55,6 +55,24 @@ class IdentityContract(unittest.TestCase):
                               if table.lower() in objects.lower().split()]
                     self.assertEqual(rights, [("140", "S")])
 
+    def test_workspace_organization_is_read_only_for_runtime_140(self):
+        grant, verify, reconcile = (read(HERE / f) for f in
+                                    ("03-Provision.sql", "04-Verify.sql", "09-Reconcile.sql"))
+        baseline = "Id ShaleClientId name_first name_last email email_norm Color Initials is_admin is_deleted IsRemoved is_attorney Phone UpdatedAt RowVer"
+        reads = re.findall(r"GRANT SELECT ON dbo[.]Users\(([^)]+)\) TO '\+@FName", grant)
+        self.assertEqual(reads, [baseline.replace(" ", ","), "organization_id"])
+        stage140 = grant.split("IF @stage=140\nBEGIN", 1)[1].split("\nEND;", 1)[0]
+        self.assertIn("GRANT SELECT ON dbo.Users(organization_id)", stage140)
+        self.assertIn("('organization_id')", read(HERE / "02-Effective.sql"))
+        for sql, column in ((grant, "COL_NAME(p.major_id,p.minor_id)"), (verify, "p.subentity_name")):
+            self.assertIn(f"@stage=140 AND p.permission_name='SELECT' AND {column}='organization_id'", sql)
+            self.assertNotRegex(sql, r"UPDATE(?: ON dbo[.]Users\(|' AND (?:p.subentity_name|COL_NAME))[^\n]*organization_id")
+        self.assertIn("'SELECT','organization_id','COLUMN'),0)<>IIF(@stage=140 AND @kind='F',1,0)", verify)
+        self.assertIn("'UPDATE','organization_id','COLUMN')=1", verify)
+        self.assertIn("('DB-C','Users','SELECT','organization_id',140)", reconcile)
+        self.assertIn(f"'Users','SELECT',value,139 FROM STRING_SPLIT('{baseline}'", reconcile)
+        self.assertIn("(''organization_id'')", reconcile)
+
     def test_pinned_authentication_batches(self):
         hashes = source_hashes()
         self.assertEqual(len(set(hashes)), 2)
