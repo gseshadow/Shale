@@ -448,6 +448,18 @@ class Guard:
             or (path.endswith("shale.app/contents/runtime/contents/macos/libjli.dylib")
                 and len(data) == 97184 and hashlib.sha256(data).hexdigest() ==
                 "7e6f81efb12414c367cce3b82287418a65ee4e5611362980a485d8198a0ad8c2"))
+        # RC140 only. Verified Developer ID signatures, unsigned bytes identical to
+        # reviewed Liberica image. Disambiguate EOCD only, keep full binary inspection.
+        if name == "libjli.dylib" and not reviewed_jli:
+            for suffix, size, digest in (
+                ("shale.app/contents/runtime/contents/home/lib/libjli.dylib", 97280,
+                 "b626e6a1eccc64591741574585d6b66f6815dd96e33279dfe73feaa285cecfd8"),
+                ("shale.app/contents/runtime/contents/macos/libjli.dylib", 97376,
+                 "443ac4b59bb9dc6f91a44ae93fd8841b8e59c848b60eccc1cc0412bc44ea4019"),
+            ):
+                if (path == suffix or path.endswith("/" + suffix)) and len(data) == size:
+                    reviewed_jli = hashlib.sha256(data).hexdigest() == digest
+                    break
         if name.endswith(ARCHIVES) or data.startswith((b"PK\x03\x04", b"PK\x05\x06")) or (not reviewed_jli and zipfile.is_zipfile(io.BytesIO(data))):
             require(depth < 7, "depth")
             self.archive(data, depth + 1, name)
