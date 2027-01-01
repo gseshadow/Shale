@@ -31,7 +31,16 @@ IF (SELECT COUNT(*) FROM sys.sql_modules m JOIN sys.objects o ON o.object_id=m.o
 IF EXISTS(SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id IN (USER_ID('ShaleAuthTableFenceV1'),USER_ID('ShaleRuntimeHashFenceV1')) AND state<>'D')
  OR EXISTS(SELECT 1 FROM sys.database_role_members WHERE member_principal_id IN (USER_ID('ShaleAuthTableFenceV1'),USER_ID('ShaleRuntimeHashFenceV1')))
  OR (SELECT COUNT(*) FROM sys.database_principals WHERE type='R' AND name IN ('ShaleAuthTableFenceV1','ShaleRuntimeHashFenceV1','shale_runtime_role'))<>3
- OR EXISTS(SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id=USER_ID('public') AND state IN ('G','W') AND major_id>=0 AND NOT (class=0 AND permission_name IN ('CONNECT','VIEW ANY COLUMN ENCRYPTION KEY DEFINITION','VIEW ANY COLUMN MASTER KEY DEFINITION')))
+ OR EXISTS(SELECT 1 FROM sys.database_permissions AS p WHERE grantee_principal_id=USER_ID('public') AND state IN ('G','W') AND major_id>=0 AND NOT (class=0 AND permission_name IN ('CONNECT','VIEW ANY COLUMN ENCRYPTION KEY DEFINITION','VIEW ANY COLUMN MASTER KEY DEFINITION'))
+   -- Azure SQL exposes this single read to connected users. Unknown metadata remains a failure.
+   AND NOT EXISTS (
+     SELECT 1 FROM sys.all_objects AS az
+     WHERE CONVERT(int,SERVERPROPERTY('EngineEdition'))=5
+       AND p.class=1 AND p.minor_id=0 AND p.state='G' AND p.type='SL' AND p.permission_name='SELECT'
+       AND p.grantor_principal_id=USER_ID('sys')
+       AND az.object_id=p.major_id AND az.object_id=OBJECT_ID(N'sys.database_firewall_rules')
+       AND az.schema_id=SCHEMA_ID(N'sys') AND az.name=N'database_firewall_rules' AND az.is_ms_shipped=1
+   ))
  THROW 51505,'Review fence roles or public authority before continuing.',1;
 DECLARE @EName nvarchar(258)=QUOTENAME(@e),@FName nvarchar(258)=QUOTENAME(@f),@sql nvarchar(max);
 IF @stage=139 AND (OBJECT_ID('dbo.ParticipantRelease') IS NOT NULL
