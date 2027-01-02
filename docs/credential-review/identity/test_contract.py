@@ -1,6 +1,8 @@
 """Run with python -B docs/credential-review/identity/test_contract.py."""
 import re
+import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from source_fingerprints import source_hashes
@@ -72,6 +74,56 @@ class IdentityContract(unittest.TestCase):
         self.assertIn("('DB-C','Users','SELECT','organization_id',140)", reconcile)
         self.assertIn(f"'Users','SELECT',value,139 FROM STRING_SPLIT('{baseline}'", reconcile)
         self.assertIn("(''organization_id'')", reconcile)
+
+    def test_public_firewall_metadata(self):
+        # Exercise the actual WHERE clause offline. Supply synthetic Azure catalog
+        # metadata and translate only the SQL Server integer conversion.
+        sql = read(HERE / "03-Provision.sql")
+        match = re.search(
+            r"FROM\s+sys\.database_permissions(?:\s+AS\s+p)?\s+WHERE\s+"
+            r"(grantee_principal_id\s*=\s*USER_ID\('public'\).*?)\)\s*THROW\s+51505",
+            sql, re.I | re.S)
+        self.assertIsNotNone(match)
+        predicate = re.sub(r"CONVERT\(int,SERVERPROPERTY\('EngineEdition'\)\)",
+                           ":engine", match[1], flags=re.I).replace("N'", "'")
+        query = f'''
+            WITH p AS (SELECT 0 AS grantee_principal_id, :class AS class,
+                :object AS major_id, :minor AS minor_id, :state AS state,
+                :type AS type, :permission AS permission_name, :grantor AS grantor_principal_id)
+            SELECT EXISTS(SELECT 1 FROM p WHERE {predicate})
+        '''
+        expected = {"engine": 5, "class": 1, "object": 42, "minor": 0,
+                    "state": "G", "type": "SL", "permission": "SELECT", "grantor": 4}
+        cases = {
+            "Expected": {},
+            "GrantOption": {"state": "W"},
+            "Write": {"type": "UP", "permission": "UPDATE"},
+            "OtherObject": {"object": 1},
+            "Column": {"minor": 1},
+            "OtherGrantor": {"grantor": 1},
+            "Schema": {"class": 3},
+            "UnknownObject": {"object": 2147483647},
+            "Execute": {"type": "EX", "permission": "EXECUTE"},
+            "MissingGrantor": {"grantor": None},
+            "OtherEngine": {"engine": 3},
+            "UnknownEngine": {"engine": None},
+            "WrongType": {"type": "UP"},
+        }
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.create_function("USER_ID", 1, {"public": 0, "sys": 4}.get)
+            db.create_function("OBJECT_ID", 1, {"sys.database_firewall_rules": 42}.get)
+            db.create_function("SCHEMA_ID", 1, {"sys": 7}.get)
+            db.execute("ATTACH ':memory:' AS sys")
+            db.execute("CREATE TABLE sys.all_objects(object_id, schema_id, name, is_ms_shipped)")
+            db.execute("INSERT INTO sys.all_objects VALUES (42,7,'database_firewall_rules',1)")
+            for label, changes in cases.items():
+                with self.subTest(label=label):
+                    rejected = db.execute(query, {**expected, **changes}).fetchone()[0]
+                    self.assertEqual(rejected, label != "Expected")
+            db.execute("UPDATE sys.all_objects SET is_ms_shipped=0")
+            self.assertEqual(db.execute(query, expected).fetchone()[0], 1)
+            db.execute("DELETE FROM sys.all_objects")
+            self.assertEqual(db.execute(query, expected).fetchone()[0], 1)
 
     def test_pinned_authentication_batches(self):
         hashes = source_hashes()
